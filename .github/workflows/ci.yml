@@ -8,7 +8,8 @@ name: CI
 
 on:
   push:
-    branches: [develop]
+    # renovate/** gives Renovate's update branches the checks its branch automerge waits for.
+    branches: [develop, 'renovate/**']
   # Both promotion legs of the flow are PRs (workspace -> develop and
   # develop -> main), so both bases must be listed here. Until 2026-08-17 only
   # `main` was, which left the workspace -> develop PR with no CI at all: the

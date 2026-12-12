@@ -16,7 +16,8 @@ name: Dependency Gate
 
 on:
   push:
-    branches: [develop]
+    # renovate/** gives Renovate's update branches the checks its branch automerge waits for.
+    branches: [develop, 'renovate/**']
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
