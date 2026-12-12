@@ -81,8 +81,8 @@ export default defineConfig({
   },
   format: ["esm", "cjs"],
   // Every declaration comes from one `tsc` pass, file-per-module: the `build` script runs
-  // tools/declaration-emit/emit.mjs over tsconfig.tools-dts.json, then scripts/mirror-dts-to-cts.mjs
-  // copies the `.d.ts` files into the `.d.cts` the CJS condition of `exports` names. Until 2026-12-12
+  // tools/declaration-emit/emit.mjs over tsconfig.tools-dts.json, which also writes the `.d.cts` tree
+  // the CJS condition of `exports` reaches. Until 2026-12-12
   // eight entries (index, errors, subagents-loader, cron, workflow, persistence and the two server
   // entries) went through tsup's rollup-plugin-dts instead, which bundled them and took about 60 s
   // of this package's 77 s build. One producer also ends the double-emit this split risked, where

@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 // Sub-entry consistency gate — B-101.
 //
-// Publishing a new `loopzero-sdk` sub-entry needs FOUR coordinated edits:
-// `package.json` `exports`, `tsup.config.ts` `entry`, `tsconfig.tools-dts.json` `include`, and
-// `scripts/mirror-dts-to-cts.mjs`'s `targets`. Measured 2026-08-19 (B-101): only the
-// `tsup.config.ts` entry fails fast when it is missing (nothing to import — the JS
-// file is never emitted). Omitting `tsconfig.tools-dts.json` `include` or
-// `mirror-dts-to-cts.mjs` `targets` breaks NOTHING visible — the JS still emits,
+// Publishing a new `loopzero-sdk` sub-entry needs THREE coordinated edits:
+// `package.json` `exports`, `tsup.config.ts` `entry` and `tsconfig.tools-dts.json` `include`.
+// Measured 2026-08-19 (B-101): only the `tsup.config.ts` entry fails fast when it is missing
+// (nothing to import — the JS file is never emitted). Omitting `tsconfig.tools-dts.json`
+// `include` broke NOTHING visible — the JS still emits,
 // `tsc --noEmit` passes, the full suite passes — and the only gate that notices is
 // `publint`, roughly ten minutes into the pre-push chain (`pnpm -w run validate`),
 // on whoever pushes next.
 //
 // This script closes that gap by deriving the expected sub-entry set from
 // `package.json` `exports` — the source of truth for what is actually published —
-// and asserting the other three files agree, BEFORE any build runs. It is wired
+// and asserting the other two files agree, BEFORE any build runs. It is wired
 // into the root `check` script (fast, pre-commit-level), not `validate`
 // (~10-minute, pre-push-level): see root `package.json`.
 //
 // Every entry is checked the same way: since 2026-12-12 no entry goes through tsup's own
-// declaration path, so none is exempt from the tsconfig and mirror checks.
+// declaration path, so none is exempt from the tsconfig check. The `.d.cts` side used to be a
+// fourth hand-kept list (`scripts/mirror-dts-to-cts.mjs`); since #20 the declaration emitter
+// derives it from `exports` (tools/declaration-emit/commonjs-mirror.mjs), so there is nothing
+// left here to keep in sync.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -59,40 +61,12 @@ export function parseEntryBlock(src, blockStartRegex) {
 }
 
 /**
- * Parse the `targets = [ ... ]` array in `mirror-dts-to-cts.mjs` into the
- * relative-to-`dist/` path each `join(DIST, ...)` call names.
- *
- * @param {string} src
- * @returns {string[]}
- */
-export function parseMirrorTargets(src) {
-  const stripped = src.replace(/\/\/[^\n]*/g, "");
-  const m = /\btargets\s*=\s*\[/.exec(stripped);
-  if (!m) return [];
-  let depth = 1;
-  let i = m.index + m[0].length;
-  while (depth > 0 && i < stripped.length) {
-    if (stripped[i] === "[") depth++;
-    else if (stripped[i] === "]") depth--;
-    i++;
-  }
-  const body = stripped.slice(m.index + m[0].length, i - 1);
-  const targets = [];
-  for (const call of body.matchAll(/join\(\s*DIST\s*,([^)]*)\)/g)) {
-    const parts = [...call[1].matchAll(/["']([^"']+)["']/g)].map((p) => p[1]);
-    if (parts.length > 0) targets.push(parts.join("/"));
-  }
-  return targets;
-}
-
-/**
  * Core check — pure function, no filesystem access, so it is directly unit-testable.
  *
  * @param {object} args
  * @param {Record<string, any>} args.exportsMap - package.json `exports`
  * @param {string} args.tsupSrc - tsup.config.ts source text
  * @param {string[]} args.tsconfigInclude - tsconfig.tools-dts.json `include`
- * @param {string} args.mirrorSrc - mirror-dts-to-cts.mjs source text
  * @returns {{ exportPath: string, entryKey: string, missing: string[] }[]}
  */
 /** Extracts the `dist/`-relative `.d.cts` entry key an export declares, or `undefined`. */
@@ -113,13 +87,8 @@ function isCoveredByTsconfig(tsconfigInclude, expectedSrc) {
   });
 }
 
-/** `true` when `mirrorTargets` covers `dtsFile`, as a file target or an ancestor directory. */
-function isCoveredByMirror(mirrorTargets, dtsFile) {
-  return mirrorTargets.some((t) => t === dtsFile || dtsFile.startsWith(`${t}/`));
-}
-
-/** The missing-file messages for one sub-entry, given the three parsed config sources. */
-function missingFor(entryKey, { topEntry, tsconfigInclude, mirrorTargets }) {
+/** The missing-file messages for one sub-entry, given the two parsed config sources. */
+function missingFor(entryKey, { topEntry, tsconfigInclude }) {
   const expectedSrc = `src/${entryKey}.ts`;
   const missing = [];
 
@@ -131,19 +100,13 @@ function missingFor(entryKey, { topEntry, tsconfigInclude, mirrorTargets }) {
     missing.push(`tsconfig.tools-dts.json: include "${expectedSrc}" (or a covering "X/**/*" glob)`);
   }
 
-  const dtsFile = `${entryKey}.d.ts`;
-  if (!isCoveredByMirror(mirrorTargets, dtsFile)) {
-    missing.push(`scripts/mirror-dts-to-cts.mjs: targets "${dtsFile}" (or a covering directory)`);
-  }
-
   return missing;
 }
 
-export function checkSubentryConsistency({ exportsMap, tsupSrc, tsconfigInclude, mirrorSrc }) {
+export function checkSubentryConsistency({ exportsMap, tsupSrc, tsconfigInclude }) {
   const config = {
     topEntry: parseEntryBlock(tsupSrc, TOP_ENTRY_START),
     tsconfigInclude,
-    mirrorTargets: parseMirrorTargets(mirrorSrc),
   };
 
   const problems = [];
@@ -163,19 +126,17 @@ async function main() {
   const pkg = JSON.parse(readFileSync(join(SDK_ROOT, "package.json"), "utf8"));
   const tsupSrc = readFileSync(join(SDK_ROOT, "tsup.config.ts"), "utf8");
   const tsconfigDts = JSON.parse(readFileSync(join(SDK_ROOT, "tsconfig.tools-dts.json"), "utf8"));
-  const mirrorSrc = readFileSync(join(SDK_ROOT, "scripts", "mirror-dts-to-cts.mjs"), "utf8");
 
   const problems = checkSubentryConsistency({
     exportsMap: pkg.exports ?? {},
     tsupSrc,
     tsconfigInclude: tsconfigDts.include ?? [],
-    mirrorSrc,
   });
 
   if (problems.length === 0) {
     console.log(
       `✓ sub-entry consistency: ${Object.keys(pkg.exports ?? {}).length - 1} exports agree ` +
-        "across tsup.config.ts, tsconfig.tools-dts.json, and mirror-dts-to-cts.mjs.",
+        "across tsup.config.ts and tsconfig.tools-dts.json.",
     );
     process.exit(0);
   }
@@ -186,7 +147,7 @@ async function main() {
     for (const item of p.missing) console.error(`    - ${item}`);
   }
   console.error(
-    "\nA new package.json `exports` sub-entry needs matching edits in all three of the " +
+    "\nA new package.json `exports` sub-entry needs matching edits in both of the " +
       "files above, or it publishes a broken CJS types condition that only `publint` " +
       "catches, ~10 minutes into `pnpm -w run validate`.",
   );

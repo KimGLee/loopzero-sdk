@@ -54,11 +54,16 @@ const isInternal = (subpath) => subpath === "./internal" || subpath.startsWith("
  * qualified type name is reduced to its last name, every union and every object type made only of
  * properties is sorted, and the result is printed again. Applied to both sides of a comparison, so
  * a baseline written from either layout compares with the other.
+ *
+ * The `require` side reads the `.d.cts` twin of each module (#20), so a type query there names
+ * `typeof import("../agent.cjs").Agent` where the `import` side names `../agent.js`. That is the
+ * same module in the other format, so a relative `.cjs` specifier is read as its `.js` twin.
  */
 export function normalizeDeclaration(text) {
   const plain = text
     .replace(/(^|\n)export (declare |type |interface |const |function |abstract )/g, "$1$2")
-    .replace(/\b([A-Za-z_]\w*)\$\d+\b/g, "$1");
+    .replace(/\b([A-Za-z_]\w*)\$\d+\b/g, "$1")
+    .replace(/(\bimport\(\s*(["'])\.{1,2}\/[^"']*?)\.cjs\2/g, "$1.js$2");
   const file = ts.createSourceFile("d.ts", plain, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
   if (file.parseDiagnostics?.length) return plain;
   const byText = (x, y) =>

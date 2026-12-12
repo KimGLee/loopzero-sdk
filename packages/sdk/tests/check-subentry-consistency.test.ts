@@ -1,16 +1,16 @@
 /**
  * Tests for scripts/check-subentry-consistency.mjs (B-101).
  *
- * A new `loopzero-sdk` sub-entry needs four coordinated edits: `package.json`
- * `exports`, `tsup.config.ts` `entry`, `tsconfig.tools-dts.json` `include`, and
- * `scripts/mirror-dts-to-cts.mjs` `targets`. Measured 2026-08-19: only the tsup
- * entry fails fast when missing; the other two silently ship a broken CJS types
- * condition that only `publint` catches, ~10 minutes into the pre-push chain.
+ * A new `loopzero-sdk` sub-entry needs three coordinated edits: `package.json`
+ * `exports`, `tsup.config.ts` `entry` and `tsconfig.tools-dts.json` `include`.
+ * Measured 2026-08-19: only the tsup entry fails fast when missing; a missing
+ * include silently ships a broken types condition that only `publint` catches,
+ * ~10 minutes into the pre-push chain.
  *
  * Verifies:
  *   - the REAL repo config (all 33 current sub-entries) passes with zero problems
  *   - a sub-entry declared ONLY in `package.json` `exports` — the "added it, and
- *     stopped" case — fails naming exactly the three still-missing places
+ *     stopped" case — fails naming exactly the two still-missing places
  *   - a glob-covered tsconfig include (`"src/context/**\/*"`) satisfies coverage
  *     without a literal per-file entry
  *   - the CLI wrapper, invoked as a real subprocess against the real repo files,
@@ -34,12 +34,10 @@ function realFixture() {
   const pkg = JSON.parse(readFileSync(join(sdkRoot, "package.json"), "utf8"));
   const tsupSrc = readFileSync(join(sdkRoot, "tsup.config.ts"), "utf8");
   const tsconfigDts = JSON.parse(readFileSync(join(sdkRoot, "tsconfig.tools-dts.json"), "utf8"));
-  const mirrorSrc = readFileSync(join(sdkRoot, "scripts", "mirror-dts-to-cts.mjs"), "utf8");
   return {
     exportsMap: pkg.exports as Record<string, unknown>,
     tsupSrc,
     tsconfigInclude: tsconfigDts.include as string[],
-    mirrorSrc,
   };
 }
 
@@ -50,7 +48,7 @@ describe("check-subentry-consistency — B-101", () => {
     expect(problems).toEqual([]);
   });
 
-  it("test_a_sub_entry_added_only_to_package_json_exports_fails_naming_the_three_remaining_files", () => {
+  it("test_a_sub_entry_added_only_to_package_json_exports_fails_naming_the_two_remaining_files", () => {
     const fixture = realFixture();
     const exportsMap = {
       "./newthing": {
@@ -66,10 +64,9 @@ describe("check-subentry-consistency — B-101", () => {
     if (problem === undefined) throw new Error("unreachable: length asserted above");
     expect(problem.exportPath).toBe("./newthing");
     expect(problem.entryKey).toBe("newthing");
-    expect(problem.missing).toHaveLength(3);
+    expect(problem.missing).toHaveLength(2);
     expect(problem.missing[0]).toMatch(/tsup\.config\.ts.*entry\["newthing"\]/);
     expect(problem.missing[1]).toMatch(/tsconfig\.tools-dts\.json.*include.*src\/newthing\.ts/);
-    expect(problem.missing[2]).toMatch(/mirror-dts-to-cts\.mjs.*targets.*newthing\.d\.ts/);
   });
 
   it("test_a_glob_covering_tsconfig_include_satisfies_coverage_without_a_literal_entry", () => {
@@ -87,8 +84,8 @@ describe("check-subentry-consistency — B-101", () => {
     expect(problems).toEqual([]);
   });
 
-  it("test_missing_tsup_entry_alone_is_reported_without_a_false_tsconfig_or_mirror_complaint_when_those_are_present", () => {
-    // "messages" IS covered by tsconfig.tools-dts.json + mirror-dts-to-cts.mjs
+  it("test_missing_tsup_entry_alone_is_reported_without_a_false_tsconfig_complaint_when_those_are_present", () => {
+    // "messages" IS covered by tsconfig.tools-dts.json
     // today. Blank out only the tsup entry text so ONLY the tsup complaint fires.
     const fixture = realFixture();
     const tsupSrcWithoutMessages = fixture.tsupSrc.replace('messages: "src/messages.ts",', "");
