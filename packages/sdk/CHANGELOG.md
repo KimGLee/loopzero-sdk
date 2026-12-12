@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+### Minor Changes
+
+- [`cb55836`](https://github.com/getloopscale/loopzero-sdk/commit/cb55836ef006b1c9bbb0c776f71a69ca0d4f9d84) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The `better-sqlite3` peer range is `^12.0.0`, down from `^12.0.0 || ^13.0.0` ([#17](https://github.com/getloopscale/loopzero-sdk/issues/17)). better-sqlite3 13 ships binaries that need N-API 10, and Node 22.12, the lowest Node these packages support, has N-API 9: opening a database there crashed the process with no error. Stay on better-sqlite3 12 until the Node floor rises.
+
+### Patch Changes
+
+- [`9be182c`](https://github.com/getloopscale/loopzero-sdk/commit/9be182ce029a3d66401918a5bc60e34d51c20c90) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The type declarations are now one `.d.ts` file per source module, written by TypeScript 7, in place of one bundled file per entry point. The exported names and their types are the same: a comparison of every entry point under `moduleResolution: node16`, before and after, found no export added or removed and no type changed. What a reader can notice is the layout under `dist/` (in `loopzero-sdk-tools` the per-module files sit under `dist/types/`) and the editor tooltip of 19 exports. The bundler had attached the comment at the top of their source file to the first declaration below it, so `EvictReason` described itself as the live agent cache and `AsyncSemaphore` carried an `@internal` tag. Each of the 19 now has its own description.
+
 ## 0.4.5
 
 ### Patch Changes

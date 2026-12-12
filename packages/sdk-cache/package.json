@@ -1,6 +1,6 @@
 {
   "name": "loopzero-sdk-cache",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Semantic LLM response cache for loopzero-sdk — vector + FTS hybrid lookup, in-memory + JSON file stores, plugin integration.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

@@ -1,6 +1,6 @@
 {
   "name": "loopzero-sdk-pty",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local interactive-shell backend for loopzero-sdk — a node-pty implementation of InteractiveBackend. Opt-in, terminal-surface only; node-pty is optional so install never fails on a native build.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
