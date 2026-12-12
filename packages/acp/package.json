@@ -1,6 +1,6 @@
 {
   "name": "loopzero-acp",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Agent Client Protocol (ACP) server adapter for loopzero-sdk. Exposes an SDKAgent over stdio JSON-RPC so any ACP-compatible host can drive it. ADRs D349-D360.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
