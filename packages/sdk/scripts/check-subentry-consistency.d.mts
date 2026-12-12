@@ -13,9 +13,7 @@ export interface CheckSubentryConsistencyArgs {
   exportsMap: Record<string, unknown>;
   tsupSrc: string;
   tsconfigInclude: string[];
-  mirrorSrc: string;
 }
 
 export function parseEntryBlock(src: string, blockStartRegex: RegExp): Record<string, string>;
-export function parseMirrorTargets(src: string): string[];
 export function checkSubentryConsistency(args: CheckSubentryConsistencyArgs): SubentryProblem[];

@@ -24,17 +24,19 @@
 // already at `dist/<name>.d.ts` then gets a one-line file there that re-exports its module. A target
 // that would overwrite an emitted declaration fails the build instead.
 //
-// THE `.d.cts` COPIES. Every `require.types` path in `exports` gets a byte copy of the matching
-// `import.types` file. A declaration file is the same text in both module formats, and the copy
-// gives the CommonJS condition a `.d.cts` that TypeScript reads as CommonJS, which is what
-// attw checks. A `require.types` whose `import.types` was not emitted fails the build, naming the
+// THE `.d.cts` TREE. Every `require.types` entry gets a `.d.cts`, and so does every module it
+// reaches through a relative import, with `./x.js` rewritten to `./x.cjs` so TypeScript reads the
+// whole graph as CommonJS. `commonjs-mirror.mjs` says why a byte copy of the entry alone is not
+// enough (#20). A `require.types` whose `import.types` was not emitted fails the build, naming the
 // entry, rather than publishing a condition that resolves to nothing.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+
+import { commonJsTypedEntries, mirrorCommonJsDeclarations } from "./commonjs-mirror.mjs";
 
 const LABEL = "declaration-emit";
 
@@ -141,27 +143,15 @@ if (values.entry.length > 0) {
 }
 
 const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
-const missing = [];
-let copied = 0;
-for (const [subpath, conditions] of Object.entries(manifest.exports ?? {})) {
-  const esm = conditions?.import?.types;
-  const cjs = conditions?.require?.types;
-  if (typeof esm !== "string" || typeof cjs !== "string" || esm === cjs) continue;
-  const from = join(packageDir, esm);
-  if (!existsSync(from)) {
-    missing.push(`${subpath}: ${esm} was not emitted, so ${cjs} cannot be written`);
-    continue;
-  }
-  copyFileSync(from, join(packageDir, cjs));
-  copied += 1;
-}
-if (missing.length > 0) {
+const { written, problems } = mirrorCommonJsDeclarations({
+  packageDir,
+  entries: commonJsTypedEntries(packageDir, manifest.exports),
+});
+if (problems.length > 0) {
   console.error(
-    `[${LABEL}] ${manifest.name}: ${missing.length} declared entr(ies) have no declaration:`,
+    `[${LABEL}] ${manifest.name}: ${problems.length} problem(s) writing the CommonJS declarations:`,
   );
-  for (const line of missing) console.error(`  ${line}`);
+  for (const line of problems) console.error(`  ${line}`);
   process.exit(1);
 }
-console.log(
-  `[${LABEL}] ${manifest.name}: tsc ${typescriptVersion}, ${copied} .d.cts written from exports`,
-);
+console.log(`[${LABEL}] ${manifest.name}: tsc ${typescriptVersion}, ${written} .d.cts written`);

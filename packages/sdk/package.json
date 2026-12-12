@@ -433,7 +433,7 @@
     "**/agent.cjs"
   ],
   "scripts": {
-    "build": "tsup && node ../../tools/declaration-emit/emit.mjs --project tsconfig.tools-dts.json && node scripts/mirror-dts-to-cts.mjs && node ../../tools/build-sdk-docs.mjs",
+    "build": "tsup && node ../../tools/declaration-emit/emit.mjs --project tsconfig.tools-dts.json && node ../../tools/build-sdk-docs.mjs",
     "test": "vitest run --no-file-parallelism",
     "test:watch": "vitest",
     "eval": "vitest run --no-file-parallelism tests/eval/suites",

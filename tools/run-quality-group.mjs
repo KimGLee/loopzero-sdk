@@ -8,11 +8,12 @@
 // A gate added to `quality` therefore lands in `rest` without anyone touching CI, and a gate
 // named here that `quality` no longer runs is an error rather than a silent no-op.
 //
-// Usage: node tools/run-quality-group.mjs <dts-typechecks | rest>
+// Usage: node tools/run-quality-group.mjs <dts-typechecks | consumer-types | rest>
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const ISOLATED_GATES = ["quality:dts-typechecks"];
+// `consumer-types` packs and installs every package, so it gets its own job as well.
+const ISOLATED_GATES = ["quality:dts-typechecks", "quality:consumer-types"];
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const qualityScript = packageJson.scripts?.quality ?? "";

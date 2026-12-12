@@ -58,17 +58,6 @@ describe("the MCP OAuth flow is reachable from the package", () => {
       toolsDts,
       "declared `types` with no DTS route — the subpath would import as `any` with no error",
     ).toContain("src/mcp-auth.ts");
-    // The FOURTH hand-maintained list this one subpath has to appear in, after `exports`, the tsup
-    // entry, and the tsc include. `require`'s `.d.cts` is produced by mirroring the `.d.ts`, from a
-    // literal array in a script. Forget it and CommonJS consumers get no types, with no build error
-    // — so the test names the list rather than trusting anyone to remember it.
-    const mirror = readFileSync(
-      join(__dirname, "..", "..", "scripts", "mirror-dts-to-cts.mjs"),
-      "utf8",
-    );
-    expect(mirror, "the .d.cts mirror is a literal list; a missing entry fails silently").toContain(
-      "mcp-auth.d.ts",
-    );
     expect(
       tsup.includes('"mcp-auth": "src/mcp-auth.ts"') ||
         tsup.includes('"mcp-auth":"src/mcp-auth.ts"'),

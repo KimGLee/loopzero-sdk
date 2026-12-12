@@ -114,6 +114,15 @@ describe("declaration layout", () => {
     );
   });
 
+  it("test_a_type_query_through_the_commonjs_twin_normalizes_to_the_es_module_text", () => {
+    expect(
+      normalizeDeclaration('type O = Parameters<typeof import("../agent.cjs").Agent.create>[0];'),
+    ).toBe(normalizeDeclaration('type O = Parameters<typeof import("../agent.js").Agent.create>[0];'));
+    expect(normalizeDeclaration('type O = typeof import("agent.cjs").A;')).not.toBe(
+      normalizeDeclaration('type O = typeof import("agent.js").A;'),
+    );
+  });
+
   it("test_a_union_of_different_members_does_not_normalize_to_the_same_text", () => {
     expect(normalizeDeclaration('type M = "a" | "b";')).not.toBe(
       normalizeDeclaration('type M = "a" | "c";'),
