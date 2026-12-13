@@ -31,6 +31,7 @@ import {
   appendSessionMessage,
   clearSession,
   getSessionMessages,
+  hydrateSession,
   matchToolDecisions,
   readPendingToolCalls,
   readSessionMessages,
@@ -188,6 +189,17 @@ async function prepareResume(
   return pending;
 }
 
+/**
+ * `Agent.compact` and `Agent.injectSessionTurn` rewrite the transcript and drop the cache together
+ * with its hydration marker. Init is not the only reader that must see the disk: an agent that stays
+ * open has to reload it before a send, or its next request carries no history. With the marker set
+ * this returns at once, so a send that follows no invalidation pays nothing.
+ */
+async function rehydrateIfInvalidated(inputs: SendLockedInputs): Promise<void> {
+  if (inputs.sessionStore === undefined) return;
+  await hydrateSession(inputs.agentId, { store: inputs.sessionStore, cwd: inputs.workspaceCwd });
+}
+
 const lastSendAt = new Map<string, number>();
 
 /** Clears the agent's conversation when it has been idle longer than `minutes`. */
@@ -232,6 +244,7 @@ export async function executeSendLocked(
   if ("tripwireRun" in gated) return gated.tripwireRun;
   const { userText, effectiveMessage } = gated;
 
+  await rehydrateIfInvalidated(inputs);
   applyIdleReset(inputs.agentId, inputs.options.sessionIdleResetMinutes);
 
   if (inputs.options.onBeforeSend !== undefined) {

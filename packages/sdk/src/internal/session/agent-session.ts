@@ -192,7 +192,8 @@ export function persistTurnToTranscript(
 
 /**
  * Load the persisted transcript into the in-memory cache. Idempotent per
- * (baseDir, cwd, agentId). Call once per agent lifecycle before the first read.
+ * (baseDir, cwd, agentId) until `invalidateSessionCache` drops the marker. Agent init and every
+ * local send call it, so the send after an invalidation reads the rewritten transcript.
  *
  * @internal
  */
