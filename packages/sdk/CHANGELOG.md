@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2
+
+### Patch Changes
+
+- [`a20b540`](https://github.com/getloopscale/loopzero-sdk/commit/a20b540b4cbb52a46b9c0cfb75e5b2f91508836a) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The post-turn memory reviewer no longer writes a transcript of its own run under `<cwd>/.loopzero/memory/sessions/`, where it left a copy of the reviewed turn outside the user's memory partition (getloopscale/loopzero#90). Facts it saves still go to the parent agent's memory.
+
+- [`5a93f25`](https://github.com/getloopscale/loopzero-sdk/commit/5a93f255d06d6025c7efd5085a9fc8dec7c847a5) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - An agent that stays open after `Agent.compact` or `Agent.injectSessionTurn` sends the rewritten history on its next turn: the preserved user messages, the compact summary and later turns, or the injected pair after the earlier ones ([#18](https://github.com/getloopscale/loopzero-sdk/issues/18)). Both calls dropped the in-memory session, but only agent init read the transcript back from disk, so that request carried just the system prompt and the new user message. Each send now reloads the transcript when the session was dropped, which matches what a disposed and reopened agent sees.
+
 ## 0.5.1
 
 ### Patch Changes
