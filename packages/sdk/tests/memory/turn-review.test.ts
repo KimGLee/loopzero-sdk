@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -170,6 +170,26 @@ describe("memory.review", () => {
     await (await bob.send("hello")).wait();
     await bob.dispose();
     expect(stub.mainBodies.at(-1)).not.toContain("user is in UTC-3");
+  });
+
+  // The reviewer is an internal agent. Created with no `memory` settings, the SDK recorded its run like
+  // any other at `<cwd>/.loopzero/memory/sessions/<runId>.md`, a copy of the reviewed turn outside the
+  // user's partition that nothing searches or cleans (getloopscale/loopzero#90).
+  it("writes no transcript of the reviewer's own run, and the fact is still saved", async () => {
+    await boot({ facts: () => "user is in UTC-3" });
+    const alice = await create("alice");
+    await (await alice.send("I work in UTC-3")).wait();
+    await alice.memory?.reviewsIdle?.();
+    await alice.dispose();
+
+    const defaultSessions = join(root, ".loopzero", "memory", "sessions");
+    const reviewerTranscripts = (await readdir(defaultSessions).catch(() => [])).length;
+    expect(reviewerTranscripts).toBe(0);
+
+    const again = await create("alice", false);
+    await (await again.send("hello")).wait();
+    await again.dispose();
+    expect(stub.mainBodies.at(-1)).toContain("user is in UTC-3");
   });
 
   it("never overlaps reviews of three turns sent back to back", async () => {

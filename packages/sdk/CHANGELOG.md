@@ -281,6 +281,7 @@
 
 ### Fixed
 
+- The post-turn memory reviewer no longer writes a transcript of its own run. Created with no `memory` settings, it was recorded like any other agent at `<cwd>/.loopzero/memory/sessions/<runId>.md`, a copy of the reviewed turn outside the user's partition that no reset or `memory_search` scope reached (getloopscale/loopzero#90). Facts it saves still go to the parent agent's memory.
 - An agent that stays open after `Agent.compact` or `Agent.injectSessionTurn` sends the rewritten history on its next turn. Only agent init read the transcript back from disk, so that request carried just the system prompt and the new user message (#18).
 - A token refresh whose response carries no new `refresh_token` keeps the stored one instead of failing with `token response had no refresh_token` (getloopscale/loopzero#26).
 - A Responses API stream that ends with an `error` event reports the provider's message and code (`metadata.providerCode`), maps an overload to a retryable 503 and a rate limit to a 429, and keeps the event's `retry-after` in `metadata.retryAfter`. It reported `responses stream failed` before (getloopscale/loopzero#27).
