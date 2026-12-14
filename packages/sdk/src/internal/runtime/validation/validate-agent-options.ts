@@ -8,6 +8,7 @@ import type {
   CustomTool,
 } from "../../../types/agent.js";
 import type { McpServerConfig } from "../../../types/mcp.js";
+import { validateCurrentTime } from "../../agent-loop/current-time.js";
 import { assertValidDoomLoopWindow } from "../../agent-loop/doom-loop-tracker.js";
 import { validatePruneToolResults } from "../../agent-loop/prune-tool-results.js";
 import { validateDecisionSettings } from "../../decision/decision-tool-for-agent.js";
@@ -58,6 +59,7 @@ export function validateAgentOptions(options: AgentOptions): void {
   validateDecisionSettings(options);
   validateCredentialPoolShape(options);
   validatePruneToolResults(options.sendDefaults?.pruneToolResults);
+  validateCurrentTime(options.sendDefaults?.currentTime);
 }
 
 function validateLocalRegistry(local: NonNullable<AgentOptions["local"]>): void {

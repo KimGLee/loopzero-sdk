@@ -190,6 +190,8 @@ export interface AgentLoopInputs {
    * keeps full results). Undefined = no pruning.
    */
   pruneToolResults?: import("./prune-tool-results.js").PruneToolResultsOptions;
+  /** The current-time block for each LLM request. Undefined = no block. */
+  currentTime?: import("../../types/run.js").CurrentTimeOptions;
   /**
    * Production-Readiness #4 (ADRs D315-D317): tool lifecycle observability
    * callbacks forwarded from `AgentOptions`. Wrapped around tool dispatch

@@ -528,6 +528,7 @@ export type {
 export type {
   CompletionCheck,
   CompletionCheckResult,
+  CurrentTimeOptions,
   DeferredToolCall,
   MessageOrigin,
   ToolCallDecision,

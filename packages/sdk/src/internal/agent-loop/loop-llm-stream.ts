@@ -14,6 +14,7 @@ import { escapeBlockBody } from "../runtime/system-prompt/escape.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
 import { HISTOGRAM_NAMES } from "../telemetry/span-names.js";
 import { stripThinkBlocks } from "../tool-dispatch/strip-think.js";
+import { renderCurrentTime } from "./current-time.js";
 import type { LoopContext } from "./loop-context-init.js";
 import { buildAssistantEvent, buildThinkingEvent } from "./message-builders.js";
 import { pruneToolResultsForRequest } from "./prune-tool-results.js";
@@ -94,14 +95,19 @@ export function buildLoopSystem(
   systemPrompt?: string,
   additions?: string,
   modelId?: string,
+  currentTime?: string,
 ): string | LlmSystemBlock[] | undefined {
   if (!isAnthropicFamilyModel(modelId) || systemPrompt === undefined || systemPrompt.length === 0) {
-    return resolveSystemPromptWithMemoryAdditions(systemPrompt, additions);
+    const system = resolveSystemPromptWithMemoryAdditions(systemPrompt, additions);
+    if (currentTime === undefined) return system;
+    return system === undefined ? currentTime : `${system}\n\n${currentTime}`;
   }
   const blocks: LlmSystemBlock[] = [{ text: systemPrompt, cacheable: true }];
   if (additions !== undefined && additions.length > 0) {
     blocks.push({ text: activeMemoryBlock(additions) });
   }
+  // After every cached block: the time changes between requests, the cached prefix must not.
+  if (currentTime !== undefined) blocks.push({ text: currentTime });
   return blocks;
 }
 
@@ -172,6 +178,7 @@ export async function streamLlmTurn(
           withUntrustedOutputNotice(inputs.systemPrompt, inputs.toolResultGuard),
           ctx.memorySystemPromptAdditions,
           inputs.model.id,
+          inputs.currentTime === undefined ? undefined : renderCurrentTime(inputs.currentTime),
         );
         return effective !== undefined ? { system: effective } : {};
       })(),

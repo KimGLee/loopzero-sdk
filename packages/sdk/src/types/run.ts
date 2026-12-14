@@ -47,6 +47,23 @@ export interface PruneToolResultsOptions {
 }
 
 /**
+ * What the model is told about the current time (`SendOptions.currentTime`). The block is
+ * rendered on every LLM request and sent after the cached part of the system prompt, so a
+ * changing clock does not invalidate the cached prefix. Implemented in
+ * `internal/agent-loop/current-time.ts`.
+ *
+ * @public
+ */
+export interface CurrentTimeOptions {
+  /** How much of the time the model sees: to the `minute` (default), the `hour` or the `day`. */
+  precision?: "minute" | "hour" | "day";
+  /** IANA time zones, one line each, e.g. `["America/Sao_Paulo"]`. Default `["UTC"]`. */
+  timeZones?: readonly string[];
+  /** Clock; default `() => new Date()`. */
+  now?: () => Date;
+}
+
+/**
  * A person's answer to one deferred tool call, keyed by `toolUseId`. Pass the answers to
  * `agent.send(message, { toolDecisions })` to resume the deferred calls.
  *
@@ -572,6 +589,15 @@ export interface SendOptions {
    * @public
    */
   pruneToolResults?: PruneToolResultsOptions;
+  /**
+   * Tell the model the current time: each LLM request of the run carries a `<current-time>` block
+   * with one line per time zone (`Monday 2026-12-14 09:41 UTC`). An unknown time zone or
+   * precision fails with `ConfigurationError` code `invalid_current_time` before any provider
+   * call. Undefined = no block (the request is unchanged).
+   *
+   * @public
+   */
+  currentTime?: CurrentTimeOptions;
   /**
    * Opt-in task wrapping (ADRs D363, D374). When truthy, the entire
    * run is registered as a `Task` in the SDK's observable registry —
