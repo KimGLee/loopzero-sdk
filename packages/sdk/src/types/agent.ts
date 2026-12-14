@@ -273,6 +273,13 @@ export interface LocalOptions {
    */
   sessionStore?: import("./session-store.js").SessionStore;
   /**
+   * The owner of this agent's session, recorded in `sessionStore` when the session has none and
+   * checked when it has one: an agent created for a session another owner holds is refused with a
+   * `SessionOwnerError` (`session_owner_mismatch`). Needs a store with `readOwner` and `writeOwner`.
+   * Move a session to another owner with `transferSession`.
+   */
+  sessionOwnerId?: string;
+  /**
    * Where the agent appends one {@link import("./usage-record-store.js").RunUsageRecord} after
    * every run that reported usage, for billing or reporting that must outlive the process (for
    * example `PostgresUsageStore` from `loopzero-storage-postgres`). Omit it and nothing is recorded.

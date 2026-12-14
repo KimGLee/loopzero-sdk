@@ -28,8 +28,11 @@ describe.skipIf(NO_PG)("schema migrations against a real PostgreSQL", () => {
     await store.readRecords("agent-a");
     await store.dispose();
 
-    expect(await recordedVersions(schemaName)).toEqual([{ version: 1, name: "session_records" }]);
-    expect(SUPPORTED_SCHEMA_VERSION).toBe(1);
+    expect(await recordedVersions(schemaName)).toEqual([
+      { version: 1, name: "session_records" },
+      { version: 2, name: "session_owners" },
+    ]);
+    expect(SUPPORTED_SCHEMA_VERSION).toBe(2);
   });
 
   it("applies each migration once when many stores open a fresh schema at the same moment", async () => {
@@ -42,7 +45,7 @@ describe.skipIf(NO_PG)("schema migrations against a real PostgreSQL", () => {
     await Promise.all(stores.map((s) => s.readRecords("agent-race")));
     for (const s of stores) await s.dispose();
 
-    expect(await recordedVersions(schemaName)).toHaveLength(1);
+    expect(await recordedVersions(schemaName)).toHaveLength(2);
   });
 
   it("refuses a schema written by a newer release with PostgresSchemaTooNewError", async () => {
@@ -78,7 +81,7 @@ describe.skipIf(NO_PG)("schema migrations against a real PostgreSQL", () => {
     await first.readRecords("agent-n");
     await first.dispose();
     await adminQuery(
-      `INSERT INTO "${schemaName}".schema_migrations (version, name) VALUES (2, 'from_the_future')`,
+      `INSERT INTO "${schemaName}".schema_migrations (version, name) VALUES (${SUPPORTED_SCHEMA_VERSION + 1}, 'from_the_future')`,
     );
     const store = new PostgresSessionStore({ connectionString: PG_URL, schemaName });
     const record = {

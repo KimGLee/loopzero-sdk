@@ -3172,7 +3172,7 @@
       },
       "InMemorySessionStore": {
         "tier": "stable",
-        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n}"
+        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n}"
       },
       "InsecureDirectoryError": {
         "tier": "stable",
@@ -3260,7 +3260,7 @@
       },
       "SqliteSessionStore": {
         "tier": "stable",
-        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    dispose(): Promise<void>;\n}"
+        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    dispose(): Promise<void>;\n}"
       },
       "SqliteSessionStoreOptions": {
         "tier": "stable",
@@ -3418,7 +3418,7 @@
       },
       "InMemorySessionStore": {
         "tier": "stable",
-        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n}"
+        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n}"
       },
       "InsecureDirectoryError": {
         "tier": "stable",
@@ -3506,7 +3506,7 @@
       },
       "SqliteSessionStore": {
         "tier": "stable",
-        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    dispose(): Promise<void>;\n}"
+        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    dispose(): Promise<void>;\n}"
       },
       "SqliteSessionStoreOptions": {
         "tier": "stable",
@@ -5983,6 +5983,18 @@
         "tier": "stable",
         "declaration": "interface ForkOptions {\n    allowedTools: Set<string>;\n    prompt: string;\n    systemPrompt?: string;\n    forkOrigin?: string;\n}"
       },
+      "ForkRecordsFilter": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsFilter {\n    readonly since?: string;\n    readonly until?: string;\n    readonly recordIds?: readonly string[];\n}"
+      },
+      "ForkRecordsOptions": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsOptions {\n    readonly beforeRecordIndex?: number;\n    readonly sinceLastCompaction?: boolean;\n    readonly filter?: ForkRecordsFilter;\n}"
+      },
+      "ForkRecordsResult": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsResult {\n    readonly copied: number;\n}"
+      },
       "ForkResult": {
         "tier": "stable",
         "declaration": "interface ForkResult {\n    result: string | undefined;\n    toolCalls: ReadonlyArray<{\n        input: Record<string, unknown>;\n        name: string;\n    }>;\n    usage: {\n        inputTokens: number;\n        outputTokens: number;\n    };\n}"
@@ -6089,7 +6101,7 @@
       },
       "InMemorySessionStore": {
         "tier": "stable",
-        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n}"
+        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n}"
       },
       "InlineSkill": {
         "tier": "stable",
@@ -6181,7 +6193,7 @@
       },
       "LocalOptions": {
         "tier": "stable",
-        "declaration": "interface LocalOptions {\n    cwd?: string | string[];\n    settingSources?: SettingSource[];\n    compatSources?: CompatSource[];\n    hooks?: HookApprovalGate;\n    sandboxOptions?: {\n        enabled: boolean;\n    };\n    sessionDir?: string;\n    baseDir?: string;\n    sessionStore?: SessionStore;\n    usageStore?: UsageRecordStore;\n    registry?: boolean;\n}"
+        "declaration": "interface LocalOptions {\n    cwd?: string | string[];\n    settingSources?: SettingSource[];\n    compatSources?: CompatSource[];\n    hooks?: HookApprovalGate;\n    sandboxOptions?: {\n        enabled: boolean;\n    };\n    sessionDir?: string;\n    baseDir?: string;\n    sessionStore?: SessionStore;\n    sessionOwnerId?: string;\n    usageStore?: UsageRecordStore;\n    registry?: boolean;\n}"
       },
       "LoopZero": {
         "tier": "stable",
@@ -6867,6 +6879,10 @@
         "tier": "stable",
         "declaration": "type ServiceTier = \"default\" | \"flex\" | \"priority\";"
       },
+      "SessionForkError": {
+        "tier": "stable",
+        "declaration": "declare class SessionForkError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, code: \"session_fork_invalid_options\" | \"session_fork_same_session\" | \"session_fork_target_exists\");\n}"
+      },
       "SessionHistory": {
         "tier": "stable",
         "declaration": "interface SessionHistory {\n    readonly state: \"absent\" | \"present\" | \"unreadable\";\n    readonly messages: SessionMessage[];\n    readonly skippedLines: number;\n    readonly reason?: string;\n}"
@@ -6882,6 +6898,10 @@
       "SessionMessagePart": {
         "tier": "stable",
         "declaration": "type SessionMessagePart = {\n    readonly content: ReadonlyArray<ToolResultContentBlock> | string;\n    readonly isError?: boolean;\n    readonly toolUseId: string;\n    readonly type: \"tool_result\";\n} | {\n    readonly id: string;\n    readonly input: Record<string, unknown>;\n    readonly name: string;\n    readonly type: \"tool_use\";\n} | {\n    readonly text: string;\n    readonly type: \"text\";\n};"
+      },
+      "SessionOwnerError": {
+        "tier": "stable",
+        "declaration": "declare class SessionOwnerError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, code: \"session_owner_invalid\" | \"session_owner_mismatch\" | \"session_owner_unsupported\" | \"session_transfer_denied\" | \"session_transfer_no_policy\");\n}"
       },
       "SessionPool": {
         "tier": "stable",
@@ -6905,7 +6925,15 @@
       },
       "SessionStore": {
         "tier": "stable",
-        "declaration": "interface SessionStore {\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    acquire?(agentId: string): Promise<void>;\n    release?(agentId: string): Promise<void>;\n    dispose?(): Promise<void>;\n}"
+        "declaration": "interface SessionStore {\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    acquire?(agentId: string): Promise<void>;\n    release?(agentId: string): Promise<void>;\n    dispose?(): Promise<void>;\n    forkRecords?(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    readOwner?(agentId: string): Promise<string | undefined>;\n    writeOwner?(agentId: string, ownerId: string): Promise<void>;\n}"
+      },
+      "SessionTransferPolicy": {
+        "tier": "stable",
+        "declaration": "type SessionTransferPolicy = (request: SessionTransferRequest) => boolean | Promise<boolean>;"
+      },
+      "SessionTransferRequest": {
+        "tier": "stable",
+        "declaration": "interface SessionTransferRequest {\n    readonly agentId: string;\n    readonly from: string | undefined;\n    readonly to: string;\n}"
       },
       "SettingSource": {
         "tier": "stable",
@@ -6973,7 +7001,7 @@
       },
       "SqliteSessionStore": {
         "tier": "stable",
-        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    dispose(): Promise<void>;\n}"
+        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    dispose(): Promise<void>;\n}"
       },
       "SqliteSessionStoreOptions": {
         "tier": "stable",
@@ -7222,6 +7250,14 @@
       "ToolUseBlock": {
         "tier": "stable",
         "declaration": "interface ToolUseBlock {\n    type: \"tool_use\";\n    id: string;\n    name: string;\n    input: unknown;\n}"
+      },
+      "TransferSessionOptions": {
+        "tier": "stable",
+        "declaration": "interface TransferSessionOptions {\n    readonly policy?: SessionTransferPolicy;\n}"
+      },
+      "TransferSessionResult": {
+        "tier": "stable",
+        "declaration": "interface TransferSessionResult {\n    readonly from: string | undefined;\n    readonly to: string;\n}"
       },
       "TransformContext": {
         "tier": "stable",
@@ -7607,6 +7643,10 @@
         "tier": "stable",
         "declaration": "declare function secretEnvValues(env: Readonly<Record<string, string | undefined>>, options?: {\n    minLength?: number;\n}): string[];"
       },
+      "selectForkedRecords": {
+        "tier": "stable",
+        "declaration": "declare function selectForkedRecords(records: readonly SessionRecord[], options?: ForkRecordsOptions): SessionRecord[];"
+      },
       "sessionScopePrefix": {
         "tier": "stable",
         "declaration": "declare function sessionScopePrefix(scope: SessionScope): string;"
@@ -7618,6 +7658,10 @@
       "toShareGptTrajectory": {
         "tier": "stable",
         "declaration": "declare function toShareGptTrajectory(result: BatchResult, options?: {\n    messages?: SDKMessage[];\n    model?: string;\n}): null | ShareGptTrajectory;"
+      },
+      "transferSession": {
+        "tier": "stable",
+        "declaration": "declare function transferSession(store: SessionStore, agentId: string, ownerId: string, options?: TransferSessionOptions): Promise<TransferSessionResult>;"
       },
       "trustWorkspacePlugin": {
         "tier": "stable",
@@ -8106,6 +8150,18 @@
         "tier": "stable",
         "declaration": "interface ForkOptions {\n    allowedTools: Set<string>;\n    prompt: string;\n    systemPrompt?: string;\n    forkOrigin?: string;\n}"
       },
+      "ForkRecordsFilter": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsFilter {\n    readonly since?: string;\n    readonly until?: string;\n    readonly recordIds?: readonly string[];\n}"
+      },
+      "ForkRecordsOptions": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsOptions {\n    readonly beforeRecordIndex?: number;\n    readonly sinceLastCompaction?: boolean;\n    readonly filter?: ForkRecordsFilter;\n}"
+      },
+      "ForkRecordsResult": {
+        "tier": "stable",
+        "declaration": "interface ForkRecordsResult {\n    readonly copied: number;\n}"
+      },
       "ForkResult": {
         "tier": "stable",
         "declaration": "interface ForkResult {\n    result: string | undefined;\n    toolCalls: ReadonlyArray<{\n        input: Record<string, unknown>;\n        name: string;\n    }>;\n    usage: {\n        inputTokens: number;\n        outputTokens: number;\n    };\n}"
@@ -8212,7 +8268,7 @@
       },
       "InMemorySessionStore": {
         "tier": "stable",
-        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n}"
+        "declaration": "declare class InMemorySessionStore implements SessionStore {\n    #private;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n}"
       },
       "InlineSkill": {
         "tier": "stable",
@@ -8304,7 +8360,7 @@
       },
       "LocalOptions": {
         "tier": "stable",
-        "declaration": "interface LocalOptions {\n    cwd?: string | string[];\n    settingSources?: SettingSource[];\n    compatSources?: CompatSource[];\n    hooks?: HookApprovalGate;\n    sandboxOptions?: {\n        enabled: boolean;\n    };\n    sessionDir?: string;\n    baseDir?: string;\n    sessionStore?: SessionStore;\n    usageStore?: UsageRecordStore;\n    registry?: boolean;\n}"
+        "declaration": "interface LocalOptions {\n    cwd?: string | string[];\n    settingSources?: SettingSource[];\n    compatSources?: CompatSource[];\n    hooks?: HookApprovalGate;\n    sandboxOptions?: {\n        enabled: boolean;\n    };\n    sessionDir?: string;\n    baseDir?: string;\n    sessionStore?: SessionStore;\n    sessionOwnerId?: string;\n    usageStore?: UsageRecordStore;\n    registry?: boolean;\n}"
       },
       "LoopZero": {
         "tier": "stable",
@@ -8990,6 +9046,10 @@
         "tier": "stable",
         "declaration": "type ServiceTier = \"default\" | \"flex\" | \"priority\";"
       },
+      "SessionForkError": {
+        "tier": "stable",
+        "declaration": "declare class SessionForkError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, code: \"session_fork_invalid_options\" | \"session_fork_same_session\" | \"session_fork_target_exists\");\n}"
+      },
       "SessionHistory": {
         "tier": "stable",
         "declaration": "interface SessionHistory {\n    readonly state: \"absent\" | \"present\" | \"unreadable\";\n    readonly messages: SessionMessage[];\n    readonly skippedLines: number;\n    readonly reason?: string;\n}"
@@ -9005,6 +9065,10 @@
       "SessionMessagePart": {
         "tier": "stable",
         "declaration": "type SessionMessagePart = {\n    readonly content: ReadonlyArray<ToolResultContentBlock> | string;\n    readonly isError?: boolean;\n    readonly toolUseId: string;\n    readonly type: \"tool_result\";\n} | {\n    readonly id: string;\n    readonly input: Record<string, unknown>;\n    readonly name: string;\n    readonly type: \"tool_use\";\n} | {\n    readonly text: string;\n    readonly type: \"text\";\n};"
+      },
+      "SessionOwnerError": {
+        "tier": "stable",
+        "declaration": "declare class SessionOwnerError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, code: \"session_owner_invalid\" | \"session_owner_mismatch\" | \"session_owner_unsupported\" | \"session_transfer_denied\" | \"session_transfer_no_policy\");\n}"
       },
       "SessionPool": {
         "tier": "stable",
@@ -9028,7 +9092,15 @@
       },
       "SessionStore": {
         "tier": "stable",
-        "declaration": "interface SessionStore {\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    acquire?(agentId: string): Promise<void>;\n    release?(agentId: string): Promise<void>;\n    dispose?(): Promise<void>;\n}"
+        "declaration": "interface SessionStore {\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    acquire?(agentId: string): Promise<void>;\n    release?(agentId: string): Promise<void>;\n    dispose?(): Promise<void>;\n    forkRecords?(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    readOwner?(agentId: string): Promise<string | undefined>;\n    writeOwner?(agentId: string, ownerId: string): Promise<void>;\n}"
+      },
+      "SessionTransferPolicy": {
+        "tier": "stable",
+        "declaration": "type SessionTransferPolicy = (request: SessionTransferRequest) => boolean | Promise<boolean>;"
+      },
+      "SessionTransferRequest": {
+        "tier": "stable",
+        "declaration": "interface SessionTransferRequest {\n    readonly agentId: string;\n    readonly from: string | undefined;\n    readonly to: string;\n}"
       },
       "SettingSource": {
         "tier": "stable",
@@ -9096,7 +9168,7 @@
       },
       "SqliteSessionStore": {
         "tier": "stable",
-        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    dispose(): Promise<void>;\n}"
+        "declaration": "declare class SqliteSessionStore implements SessionStore {\n    private readonly filePath;\n    private dbPromise;\n    constructor(options: SqliteSessionStoreOptions);\n    private db;\n    readRecords(agentId: string): Promise<SessionRecord[]>;\n    appendRecords(agentId: string, records: readonly SessionRecord[]): Promise<void>;\n    readOwner(agentId: string): Promise<string | undefined>;\n    writeOwner(agentId: string, ownerId: string): Promise<void>;\n    forkRecords(sourceAgentId: string, targetAgentId: string, options?: ForkRecordsOptions): Promise<ForkRecordsResult>;\n    dispose(): Promise<void>;\n}"
       },
       "SqliteSessionStoreOptions": {
         "tier": "stable",
@@ -9345,6 +9417,14 @@
       "ToolUseBlock": {
         "tier": "stable",
         "declaration": "interface ToolUseBlock {\n    type: \"tool_use\";\n    id: string;\n    name: string;\n    input: unknown;\n}"
+      },
+      "TransferSessionOptions": {
+        "tier": "stable",
+        "declaration": "interface TransferSessionOptions {\n    readonly policy?: SessionTransferPolicy;\n}"
+      },
+      "TransferSessionResult": {
+        "tier": "stable",
+        "declaration": "interface TransferSessionResult {\n    readonly from: string | undefined;\n    readonly to: string;\n}"
       },
       "TransformContext": {
         "tier": "stable",
@@ -9730,6 +9810,10 @@
         "tier": "stable",
         "declaration": "declare function secretEnvValues(env: Readonly<Record<string, string | undefined>>, options?: {\n    minLength?: number;\n}): string[];"
       },
+      "selectForkedRecords": {
+        "tier": "stable",
+        "declaration": "declare function selectForkedRecords(records: readonly SessionRecord[], options?: ForkRecordsOptions): SessionRecord[];"
+      },
       "sessionScopePrefix": {
         "tier": "stable",
         "declaration": "declare function sessionScopePrefix(scope: SessionScope): string;"
@@ -9741,6 +9825,10 @@
       "toShareGptTrajectory": {
         "tier": "stable",
         "declaration": "declare function toShareGptTrajectory(result: BatchResult, options?: {\n    messages?: SDKMessage[];\n    model?: string;\n}): null | ShareGptTrajectory;"
+      },
+      "transferSession": {
+        "tier": "stable",
+        "declaration": "declare function transferSession(store: SessionStore, agentId: string, ownerId: string, options?: TransferSessionOptions): Promise<TransferSessionResult>;"
       },
       "trustWorkspacePlugin": {
         "tier": "stable",

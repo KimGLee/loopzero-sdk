@@ -52,6 +52,7 @@ import {
 import { SystemPromptPipeline } from "../runtime/system-prompt/pipeline.js";
 import { resolveSystemPromptForSend } from "../runtime/system-prompt/system-prompt.js";
 import { hydrateSession } from "../session/index.js";
+import { claimSessionOwner } from "../session/session-owner.js";
 import { SPAN_NAMES } from "../telemetry/span-names.js";
 import { createTelemetry, type OTelSpan, type TelemetryHandle } from "../telemetry/tracer.js";
 import {
@@ -297,6 +298,9 @@ export class LocalAgent implements SDKAgent {
     //
     // Measured with an unreadable transcript (EACCES), which `readRecords` must throw on by contract.
     try {
+      // Checked under the lease, before any history is read: a session another owner holds must not
+      // be hydrated into this agent at all.
+      await claimSessionOwner(this.sessionStore, this.agentId, this.options.local?.sessionOwnerId);
       await hydrateSession(this.agentId, { store: this.sessionStore, cwd: this.workspaceCwd });
       // ADR D163 — hydrate previously-active personality slug (no-op if none).
       await this.personalityStore.hydrate(this.agentId);

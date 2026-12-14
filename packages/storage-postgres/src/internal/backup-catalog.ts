@@ -35,6 +35,7 @@ export const BACKUP_FAMILIES: readonly BackupFamily[] = [
         key: ["seq"],
         serial: "seq",
       },
+      { name: "session_owners", columns: ["agent_id", "owner_id"], key: ["agent_id"] },
     ],
   },
   {

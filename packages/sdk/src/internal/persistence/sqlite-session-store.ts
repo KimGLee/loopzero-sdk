@@ -1,4 +1,10 @@
-import type { SessionRecord, SessionStore } from "../../types/session-store.js";
+import type {
+  ForkRecordsOptions,
+  ForkRecordsResult,
+  SessionRecord,
+  SessionStore,
+} from "../../types/session-store.js";
+import { forkThroughReadAndAppend } from "./fork-records.js";
 import { openSqliteResilient, type ResilientSqliteDb } from "./sqlite-open.js";
 
 /** Options for {@link SqliteSessionStore}. */
@@ -10,6 +16,7 @@ export interface SqliteSessionStoreOptions {
 interface Stmt {
   run(...args: unknown[]): unknown;
   all(...args: unknown[]): unknown[];
+  get(...args: unknown[]): unknown;
 }
 interface Db extends ResilientSqliteDb {
   prepare(sql: string): Stmt;
@@ -41,7 +48,8 @@ export class SqliteSessionStore implements SessionStore {
       onOpen: (db) => {
         db.exec(
           "CREATE TABLE IF NOT EXISTS session_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL, record TEXT NOT NULL);" +
-            "CREATE INDEX IF NOT EXISTS session_records_agent ON session_records (agent_id, seq);",
+            "CREATE INDEX IF NOT EXISTS session_records_agent ON session_records (agent_id, seq);" +
+            "CREATE TABLE IF NOT EXISTS session_owners (agent_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL);",
         );
       },
     });
@@ -71,6 +79,30 @@ export class SqliteSessionStore implements SessionStore {
       db.exec("ROLLBACK");
       throw err;
     }
+  }
+
+  async readOwner(agentId: string): Promise<string | undefined> {
+    const db = await this.db();
+    const row = db.prepare("SELECT owner_id FROM session_owners WHERE agent_id = ?").get(agentId) as
+      | { owner_id: string }
+      | undefined;
+    return row?.owner_id;
+  }
+
+  async writeOwner(agentId: string, ownerId: string): Promise<void> {
+    const db = await this.db();
+    db.prepare(
+      "INSERT INTO session_owners (agent_id, owner_id) VALUES (?, ?) " +
+        "ON CONFLICT (agent_id) DO UPDATE SET owner_id = excluded.owner_id",
+    ).run(agentId, ownerId);
+  }
+
+  async forkRecords(
+    sourceAgentId: string,
+    targetAgentId: string,
+    options?: ForkRecordsOptions,
+  ): Promise<ForkRecordsResult> {
+    return forkThroughReadAndAppend(this, sourceAgentId, targetAgentId, options);
   }
 
   async dispose(): Promise<void> {

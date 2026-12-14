@@ -179,6 +179,7 @@ export { JudgeCredentialError } from "./internal/judge/judge-call.js";
 // without racing. Stability guarantee: signature stable until sdk-core
 // v3.0.
 export { withCwdMutex } from "./internal/persistence/cwd-mutex.js";
+export { SessionForkError, selectForkedRecords } from "./internal/persistence/fork-records.js";
 export { InMemorySessionStore } from "./internal/persistence/in-memory-session-store.js";
 export {
   SqliteSessionStore,
@@ -280,6 +281,14 @@ export {
   type UnresolvedToolSource,
 } from "./internal/runtime/validation/effective-tools.js";
 export { isSecretEnvName, secretEnvValues } from "./internal/security/secret-env.js";
+export {
+  SessionOwnerError,
+  type SessionTransferPolicy,
+  type SessionTransferRequest,
+  type TransferSessionOptions,
+  type TransferSessionResult,
+  transferSession,
+} from "./internal/session/session-owner.js";
 // The bundled root `.d.ts` has always declared these two as VALUES, because the
 // DTS rollup hoists them out of `types/task.ts` along with the task types. The
 // runtime bundle emitted neither, so `import { isValidTaskId } from "loopzero-sdk"`

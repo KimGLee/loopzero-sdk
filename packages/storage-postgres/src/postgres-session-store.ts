@@ -1,4 +1,11 @@
-import type { SessionRecord, SessionStore } from "loopzero-sdk";
+import {
+  type ForkRecordsOptions,
+  type ForkRecordsResult,
+  SessionForkError,
+  type SessionRecord,
+  type SessionStore,
+  selectForkedRecords,
+} from "loopzero-sdk";
 import { SessionBusyError } from "loopzero-sdk/persistence";
 
 import { advisoryLockKey } from "./internal/lock-key.js";
@@ -80,6 +87,80 @@ export class PostgresSessionStore extends PostgresStoreBase implements SessionSt
         );
       },
       agentId,
+    );
+  }
+
+  async readOwner(agentId: string): Promise<string | undefined> {
+    const rows = await this.query<{ owner_id: string }>(
+      "readOwner",
+      `SELECT owner_id FROM ${this.quotedSchema}.session_owners WHERE agent_id = $1`,
+      [agentId],
+      agentId,
+    );
+    return rows[0]?.owner_id;
+  }
+
+  async writeOwner(agentId: string, ownerId: string): Promise<void> {
+    await this.query(
+      "writeOwner",
+      `INSERT INTO ${this.quotedSchema}.session_owners (agent_id, owner_id) VALUES ($1, $2) ` +
+        "ON CONFLICT (agent_id) DO UPDATE SET owner_id = EXCLUDED.owner_id",
+      [agentId, ownerId],
+      agentId,
+    );
+  }
+
+  /**
+   * Copy `sourceAgentId`'s records, or the part `options` selects, into `targetAgentId`, which must
+   * have none. One transaction holds the target's append lock, so no append to the target lands
+   * between the emptiness check and the copy; the source is only read.
+   */
+  async forkRecords(
+    sourceAgentId: string,
+    targetAgentId: string,
+    options?: ForkRecordsOptions,
+  ): Promise<ForkRecordsResult> {
+    if (sourceAgentId === targetAgentId) {
+      throw new SessionForkError(
+        `forkRecords: source and target are both "${sourceAgentId}"; a fork writes a new session`,
+        "session_fork_same_session",
+      );
+    }
+    return this.transaction(
+      "forkRecords",
+      async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [
+          advisoryLockKey(this.schemaName, "append", targetAgentId),
+        ]);
+        const existing = await client.query(
+          `SELECT count(*) AS count FROM ${this.quotedSchema}.session_records WHERE agent_id = $1`,
+          [targetAgentId],
+        );
+        const count = Number((existing.rows[0] as { count: string } | undefined)?.count ?? 0);
+        if (count > 0) {
+          throw new SessionForkError(
+            `forkRecords: target session "${targetAgentId}" already has ${count} record(s); fork into a new id`,
+            "session_fork_target_exists",
+          );
+        }
+        const source = await client.query(
+          `SELECT record FROM ${this.quotedSchema}.session_records WHERE agent_id = $1 ORDER BY seq`,
+          [sourceAgentId],
+        );
+        const selected = selectForkedRecords(
+          (source.rows as { record: string }[]).map(recordFromRow),
+          options,
+        );
+        if (selected.length > 0) {
+          await client.query(
+            `INSERT INTO ${this.quotedSchema}.session_records (agent_id, record) ` +
+              "SELECT $1, t.record FROM unnest($2::text[]) WITH ORDINALITY AS t(record, ord) ORDER BY t.ord",
+            [targetAgentId, selected.map((r) => JSON.stringify(r))],
+          );
+        }
+        return { copied: selected.length };
+      },
+      targetAgentId,
     );
   }
 

@@ -66,6 +66,7 @@ async function fill(schemaName: string) {
   const usage = new PostgresUsageStore({ connectionString: PG_URL, schemaName });
   const tasks = new PostgresTaskStore({ connectionString: PG_URL, schemaName });
   await sessions.appendRecords("agent-b", [RECORD, { ...RECORD, uuid: "u-2", parentUuid: "u-1" }]);
+  await sessions.writeOwner("agent-b", "owner-b");
   await memory.write("my car is red", ALICE);
   await memory.write("coffee at nine", ALICE);
   await usage.appendUsage(USAGE);
@@ -99,6 +100,7 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
 
     expect(written.rows).toEqual({
       session_records: 2,
+      session_owners: 1,
       memory_facts: 2,
       memory_embeddings: 2,
       usage_records: 1,
@@ -118,6 +120,7 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
         JSON.stringify(RECORD),
         JSON.stringify({ ...RECORD, uuid: "u-2", parentUuid: "u-1" }),
       ]);
+      expect(await sessions.readOwner("agent-b")).toBe("owner-b");
       const recalled = await memory.recall("automobile", ALICE, 1);
       expect(recalled.map((f) => [f.content, f.metadata])).toEqual([
         ["my car is red", { source: "test" }],
@@ -149,8 +152,8 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
       filePath,
     });
 
-    expect(written.families).toEqual({ sessions: 1 });
-    expect(written.rows).toEqual({ session_records: 1 });
+    expect(written.families).toEqual({ sessions: 2 });
+    expect(written.rows).toEqual({ session_records: 1, session_owners: 0 });
   });
 
   it("refuses to restore over data, writing nothing", async () => {

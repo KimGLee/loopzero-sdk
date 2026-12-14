@@ -1,3 +1,4 @@
+import { SessionForkError } from "loopzero-sdk";
 import { ConfigurationError } from "loopzero-sdk/errors";
 import pg from "pg";
 
@@ -46,7 +47,10 @@ function isOwnError(err: unknown): boolean {
     err instanceof PostgresStorageError ||
     err instanceof PostgresExtensionUnavailableError ||
     err instanceof PostgresBackupFormatError ||
-    err instanceof PostgresTargetNotEmptyError
+    err instanceof PostgresTargetNotEmptyError ||
+    // A refusal the SessionStore contract defines, not a database failure: it reaches the caller
+    // with its own code.
+    err instanceof SessionForkError
   );
 }
 

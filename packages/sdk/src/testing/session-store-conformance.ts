@@ -265,6 +265,91 @@ function leaseCases(factory: SessionStoreFactory): SessionStoreConformanceCase[]
   ];
 }
 
+async function forkRefusalCode(run: () => Promise<unknown>): Promise<string | undefined> {
+  try {
+    await run();
+  } catch (error) {
+    return (error as { code?: string }).code;
+  }
+  return undefined;
+}
+
+/** `forkRecords` is optional; a store without it passes these cases, as `disposeCase` does. */
+function forkCases(factory: SessionStoreFactory): SessionStoreConformanceCase[] {
+  const copies = "fork copies the records before an index and leaves the source unchanged";
+  const refuses = "fork refuses a target that already has records";
+  return [
+    {
+      name: copies,
+      run: () =>
+        withStore(factory, async (store) => {
+          if (store.forkRecords === undefined) return;
+          const source = freshId("fork-src");
+          const target = freshId("fork-dst");
+          const records = chain("fk", 3);
+          await store.appendRecords(source, records);
+          const result = await store.forkRecords(source, target, { beforeRecordIndex: 2 });
+          expectEqual(result, { copied: 2 }, "forkRecords MUST report how many records it copied");
+          expectEqual(
+            await store.readRecords(target),
+            records.slice(0, 2),
+            "forkRecords MUST copy the records before beforeRecordIndex, in order",
+          );
+          expectEqual(
+            await store.readRecords(source),
+            records,
+            "forkRecords MUST NOT write the source",
+          );
+        }),
+    },
+    {
+      name: refuses,
+      run: () =>
+        withStore(factory, async (store) => {
+          if (store.forkRecords === undefined) return;
+          const source = freshId("fork-src");
+          const target = freshId("fork-taken");
+          const fork = store.forkRecords.bind(store);
+          await store.appendRecords(source, chain("fs", 2));
+          await store.appendRecords(target, chain("ft", 1));
+          expectEqual(
+            await forkRefusalCode(() => fork(source, target)),
+            "session_fork_target_exists",
+            "forkRecords MUST refuse a target that has records with code session_fork_target_exists",
+          );
+          expectEqual(
+            await store.readRecords(target),
+            chain("ft", 1),
+            "a refused fork MUST leave the target as it was",
+          );
+        }),
+    },
+  ];
+}
+
+/** `readOwner` and `writeOwner` are optional; a store without them passes, as `disposeCase` does. */
+const ownerCase = (factory: SessionStoreFactory): SessionStoreConformanceCase => ({
+  name: "owner reads as undefined until written, then as the last owner written",
+  run: () =>
+    withStore(factory, async (store) => {
+      if (store.readOwner === undefined || store.writeOwner === undefined) return;
+      const id = freshId("owner");
+      const before = await store.readOwner(id);
+      if (before !== undefined) {
+        throw new Error(
+          `SessionStore rule violated: readOwner MUST resolve undefined for a session with no owner, got ${JSON.stringify(before)}`,
+        );
+      }
+      await store.writeOwner(id, "first-owner");
+      await store.writeOwner(id, "second-owner");
+      expectEqual(
+        await store.readOwner(id),
+        "second-owner",
+        "writeOwner MUST replace the earlier owner",
+      );
+    }),
+});
+
 const disposeCase = (factory: SessionStoreFactory): SessionStoreConformanceCase => ({
   name: "dispose resolves",
   run: async () => {
@@ -289,6 +374,8 @@ export function sessionStoreConformanceCases(
     persistenceCase(factory),
     unreachableCase(factory),
     ...leaseCases(factory),
+    ...forkCases(factory),
+    ownerCase(factory),
     disposeCase(factory),
   ];
 }

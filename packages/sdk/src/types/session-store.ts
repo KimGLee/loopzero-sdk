@@ -112,4 +112,72 @@ export interface SessionStore {
    * Called once, on agent disposal, after {@link SessionStore.release}.
    */
   dispose?(): Promise<void>;
+
+  /**
+   * Copy part or all of `sourceAgentId`'s records into `targetAgentId`, a session that has none.
+   * OPTIONAL.
+   *
+   * CONTRACT: the source is never written. A target that already has records is refused with a
+   * `SessionForkError` of code `session_fork_target_exists`, and neither session changes; a copy
+   * that appended to an existing history would interleave two conversations. Which records are
+   * copied, and how a record whose parent was left out is re-linked, is `selectForkedRecords`, so
+   * every store forks by the same rule.
+   */
+  forkRecords?(
+    sourceAgentId: string,
+    targetAgentId: string,
+    options?: ForkRecordsOptions,
+  ): Promise<ForkRecordsResult>;
+
+  /**
+   * The owner recorded for `agentId`'s session, or `undefined` when none was. OPTIONAL, together
+   * with {@link SessionStore.writeOwner}: a store that keeps owners implements both.
+   *
+   * A store that cannot READ MUST throw, as `readRecords` does: a silent `undefined` would let any
+   * caller claim a session that has an owner.
+   */
+  readOwner?(agentId: string): Promise<string | undefined>;
+
+  /**
+   * Record `ownerId` as the owner of `agentId`'s session, replacing any earlier owner. OPTIONAL,
+   * together with {@link SessionStore.readOwner}. Who may change an owner is decided before this is
+   * called (`transferSession` asks a policy); the store only keeps the answer.
+   */
+  writeOwner?(agentId: string, ownerId: string): Promise<void>;
+}
+
+/**
+ * Which records `SessionStore.forkRecords` copies. The options apply in the order listed: the index
+ * cut, then the compaction floor, then the filter.
+ *
+ * @public
+ */
+export interface ForkRecordsOptions {
+  /** Keep records `[0, beforeRecordIndex)` of the source, in append order. Omit to keep them all. */
+  readonly beforeRecordIndex?: number;
+  /** Start at the last `compact_boundary` record, which is kept. Records before it are left out. */
+  readonly sinceLastCompaction?: boolean;
+  /** Keep only the records that match every field given. */
+  readonly filter?: ForkRecordsFilter;
+}
+
+/**
+ * A record filter for `SessionStore.forkRecords`. A record whose parent is left out is linked to its
+ * nearest kept ancestor, or becomes a root when none is kept, so the copy is still one valid chain.
+ *
+ * @public
+ */
+export interface ForkRecordsFilter {
+  /** ISO-8601 timestamp; records at or after it are kept. */
+  readonly since?: string;
+  /** ISO-8601 timestamp; records before it are kept. */
+  readonly until?: string;
+  /** Record `uuid`s to keep. */
+  readonly recordIds?: readonly string[];
+}
+
+/** What `SessionStore.forkRecords` wrote. @public */
+export interface ForkRecordsResult {
+  /** Records appended to the target. */
+  readonly copied: number;
 }

@@ -19,10 +19,16 @@
  */
 
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { SessionStore } from "../../types/session-store.js";
+import type {
+  ForkRecordsOptions,
+  ForkRecordsResult,
+  SessionStore,
+} from "../../types/session-store.js";
+import { atomicWriteText } from "./atomic-write.js";
 import { withFileLock } from "./file-lock.js";
+import { forkThroughReadAndAppend } from "./fork-records.js";
 import { appendJsonl } from "./jsonl.js";
 import {
   legacyTranscriptPath,
@@ -183,6 +189,42 @@ export class FsSessionStore implements SessionStore {
       // rewrites the file.
       for (const record of records) appendJsonl(path, record);
     });
+  }
+
+  /** The owner file sits beside the transcript: `<transcript>.owner`, holding the owner id. */
+  #ownerPathFor(agentId: string): string {
+    return `${this.#pathFor(agentId)}.owner`;
+  }
+
+  async readOwner(agentId: string): Promise<string | undefined> {
+    try {
+      return (await readFile(this.#ownerPathFor(agentId), "utf8")).trim() || undefined;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw err;
+    }
+  }
+
+  /** Written atomically, so a reader never sees half an owner id. */
+  async writeOwner(agentId: string, ownerId: string): Promise<void> {
+    await atomicWriteText(this.#ownerPathFor(agentId), ownerId);
+  }
+
+  /**
+   * Copies part or all of one transcript into a new one. Reads with {@link readAllRecords} so a
+   * record without a uuid is copied too, as `forkTranscript` copies every line.
+   */
+  async forkRecords(
+    sourceAgentId: string,
+    targetAgentId: string,
+    options?: ForkRecordsOptions,
+  ): Promise<ForkRecordsResult> {
+    const store = {
+      readRecords: (agentId: string) => this.readAllRecords(agentId),
+      appendRecords: (agentId: string, records: readonly SessionRecord[]) =>
+        this.appendRecords(agentId, records),
+    };
+    return forkThroughReadAndAppend(store, sourceAgentId, targetAgentId, options);
   }
 
   /**

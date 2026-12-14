@@ -27,6 +27,15 @@ export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [
       `CREATE INDEX session_records_agent_seq ON ${s}.session_records (agent_id, seq)`,
     ],
   },
+  {
+    version: 2,
+    name: "session_owners",
+    // One owner per session, replaced on transfer. Kept apart from the records, which are
+    // append-only: a transfer must not rewrite history.
+    statements: (s) => [
+      `CREATE TABLE ${s}.session_owners (agent_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL)`,
+    ],
+  },
 ];
 
 /** The highest schema version this release can read and write. */

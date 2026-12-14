@@ -21,6 +21,7 @@ const KNOWN_LOCAL_OPTION_KEYS: ReadonlySet<string> = new Set([
   "sessionDir",
   "baseDir",
   "sessionStore",
+  "sessionOwnerId",
   "usageStore",
   "registry",
 ]);

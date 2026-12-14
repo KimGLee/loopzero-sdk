@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { FsSessionStore } from "../src/internal/persistence/fs-session-store.js";
+import { InMemorySessionStore } from "../src/internal/persistence/in-memory-session-store.js";
 import { SqliteSessionStore } from "../src/persistence.js";
 import {
   type SessionStoreConformanceCase,
@@ -58,6 +59,10 @@ async function sqliteFactory(): Promise<SessionStoreFactory> {
 
 runAll("FsSessionStore conformance", sessionStoreConformanceCases(await fsFactory()));
 runAll("SqliteSessionStore conformance", sessionStoreConformanceCases(await sqliteFactory()));
+runAll(
+  "InMemorySessionStore conformance",
+  sessionStoreConformanceCases({ create: async () => new InMemorySessionStore() }),
+);
 
 function memoryStore(opts: { reverse?: boolean; swallowRead?: boolean }): SessionStore {
   const data = new Map<string, SessionRecord[]>();
