@@ -6,6 +6,19 @@
 import type { EnvPolicy } from "./env-policy.js";
 
 /**
+ * The `clientInfo` or `serverInfo` one side of an MCP connection names itself with in
+ * `initialize`.
+ *
+ * @public
+ */
+export interface McpImplementationInfo {
+  readonly name: string;
+  readonly version: string;
+  /** A display name, from protocol revision 2025-06-18. */
+  readonly title?: string;
+}
+
+/**
  * MCP server configuration accepted by `Agent.create()` and `agent.send()`.
  *
  * @public
@@ -30,6 +43,11 @@ export type McpStdioServerConfig = {
    * with `NetworkError` code `mcp_protocol_unsupported`.
    */
   protocolVersion?: "2025-06-18" | "2025-03-26" | "2024-11-05";
+  /**
+   * The name and version this client gives the server in `initialize`, for a product that wants
+   * servers to see its own name. Default `{ name: "loopzero-sdk", version: <the SDK version> }`.
+   */
+  clientInfo?: McpImplementationInfo;
   /**
    * #54 — env inherit/scrub policy for the spawned MCP server process. Defaults
    * to `"inherit-scrubbed"` (drop secret-like host vars: `*KEY*`/`*SECRET*`/
@@ -117,6 +135,11 @@ export type McpHttpServerConfig = {
    * with `NetworkError` code `mcp_protocol_unsupported`.
    */
   protocolVersion?: "2025-06-18" | "2025-03-26" | "2024-11-05";
+  /**
+   * The name and version this client gives the server in `initialize`, for a product that wants
+   * servers to see its own name. Default `{ name: "loopzero-sdk", version: <the SDK version> }`.
+   */
+  clientInfo?: McpImplementationInfo;
   /**
    * Run the calls a model makes to this server's tools in ONE step one at a time, in the order the
    * model listed them, instead of at once. Set it for a stateful server whose tools act on shared

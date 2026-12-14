@@ -8,7 +8,7 @@
  * Internal module, not part of the public API.
  */
 import { ConfigurationError } from "../../errors.js";
-import type { McpServerConfig } from "../../types/mcp.js";
+import type { McpImplementationInfo, McpServerConfig } from "../../types/mcp.js";
 import { diag } from "../diagnostics.js";
 
 /** The slice of `McpClient` the filter needs; structural, so this module does not import `client.ts`. */
@@ -17,6 +17,7 @@ interface FilterableClient {
   readonly sequential?: boolean;
   readonly protocolVersion?: string;
   readonly serverCapabilities?: Record<string, unknown>;
+  readonly serverInfo?: McpImplementationInfo;
   initialize(): Promise<void>;
   listTools(): Promise<Array<{ name: string }>>;
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
@@ -102,6 +103,9 @@ export function withToolFilter<C extends FilterableClient>(
     },
     get serverCapabilities() {
       return client.serverCapabilities;
+    },
+    get serverInfo() {
+      return client.serverInfo;
     },
     initialize: () => client.initialize(),
     close: () => client.close(),

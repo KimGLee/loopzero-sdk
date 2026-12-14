@@ -1,5 +1,6 @@
 import packageJson from "../../../package.json" with { type: "json" };
 import { NetworkError } from "../../errors.js";
+import type { McpImplementationInfo } from "../../types/mcp.js";
 import { supportsElicitation } from "./elicitation.js";
 
 export const SUPPORTED_MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
@@ -7,6 +8,20 @@ export type McpProtocolVersion = (typeof SUPPORTED_MCP_PROTOCOL_VERSIONS)[number
 
 function isSupportedVersion(value: unknown): value is McpProtocolVersion {
   return (SUPPORTED_MCP_PROTOCOL_VERSIONS as readonly unknown[]).includes(value);
+}
+
+const DEFAULT_CLIENT_INFO: McpImplementationInfo = {
+  name: "loopzero-sdk",
+  version: packageJson.version,
+};
+
+/** The `serverInfo` of an `initialize` answer, or undefined when it has no name and version. @internal */
+export function serverInfoOf(response: unknown): McpImplementationInfo | undefined {
+  const info = (response as { result?: { serverInfo?: unknown } } | undefined)?.result?.serverInfo;
+  if (typeof info !== "object" || info === null) return undefined;
+  const { name, version, title } = info as Record<string, unknown>;
+  if (typeof name !== "string" || typeof version !== "string") return undefined;
+  return typeof title === "string" ? { name, version, title } : { name, version };
 }
 
 type RpcRequester = (method: string, params: Record<string, unknown>) => Promise<unknown>;
@@ -17,6 +32,7 @@ export async function rpcInitialize(
   name: string,
   offered: McpProtocolVersion,
   elicitation = false,
+  clientInfo: McpImplementationInfo = DEFAULT_CLIENT_INFO,
 ): Promise<McpProtocolVersion | undefined> {
   const response = await request("initialize", {
     protocolVersion: offered,
@@ -25,7 +41,7 @@ export async function rpcInitialize(
       tools: {},
       ...(elicitation && supportsElicitation(offered) ? { elicitation: {} } : {}),
     },
-    clientInfo: { name: "loopzero-sdk", version: packageJson.version },
+    clientInfo,
   });
   const answered = (response as { result?: { protocolVersion?: unknown } } | undefined)?.result
     ?.protocolVersion;

@@ -23,7 +23,7 @@ import type {
   McpToolCallContent,
   McpToolCallResult,
 } from "./internal/mcp/rpc-helpers.js";
-import type { McpServerConfig } from "./types/mcp.js";
+import type { McpImplementationInfo, McpServerConfig } from "./types/mcp.js";
 
 export type {
   McpLogLevel,
@@ -42,6 +42,7 @@ export type {
   McpAudioContent,
   McpEmbeddedResourceContent,
   McpImageContent,
+  McpImplementationInfo,
   McpResourceLinkContent,
   McpTextContent,
   McpTool,
@@ -82,6 +83,8 @@ export interface McpPromptMessage {
 export interface McpConnection {
   /** The protocol revision agreed in `initialize` (the offered one when the server named none). */
   readonly protocolVersion: string;
+  /** The name and version the server gave in `initialize`; undefined when it named none. */
+  readonly serverInfo?: McpImplementationInfo;
   listTools(): Promise<McpTool[]>;
   callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;
   /** Lists every resource, following `nextCursor` until exhausted. */
@@ -151,6 +154,10 @@ class Connection implements McpConnection, McpServerNotifications {
 
   get protocolVersion(): string {
     return this.client.protocolVersion ?? SUPPORTED_MCP_PROTOCOL_VERSIONS[0];
+  }
+
+  get serverInfo(): McpImplementationInfo | undefined {
+    return this.client.serverInfo;
   }
 
   private async rpc(

@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { ConfigurationError, NetworkError } from "../../errors.js";
 import type {
   McpHttpServerConfig,
+  McpImplementationInfo,
   McpServerConfig,
   McpStdioServerConfig,
 } from "../../types/mcp.js";
@@ -22,6 +23,7 @@ import {
   type McpProtocolVersion,
   rpcInitialize,
   SUPPORTED_MCP_PROTOCOL_VERSIONS,
+  serverInfoOf,
 } from "./protocol-version.js";
 import {
   capabilitiesOf,
@@ -59,6 +61,8 @@ export interface McpClient {
   readonly protocolVersion?: McpProtocolVersion;
   /** The `capabilities` object the server answered `initialize` with; refreshed on each handshake. */
   readonly serverCapabilities?: Record<string, unknown>;
+  /** The `serverInfo` the server answered `initialize` with; refreshed on each handshake. */
+  readonly serverInfo?: McpImplementationInfo;
   initialize(): Promise<void>;
   listTools(): Promise<McpTool[]>;
   callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;
@@ -105,6 +109,8 @@ abstract class BaseMcpClient implements McpClient {
   protocolVersion: McpProtocolVersion | undefined;
 
   serverCapabilities: Record<string, unknown> | undefined;
+
+  serverInfo: McpImplementationInfo | undefined;
   protected readonly elicitation: ElicitationScope;
   /** Listeners of server notifications; they survive a reconnect and are cleared by `close()`. */
   protected readonly notifications = new NotificationHub();
@@ -120,6 +126,9 @@ abstract class BaseMcpClient implements McpClient {
   /** The pinned revision from the server config, if any. */
   protected abstract readonly pinnedVersion: McpProtocolVersion | undefined;
 
+  /** The `clientInfo` from the server config, if any. */
+  protected abstract readonly clientInfo: McpImplementationInfo | undefined;
+
   abstract close(): Promise<void>;
 
   protected abstract request(method: string, params: Record<string, unknown>): Promise<unknown>;
@@ -127,15 +136,20 @@ abstract class BaseMcpClient implements McpClient {
   async initialize(): Promise<void> {
     this.protocolVersion = undefined;
     this.serverCapabilities = undefined;
+    this.serverInfo = undefined;
     this.protocolVersion = await rpcInitialize(
       async (method, params) => {
         const response = await this.request(method, params);
-        if (method === "initialize") this.serverCapabilities = capabilitiesOf(response);
+        if (method === "initialize") {
+          this.serverCapabilities = capabilitiesOf(response);
+          this.serverInfo = serverInfoOf(response);
+        }
         return response;
       },
       this.name,
       this.pinnedVersion ?? SUPPORTED_MCP_PROTOCOL_VERSIONS[0],
       this.elicitation.hooks.onElicitation !== undefined,
+      this.clientInfo,
     );
   }
 
@@ -212,6 +226,10 @@ class StdioMcpClient extends BaseMcpClient {
 
   protected get pinnedVersion(): McpProtocolVersion | undefined {
     return this.config.protocolVersion;
+  }
+
+  protected get clientInfo(): McpImplementationInfo | undefined {
+    return this.config.clientInfo;
   }
 
   get sequential(): boolean {
@@ -528,6 +546,10 @@ class HttpMcpClient extends BaseMcpClient {
 
   protected get pinnedVersion(): McpProtocolVersion | undefined {
     return this.config.protocolVersion;
+  }
+
+  protected get clientInfo(): McpImplementationInfo | undefined {
+    return this.config.clientInfo;
   }
 
   get sequential(): boolean {
