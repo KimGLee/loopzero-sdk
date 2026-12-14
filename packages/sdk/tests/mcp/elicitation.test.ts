@@ -51,7 +51,9 @@ describe("MCP elicitation", () => {
     const c = stdio(accept);
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "")).toEqual({
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? ""),
+    ).toEqual({
       action: "accept",
       content: { ok: true },
     });
@@ -79,7 +81,9 @@ describe("MCP elicitation", () => {
     expect(settled).toBe(false);
     release();
     const r = await p;
-    expect(JSON.parse(r.content[0]?.text ?? "")).toEqual({ action: "decline" });
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? ""),
+    ).toEqual({ action: "decline" });
   });
 
   it("mcp_declares_elicitation_only_with_a_handler", async () => {
@@ -110,14 +114,18 @@ describe("MCP elicitation", () => {
     const c = stdio();
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "").code).toBe(-32601);
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? "").code,
+    ).toBe(-32601);
   });
 
   it("mcp_other_server_methods_are_method_not_found", async () => {
     const c = stdio(accept, { ASK_METHOD: "sampling/createMessage" });
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "").code).toBe(-32601);
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? "").code,
+    ).toBe(-32601);
   });
 
   it("mcp_elicitation_content_must_match_schema", async () => {
@@ -126,7 +134,9 @@ describe("MCP elicitation", () => {
     const c = stdio(async () => ({ action: "accept", content: {} }));
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "")).toEqual({ action: "cancel" });
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? ""),
+    ).toEqual({ action: "cancel" });
     expect(seen.join("")).toContain("mcp_elicitation_invalid");
     expect(seen.join("")).toContain("ConfigurationError");
   });
@@ -139,7 +149,9 @@ describe("MCP elicitation", () => {
     });
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "")).toEqual({ action: "cancel" });
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? ""),
+    ).toEqual({ action: "cancel" });
     expect(seen.join("")).toContain("boom");
   });
 });
@@ -198,7 +210,9 @@ describe("MCP elicitation over Streamable HTTP", () => {
     });
     await c.initialize();
     const r = await c.callTool("t", {});
-    expect(JSON.parse(r.content[0]?.text ?? "")).toEqual({
+    expect(
+      JSON.parse(r.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0] ?? ""),
+    ).toEqual({
       action: "accept",
       content: { ok: true },
     });

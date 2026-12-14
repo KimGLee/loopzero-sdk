@@ -2742,9 +2742,21 @@
       }
     },
     "./mcp#import": {
+      "McpAudioContent": {
+        "tier": "stable",
+        "declaration": "interface McpAudioContent {\n    type: \"audio\";\n    data: string;\n    mimeType: string;\n}"
+      },
       "McpConnection": {
         "tier": "stable",
         "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
+      },
+      "McpEmbeddedResourceContent": {
+        "tier": "stable",
+        "declaration": "interface McpEmbeddedResourceContent {\n    type: \"resource\";\n    resource: {\n        blob?: string;\n        mimeType?: string;\n        text?: string;\n        uri: string;\n    };\n}"
+      },
+      "McpImageContent": {
+        "tier": "stable",
+        "declaration": "interface McpImageContent {\n    type: \"image\";\n    data: string;\n    mimeType: string;\n}"
       },
       "McpLogLevel": {
         "tier": "stable",
@@ -2786,6 +2798,10 @@
         "tier": "stable",
         "declaration": "interface McpResourceContents {\n    uri: string;\n    mimeType?: string;\n    text?: string;\n    blob?: string;\n}"
       },
+      "McpResourceLinkContent": {
+        "tier": "stable",
+        "declaration": "interface McpResourceLinkContent {\n    type: \"resource_link\";\n    uri: string;\n    name?: string;\n    description?: string;\n    mimeType?: string;\n}"
+      },
       "McpServerNotification": {
         "tier": "stable",
         "declaration": "type McpServerNotification = (McpNotificationBase & {\n    readonly data: unknown;\n    readonly kind: \"log_message\";\n    readonly level: McpLogLevel;\n    readonly logger?: string;\n}) | (McpNotificationBase & {\n    readonly kind: \"cancelled\";\n    readonly reason?: string;\n    readonly requestId: number | string;\n}) | (McpNotificationBase & {\n    readonly kind: \"other\";\n    readonly params: unknown;\n}) | (McpNotificationBase & {\n    readonly kind: \"progress\";\n    readonly message?: string;\n    readonly progress: number;\n    readonly progressToken: number | string;\n    readonly total?: number;\n}) | (McpNotificationBase & {\n    readonly kind: \"prompt_list_changed\";\n}) | (McpNotificationBase & {\n    readonly kind: \"resource_list_changed\";\n}) | (McpNotificationBase & {\n    readonly kind: \"resource_updated\";\n    readonly uri: string;\n}) | (McpNotificationBase & {\n    readonly kind: \"tool_list_changed\";\n});"
@@ -2794,13 +2810,21 @@
         "tier": "stable",
         "declaration": "interface McpServerNotifications {\n    watchNotifications(listener: McpNotificationListener, options?: {\n        onStreamLost?: (error: NetworkError) => void;\n    }): Promise<() => void>;\n    subscribeResource(uri: string): Promise<void>;\n    unsubscribeResource(uri: string): Promise<void>;\n    setLogLevel(level: McpLogLevel): Promise<void>;\n}"
       },
+      "McpTextContent": {
+        "tier": "stable",
+        "declaration": "interface McpTextContent {\n    type: \"text\";\n    text: string;\n}"
+      },
       "McpTool": {
         "tier": "stable",
         "declaration": "interface McpTool {\n    name: string;\n    description: string;\n    inputSchema: Record<string, unknown>;\n}"
       },
+      "McpToolCallContent": {
+        "tier": "stable",
+        "declaration": "type McpToolCallContent = McpAudioContent | McpEmbeddedResourceContent | McpImageContent | McpResourceLinkContent | McpTextContent;"
+      },
       "McpToolCallResult": {
         "tier": "stable",
-        "declaration": "interface McpToolCallResult {\n    content: Array<{\n        text: string;\n        type: \"text\";\n    }>;\n    isError?: boolean;\n}"
+        "declaration": "interface McpToolCallResult {\n    content: McpToolCallContent[];\n    isError?: boolean;\n}"
       },
       "connectMcpServer": {
         "tier": "stable",
@@ -2820,9 +2844,21 @@
       }
     },
     "./mcp#require": {
+      "McpAudioContent": {
+        "tier": "stable",
+        "declaration": "interface McpAudioContent {\n    type: \"audio\";\n    data: string;\n    mimeType: string;\n}"
+      },
       "McpConnection": {
         "tier": "stable",
         "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
+      },
+      "McpEmbeddedResourceContent": {
+        "tier": "stable",
+        "declaration": "interface McpEmbeddedResourceContent {\n    type: \"resource\";\n    resource: {\n        blob?: string;\n        mimeType?: string;\n        text?: string;\n        uri: string;\n    };\n}"
+      },
+      "McpImageContent": {
+        "tier": "stable",
+        "declaration": "interface McpImageContent {\n    type: \"image\";\n    data: string;\n    mimeType: string;\n}"
       },
       "McpLogLevel": {
         "tier": "stable",
@@ -2864,6 +2900,10 @@
         "tier": "stable",
         "declaration": "interface McpResourceContents {\n    uri: string;\n    mimeType?: string;\n    text?: string;\n    blob?: string;\n}"
       },
+      "McpResourceLinkContent": {
+        "tier": "stable",
+        "declaration": "interface McpResourceLinkContent {\n    type: \"resource_link\";\n    uri: string;\n    name?: string;\n    description?: string;\n    mimeType?: string;\n}"
+      },
       "McpServerNotification": {
         "tier": "stable",
         "declaration": "type McpServerNotification = (McpNotificationBase & {\n    readonly data: unknown;\n    readonly kind: \"log_message\";\n    readonly level: McpLogLevel;\n    readonly logger?: string;\n}) | (McpNotificationBase & {\n    readonly kind: \"cancelled\";\n    readonly reason?: string;\n    readonly requestId: number | string;\n}) | (McpNotificationBase & {\n    readonly kind: \"other\";\n    readonly params: unknown;\n}) | (McpNotificationBase & {\n    readonly kind: \"progress\";\n    readonly message?: string;\n    readonly progress: number;\n    readonly progressToken: number | string;\n    readonly total?: number;\n}) | (McpNotificationBase & {\n    readonly kind: \"prompt_list_changed\";\n}) | (McpNotificationBase & {\n    readonly kind: \"resource_list_changed\";\n}) | (McpNotificationBase & {\n    readonly kind: \"resource_updated\";\n    readonly uri: string;\n}) | (McpNotificationBase & {\n    readonly kind: \"tool_list_changed\";\n});"
@@ -2872,13 +2912,21 @@
         "tier": "stable",
         "declaration": "interface McpServerNotifications {\n    watchNotifications(listener: McpNotificationListener, options?: {\n        onStreamLost?: (error: NetworkError) => void;\n    }): Promise<() => void>;\n    subscribeResource(uri: string): Promise<void>;\n    unsubscribeResource(uri: string): Promise<void>;\n    setLogLevel(level: McpLogLevel): Promise<void>;\n}"
       },
+      "McpTextContent": {
+        "tier": "stable",
+        "declaration": "interface McpTextContent {\n    type: \"text\";\n    text: string;\n}"
+      },
       "McpTool": {
         "tier": "stable",
         "declaration": "interface McpTool {\n    name: string;\n    description: string;\n    inputSchema: Record<string, unknown>;\n}"
       },
+      "McpToolCallContent": {
+        "tier": "stable",
+        "declaration": "type McpToolCallContent = McpAudioContent | McpEmbeddedResourceContent | McpImageContent | McpResourceLinkContent | McpTextContent;"
+      },
       "McpToolCallResult": {
         "tier": "stable",
-        "declaration": "interface McpToolCallResult {\n    content: Array<{\n        text: string;\n        type: \"text\";\n    }>;\n    isError?: boolean;\n}"
+        "declaration": "interface McpToolCallResult {\n    content: McpToolCallContent[];\n    isError?: boolean;\n}"
       },
       "connectMcpServer": {
         "tier": "stable",

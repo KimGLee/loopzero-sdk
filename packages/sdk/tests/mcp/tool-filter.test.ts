@@ -141,7 +141,9 @@ describe("MCP tool filter (#1035)", () => {
     expect((await client.listTools()).map((t) => t.name)).toEqual(["a"]);
     const direct = await client.callTool("danger", {});
     expect(direct.isError).toBe(true);
-    expect(direct.content[0]?.text).toMatch(/danger.*fx|fx.*danger/);
+    expect(direct.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0]).toMatch(
+      /danger.*fx|fx.*danger/,
+    );
     await client.callTool("a", {});
     expect(requests()).toContain("tools/call:a");
   });
