@@ -3830,13 +3830,21 @@
         "tier": "stable",
         "declaration": "interface DockerSandboxConfig extends SandboxConfig {\n    image?: string;\n    network?: boolean;\n    dockerBin?: string;\n    runner?: DockerRunner;\n    user?: string;\n    readOnlyWorkspace?: boolean;\n    labels?: Readonly<Record<string, string>>;\n    keepLast?: {\n        key: string;\n    };\n}"
       },
+      "E2BConnectOptions": {
+        "tier": "stable",
+        "declaration": "interface E2BConnectOptions {\n    e2b: E2BSandboxClass;\n    apiKey: string;\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    template?: string;\n}"
+      },
       "E2BPty": {
         "tier": "stable",
         "declaration": "interface E2BPty {\n    create(opts: {\n        cols: number;\n        cwd?: string;\n        envs?: Record<string, string>;\n        onData: (data: Uint8Array) => Promise<void> | void;\n        rows: number;\n        timeoutMs?: number;\n    }): Promise<{\n        pid: number;\n        wait(): Promise<{\n            exitCode: number;\n        }>;\n    }>;\n    sendInput(pid: number, data: Uint8Array): Promise<unknown>;\n    resize(pid: number, size: {\n        cols: number;\n        rows: number;\n    }): Promise<unknown>;\n    kill(pid: number): Promise<unknown>;\n}"
       },
       "E2BSandbox": {
         "tier": "stable",
-        "declaration": "declare class E2BSandbox extends SandboxBackend {\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly sandbox;\n    private readonly envs;\n    constructor(config: E2BSandboxConfig);\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    private fromError;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private result;\n}"
+        "declaration": "declare class E2BSandbox extends SandboxBackend {\n    #private;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private sandbox;\n    private readonly envs;\n    static connect(options: E2BConnectOptions & Omit<E2BSandboxConfig, \"sandbox\">): Promise<E2BSandbox>;\n    get sandboxId(): string | undefined;\n    private attachLifecycle;\n    constructor(config: E2BSandboxConfig);\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    private fromError;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private result;\n}"
+      },
+      "E2BSandboxClass": {
+        "tier": "stable",
+        "declaration": "interface E2BSandboxClass {\n    create(templateOrOpts?: {\n        apiKey?: string;\n    } | string, opts?: {\n        apiKey?: string;\n    }): Promise<E2BSandboxInstance>;\n    connect(sandboxId: string, opts?: {\n        apiKey?: string;\n    }): Promise<E2BSandboxInstance>;\n}"
       },
       "E2BSandboxConfig": {
         "tier": "stable",
@@ -3888,7 +3896,7 @@
       },
       "SandboxBackend": {
         "tier": "stable",
-        "declaration": "declare abstract class SandboxBackend {\n    protected config: SandboxConfig;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    constructor(config?: SandboxConfig);\n    abstract execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    abstract uploadFile(path: string, content: Buffer | string): Promise<void>;\n    executeStreaming?(command: string, opts?: {\n        onStdoutLine?: (line: string) => void;\n        signal?: AbortSignal;\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    uploadFiles(files: {\n        content: Buffer | string;\n        path: string;\n    }[]): Promise<void>;\n    dispose(): Promise<void>;\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string): Promise<void>;\n    glob(pattern: string, cwd?: string): Promise<string[]>;\n    grep(pattern: string, path?: string): Promise<string[]>;\n    listDir(path: string): Promise<string[]>;\n    private assertCommandRan;\n    protected truncateOutput(output: string): string;\n    private shellEscape;\n}"
+        "declaration": "declare abstract class SandboxBackend {\n    protected config: SandboxConfig;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    constructor(config?: SandboxConfig);\n    get sandboxId(): string | undefined;\n    start?: () => Promise<SandboxStartResult>;\n    restart?: () => Promise<SandboxStartResult>;\n    reset?: () => Promise<SandboxStartResult>;\n    abstract execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    abstract uploadFile(path: string, content: Buffer | string): Promise<void>;\n    executeStreaming?(command: string, opts?: {\n        onStdoutLine?: (line: string) => void;\n        signal?: AbortSignal;\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    uploadFiles(files: {\n        content: Buffer | string;\n        path: string;\n    }[]): Promise<void>;\n    dispose(): Promise<void>;\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string): Promise<void>;\n    glob(pattern: string, cwd?: string): Promise<string[]>;\n    grep(pattern: string, path?: string): Promise<string[]>;\n    listDir(path: string): Promise<string[]>;\n    private assertCommandRan;\n    protected truncateOutput(output: string): string;\n    private shellEscape;\n}"
       },
       "SandboxConfig": {
         "tier": "stable",
@@ -3922,9 +3930,17 @@
         "tier": "stable",
         "declaration": "type SandboxProvider<Ctx = unknown> = ((ctx: Ctx) => Promise<SandboxBackend> | SandboxBackend) | SandboxBackend;"
       },
+      "SandboxReattachError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxReattachError extends LoopZeroAgentError {\n    readonly sandboxId: string;\n    readonly name = \"SandboxReattachError\";\n    readonly code: \"sandbox_reattach_failed\";\n    constructor(sandboxId: string, reason: string);\n}"
+      },
       "SandboxSecurityError": {
         "tier": "stable",
         "declaration": "declare class SandboxSecurityError extends LoopZeroAgentError {\n    readonly name = \"SandboxSecurityError\";\n    readonly code: \"sandbox_security\";\n    constructor(message: string);\n}"
+      },
+      "SandboxStartResult": {
+        "tier": "stable",
+        "declaration": "interface SandboxStartResult {\n    readonly outcome: \"connected\" | \"created\";\n    readonly sandboxId: string;\n}"
       },
       "SandboxTerminal": {
         "tier": "stable",
@@ -4078,13 +4094,21 @@
         "tier": "stable",
         "declaration": "interface DockerSandboxConfig extends SandboxConfig {\n    image?: string;\n    network?: boolean;\n    dockerBin?: string;\n    runner?: DockerRunner;\n    user?: string;\n    readOnlyWorkspace?: boolean;\n    labels?: Readonly<Record<string, string>>;\n    keepLast?: {\n        key: string;\n    };\n}"
       },
+      "E2BConnectOptions": {
+        "tier": "stable",
+        "declaration": "interface E2BConnectOptions {\n    e2b: E2BSandboxClass;\n    apiKey: string;\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    template?: string;\n}"
+      },
       "E2BPty": {
         "tier": "stable",
         "declaration": "interface E2BPty {\n    create(opts: {\n        cols: number;\n        cwd?: string;\n        envs?: Record<string, string>;\n        onData: (data: Uint8Array) => Promise<void> | void;\n        rows: number;\n        timeoutMs?: number;\n    }): Promise<{\n        pid: number;\n        wait(): Promise<{\n            exitCode: number;\n        }>;\n    }>;\n    sendInput(pid: number, data: Uint8Array): Promise<unknown>;\n    resize(pid: number, size: {\n        cols: number;\n        rows: number;\n    }): Promise<unknown>;\n    kill(pid: number): Promise<unknown>;\n}"
       },
       "E2BSandbox": {
         "tier": "stable",
-        "declaration": "declare class E2BSandbox extends SandboxBackend {\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly sandbox;\n    private readonly envs;\n    constructor(config: E2BSandboxConfig);\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    private fromError;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private result;\n}"
+        "declaration": "declare class E2BSandbox extends SandboxBackend {\n    #private;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private sandbox;\n    private readonly envs;\n    static connect(options: E2BConnectOptions & Omit<E2BSandboxConfig, \"sandbox\">): Promise<E2BSandbox>;\n    get sandboxId(): string | undefined;\n    private attachLifecycle;\n    constructor(config: E2BSandboxConfig);\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    private fromError;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private result;\n}"
+      },
+      "E2BSandboxClass": {
+        "tier": "stable",
+        "declaration": "interface E2BSandboxClass {\n    create(templateOrOpts?: {\n        apiKey?: string;\n    } | string, opts?: {\n        apiKey?: string;\n    }): Promise<E2BSandboxInstance>;\n    connect(sandboxId: string, opts?: {\n        apiKey?: string;\n    }): Promise<E2BSandboxInstance>;\n}"
       },
       "E2BSandboxConfig": {
         "tier": "stable",
@@ -4136,7 +4160,7 @@
       },
       "SandboxBackend": {
         "tier": "stable",
-        "declaration": "declare abstract class SandboxBackend {\n    protected config: SandboxConfig;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    constructor(config?: SandboxConfig);\n    abstract execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    abstract uploadFile(path: string, content: Buffer | string): Promise<void>;\n    executeStreaming?(command: string, opts?: {\n        onStdoutLine?: (line: string) => void;\n        signal?: AbortSignal;\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    uploadFiles(files: {\n        content: Buffer | string;\n        path: string;\n    }[]): Promise<void>;\n    dispose(): Promise<void>;\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string): Promise<void>;\n    glob(pattern: string, cwd?: string): Promise<string[]>;\n    grep(pattern: string, path?: string): Promise<string[]>;\n    listDir(path: string): Promise<string[]>;\n    private assertCommandRan;\n    protected truncateOutput(output: string): string;\n    private shellEscape;\n}"
+        "declaration": "declare abstract class SandboxBackend {\n    protected config: SandboxConfig;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    constructor(config?: SandboxConfig);\n    get sandboxId(): string | undefined;\n    start?: () => Promise<SandboxStartResult>;\n    restart?: () => Promise<SandboxStartResult>;\n    reset?: () => Promise<SandboxStartResult>;\n    abstract execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    abstract uploadFile(path: string, content: Buffer | string): Promise<void>;\n    executeStreaming?(command: string, opts?: {\n        onStdoutLine?: (line: string) => void;\n        signal?: AbortSignal;\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    openTerminal?: (command: string, opts: SandboxTerminalOptions) => Promise<SandboxTerminal>;\n    uploadFiles(files: {\n        content: Buffer | string;\n        path: string;\n    }[]): Promise<void>;\n    dispose(): Promise<void>;\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string): Promise<void>;\n    glob(pattern: string, cwd?: string): Promise<string[]>;\n    grep(pattern: string, path?: string): Promise<string[]>;\n    listDir(path: string): Promise<string[]>;\n    private assertCommandRan;\n    protected truncateOutput(output: string): string;\n    private shellEscape;\n}"
       },
       "SandboxConfig": {
         "tier": "stable",
@@ -4170,9 +4194,17 @@
         "tier": "stable",
         "declaration": "type SandboxProvider<Ctx = unknown> = ((ctx: Ctx) => Promise<SandboxBackend> | SandboxBackend) | SandboxBackend;"
       },
+      "SandboxReattachError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxReattachError extends LoopZeroAgentError {\n    readonly sandboxId: string;\n    readonly name = \"SandboxReattachError\";\n    readonly code: \"sandbox_reattach_failed\";\n    constructor(sandboxId: string, reason: string);\n}"
+      },
       "SandboxSecurityError": {
         "tier": "stable",
         "declaration": "declare class SandboxSecurityError extends LoopZeroAgentError {\n    readonly name = \"SandboxSecurityError\";\n    readonly code: \"sandbox_security\";\n    constructor(message: string);\n}"
+      },
+      "SandboxStartResult": {
+        "tier": "stable",
+        "declaration": "interface SandboxStartResult {\n    readonly outcome: \"connected\" | \"created\";\n    readonly sandboxId: string;\n}"
       },
       "SandboxTerminal": {
         "tier": "stable",

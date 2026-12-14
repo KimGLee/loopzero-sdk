@@ -108,6 +108,10 @@ export { ReadTracker } from "./read-tracker.js";
 // SE37 — the public reasoning scratchpad toolkit (think + analyze).
 export { ReasoningTools } from "./reasoning-tools.js";
 export {
+  type CreateRestartSandboxToolOptions,
+  createRestartSandboxTool,
+} from "./restart-sandbox.js";
+export {
   type CreateRunVitestToolOptions,
   createRunVitestTool,
   type VitestSummary,

@@ -31,6 +31,7 @@ export {
   type DockerSandboxConfig,
   defaultDockerRunner,
 } from "./docker-sandbox.js";
+export type { E2BConnectOptions, E2BSandboxClass } from "./e2b-lifecycle.js";
 export {
   E2B_CA_BUNDLE,
   type E2BPty,
@@ -89,7 +90,9 @@ export {
   type SandboxNetworkPolicy,
   SandboxNotAvailableError,
   type SandboxProvider,
+  SandboxReattachError,
   SandboxSecurityError,
+  type SandboxStartResult,
   type SandboxTerminal,
   type SandboxTerminalOptions,
 } from "./types.js";

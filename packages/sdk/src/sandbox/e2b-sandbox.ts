@@ -18,6 +18,8 @@
 
 import { posix } from "node:path";
 
+import { type E2BConnectOptions, E2BLifecycle, type E2BSandboxInstance } from "./e2b-lifecycle.js";
+
 import { shellEscapePosix } from "./shell-escape.js";
 import { createOutputHub } from "./terminal-output.js";
 
@@ -84,8 +86,51 @@ interface RunFailure {
 /** Sandbox backend that runs commands in an E2B sandbox. */
 export class E2BSandbox extends SandboxBackend {
   declare readonly networkPolicy?: SandboxNetworkPolicy;
-  private readonly sandbox: E2BSandboxHandle;
+  private sandbox: E2BSandboxHandle;
   private readonly envs: Record<string, string>;
+  #sandboxId: string | undefined;
+
+  /**
+   * Creates a sandbox, or reattaches to `sandboxId`, through the `e2b` `Sandbox` class, and returns
+   * a backend with `start`, `restart` and `reset`. A missing `sandboxId` is replaced by a new
+   * sandbox, or refused with {@link SandboxReattachError} when `reattach` is `"required"`.
+   */
+  static async connect(
+    options: E2BConnectOptions & Omit<E2BSandboxConfig, "sandbox">,
+  ): Promise<E2BSandbox> {
+    const { e2b, apiKey, sandboxId, reattach, template, ...config } = options;
+    const lifecycle = new E2BLifecycle({ e2b, apiKey, sandboxId, reattach, template });
+    const opened = await lifecycle.open();
+    const backend = new E2BSandbox({ ...config, sandbox: opened.instance });
+    backend.attachLifecycle(lifecycle, opened.instance, opened.start);
+    return backend;
+  }
+
+  override get sandboxId(): string | undefined {
+    return this.#sandboxId;
+  }
+
+  private attachLifecycle(
+    lifecycle: E2BLifecycle,
+    first: E2BSandboxInstance,
+    started: { outcome: "created" | "connected"; sandboxId: string },
+  ): void {
+    this.#sandboxId = first.sandboxId;
+    const use = (instance: E2BSandboxInstance) => {
+      this.sandbox = instance;
+      this.#sandboxId = instance.sandboxId;
+      return instance.sandboxId;
+    };
+    this.start = async () => started;
+    this.restart = async () => ({
+      outcome: "connected",
+      sandboxId: use(await lifecycle.restart(this.#sandboxId ?? first.sandboxId)),
+    });
+    this.reset = async () => ({
+      outcome: "created",
+      sandboxId: use(await lifecycle.replace(this.sandbox)),
+    });
+  }
 
   constructor(config: E2BSandboxConfig) {
     super({ ...config, workDir: config.workDir ?? "/home/user" });
@@ -95,7 +140,12 @@ export class E2BSandbox extends SandboxBackend {
     const pty = config.sandbox.pty;
     if (pty)
       this.openTerminal = (command, opts) =>
-        openPty(pty, { envs: this.envs, workDir: this.config.workDir }, command, opts);
+        openPty(
+          this.sandbox.pty ?? pty,
+          { envs: this.envs, workDir: this.config.workDir },
+          command,
+          opts,
+        );
   }
 
   async execute(command: string, opts?: { timeoutMs?: number }): Promise<ExecuteResult> {

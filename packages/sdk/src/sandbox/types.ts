@@ -114,6 +114,32 @@ export class SandboxNotAvailableError extends LoopZeroAgentError {
   }
 }
 
+/**
+ * A remote sandbox that was asked to come back with a specific id and could not, when the caller
+ * required that one (`reattach: "required"`). Nothing was created in its place.
+ */
+export class SandboxReattachError extends LoopZeroAgentError {
+  override readonly name = "SandboxReattachError";
+  override readonly code = "sandbox_reattach_failed" as const;
+  constructor(
+    readonly sandboxId: string,
+    reason: string,
+  ) {
+    // not retryable: the sandbox is gone, and asking again finds it gone
+    super(`sandbox ${sandboxId} could not be reattached: ${reason}`, {
+      code: "sandbox_reattach_failed",
+      isRetryable: false,
+    });
+  }
+}
+
+/** What {@link SandboxBackend.start}, `restart` and `reset` report. */
+export interface SandboxStartResult {
+  /** `created`: a new sandbox, with none of the old one's files. `connected`: the same sandbox. */
+  readonly outcome: "created" | "connected";
+  readonly sandboxId: string;
+}
+
 /** Size and working directory for {@link SandboxBackend.openTerminal}. */
 export interface SandboxTerminalOptions {
   cols: number;
@@ -186,6 +212,26 @@ export abstract class SandboxBackend {
       env: config.env ?? "inherit-scrubbed",
     };
   }
+
+  /** The id of the remote sandbox this backend drives, or `undefined` for one with no id. */
+  get sandboxId(): string | undefined {
+    return undefined;
+  }
+
+  /**
+   * Optional: how this backend got its sandbox, `created` or `connected` to an existing one. A
+   * backend that has no remote sandbox leaves the three lifecycle members undefined.
+   */
+  start?: () => Promise<SandboxStartResult>;
+
+  /**
+   * Optional: bring the same sandbox back (reconnect, resume), keeping its files. When the sandbox
+   * is gone it throws {@link SandboxNotAvailableError}, and `reset` is the way forward.
+   */
+  restart?: () => Promise<SandboxStartResult>;
+
+  /** Optional: drop the current sandbox and start a new, empty one. */
+  reset?: () => Promise<SandboxStartResult>;
 
   abstract execute(command: string, opts?: { timeoutMs?: number }): Promise<ExecuteResult>;
 
