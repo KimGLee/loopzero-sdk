@@ -6,8 +6,11 @@
  *
  * Internal module, not part of the public API.
  */
+
+import { ConfigurationError } from "../../errors.js";
 import type { McpAuthConfig, McpOAuthConfig } from "../../types/mcp.js";
 import { refreshAccessToken, runPkceFlow } from "./oauth.js";
+import { discoverOAuth } from "./oauth-discovery.js";
 import { getTokens, lockedRefresh, type OAuthTokens, setTokens } from "./token-storage.js";
 
 /** Slack so a token is not sent in the last moments of its life. */
@@ -38,10 +41,53 @@ async function obtain(
   return fresh;
 }
 
-/** `Bearer <token>` for the server, obtained through the declared OAuth flow. */
-export async function resolveBearer(serverName: string, auth: McpAuthConfig): Promise<string> {
+/** Discovered endpoints per server URL and client id, so discovery runs once per process for each. */
+const discovered = new Map<string, Promise<McpOAuthConfig>>();
+
+/** `oauth` with its endpoints, discovered from `serverUrl` when the config leaves them out. */
+async function withEndpoints(
+  oauth: McpOAuthConfig,
+  clientId: string,
+  serverUrl: string | undefined,
+): Promise<McpOAuthConfig> {
+  if (oauth.authorizationEndpoint !== undefined && oauth.tokenEndpoint !== undefined) return oauth;
+  if (serverUrl === undefined) return oauth;
+  const key = `${serverUrl} ${clientId}`;
+  let pending = discovered.get(key);
+  if (pending === undefined) {
+    pending = discoverOAuth(serverUrl).then((found) => {
+      if (clientId.startsWith("https://") && !found.clientMetadataSupported) {
+        throw new ConfigurationError(
+          `MCP OAuth: CLIENT_ID ${clientId} is a client metadata URL, and the authorization server for ${serverUrl} does not advertise client_id_metadata_document_supported`,
+          { code: "oauth_client_metadata_unsupported" },
+        );
+      }
+      return {
+        ...oauth,
+        authorizationEndpoint: found.authorizationEndpoint,
+        tokenEndpoint: found.tokenEndpoint,
+        resource: oauth.resource ?? found.resource,
+      };
+    });
+    discovered.set(key, pending);
+    // A failed discovery is not cached: the next request tries again.
+    pending.catch(() => discovered.delete(key));
+  }
+  return await pending;
+}
+
+/**
+ * `Bearer <token>` for the server, obtained through the declared OAuth flow. Endpoints the config
+ * leaves out are discovered from `serverUrl`.
+ */
+export async function resolveBearer(
+  serverName: string,
+  auth: McpAuthConfig,
+  serverUrl?: string,
+): Promise<string> {
   if (auth.oauth === undefined)
     throw new Error(`MCP server "${serverName}" declares no auth.oauth`);
-  const tokens = await obtain(serverName, auth.CLIENT_ID, auth.scopes, auth.oauth);
+  const oauth = await withEndpoints(auth.oauth, auth.CLIENT_ID, serverUrl);
+  const tokens = await obtain(serverName, auth.CLIENT_ID, auth.scopes, oauth);
   return `Bearer ${tokens.accessToken}`;
 }

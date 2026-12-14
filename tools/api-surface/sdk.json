@@ -6273,7 +6273,7 @@
       },
       "McpOAuthConfig": {
         "tier": "stable",
-        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint: string;\n    tokenEndpoint: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
+        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
       },
       "McpServerConfig": {
         "tier": "stable",
@@ -8440,7 +8440,7 @@
       },
       "McpOAuthConfig": {
         "tier": "stable",
-        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint: string;\n    tokenEndpoint: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
+        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
       },
       "McpServerConfig": {
         "tier": "stable",

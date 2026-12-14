@@ -82,6 +82,11 @@ export type McpStdioServerConfig = {
  * @public
  */
 export interface McpAuthConfig {
+  /**
+   * The OAuth client id. An `https://` URL is a Client ID Metadata Document: the authorization
+   * server fetches the client's description from it, so no registration is needed. Discovery
+   * refuses such an id when the server does not advertise `client_id_metadata_document_supported`.
+   */
   CLIENT_ID: string;
   CLIENT_SECRET?: string;
   scopes?: string[];
@@ -99,10 +104,19 @@ export interface McpAuthConfig {
  * @public
  */
 export interface McpOAuthConfig {
-  /** Authorization endpoint (e.g. https://api.notion.com/v1/oauth/authorize). */
-  authorizationEndpoint: string;
-  /** Token endpoint (e.g. https://api.notion.com/v1/oauth/token). */
-  tokenEndpoint: string;
+  /**
+   * Authorization endpoint (e.g. https://api.notion.com/v1/oauth/authorize). Omit it, with
+   * `tokenEndpoint`, to discover both from the server: the 401's `WWW-Authenticate` names the
+   * protected resource metadata (RFC 9728), which names the authorization server (RFC 8414).
+   */
+  authorizationEndpoint?: string;
+  /** Token endpoint (e.g. https://api.notion.com/v1/oauth/token). Discovered when omitted. */
+  tokenEndpoint?: string;
+  /**
+   * Resource indicator (RFC 8707) sent with the authorization and token requests. Discovery sets
+   * it from the resource metadata; set it yourself when you give the endpoints.
+   */
+  resource?: string;
   /** Where the OAuth `code` is received. */
   redirectMode: "manual" | "localhost";
   /** Localhost callback port (0 = random free port, default). */

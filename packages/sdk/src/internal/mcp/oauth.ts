@@ -28,6 +28,18 @@ function challengeFor(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
+/** The endpoint `oauth` names, or a typed error saying discovery has not filled it. */
+function endpoint(oauth: McpOAuthConfig, field: "authorizationEndpoint" | "tokenEndpoint"): string {
+  const value = oauth[field];
+  if (value === undefined) {
+    throw new ConfigurationError(
+      `OAuth ${field} is not set: give it in auth.oauth, or connect through the MCP client so it is discovered from the server`,
+      { code: "oauth_endpoints_missing" },
+    );
+  }
+  return value;
+}
+
 /**
  * Refresh an access token using `refresh_token`. Throws on failure.
  *
@@ -42,8 +54,9 @@ export async function refreshAccessToken(
     grant_type: "refresh_token",
     refresh_token: refreshToken,
     client_id: clientId,
+    ...(oauth.resource !== undefined ? { resource: oauth.resource } : {}),
   });
-  const response = await fetch(oauth.tokenEndpoint, {
+  const response = await fetch(endpoint(oauth, "tokenEndpoint"), {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
@@ -105,7 +118,7 @@ export async function runPkceFlow(
   }
 
   try {
-    const authUrl = new URL(oauth.authorizationEndpoint);
+    const authUrl = new URL(endpoint(oauth, "authorizationEndpoint"));
     authUrl.searchParams.set("response_type", "code");
     authUrl.searchParams.set("client_id", clientId);
     authUrl.searchParams.set("redirect_uri", redirectUri);
@@ -115,6 +128,7 @@ export async function runPkceFlow(
     authUrl.searchParams.set("code_challenge", challenge);
     authUrl.searchParams.set("code_challenge_method", "S256");
     authUrl.searchParams.set("state", state);
+    if (oauth.resource !== undefined) authUrl.searchParams.set("resource", oauth.resource);
 
     diag(
       `\n[loopzero-sdk] OAuth required for MCP server "${serverName}".\n` +
@@ -137,8 +151,9 @@ export async function runPkceFlow(
       client_id: clientId,
       code_verifier: verifier,
       redirect_uri: redirectUri,
+      ...(oauth.resource !== undefined ? { resource: oauth.resource } : {}),
     });
-    const response = await fetch(oauth.tokenEndpoint, {
+    const response = await fetch(endpoint(oauth, "tokenEndpoint"), {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: tokenBody.toString(),

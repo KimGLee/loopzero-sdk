@@ -569,7 +569,8 @@ class HttpMcpClient extends BaseMcpClient {
    */
   private async buildHeaders(): Promise<Record<string, string>> {
     const auth = this.config.auth;
-    const bearer = auth?.oauth !== undefined ? await resolveBearer(this.name, auth) : undefined;
+    const bearer =
+      auth?.oauth !== undefined ? await resolveBearer(this.name, auth, this.config.url) : undefined;
     return {
       "content-type": "application/json",
       // Streamable HTTP asks for BOTH media types. Declaring only `application/json` makes a
