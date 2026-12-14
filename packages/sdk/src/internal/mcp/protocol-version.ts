@@ -26,13 +26,20 @@ export function serverInfoOf(response: unknown): McpImplementationInfo | undefin
 
 type RpcRequester = (method: string, params: Record<string, unknown>) => Promise<unknown>;
 
+/** What `initialize` offers: the revision, the elicitation capability and who the client is. @internal */
+export interface InitializeOffer {
+  readonly offered: McpProtocolVersion;
+  /** Declare elicitation (only when the revision has it). Defaults to `false`. */
+  readonly elicitation?: boolean;
+  /** Defaults to {@link DEFAULT_CLIENT_INFO}. */
+  readonly clientInfo?: McpImplementationInfo | undefined;
+}
+
 /** Sends `initialize`, checks the answered revision and returns it. @internal */
 export async function rpcInitialize(
   request: RpcRequester,
   name: string,
-  offered: McpProtocolVersion,
-  elicitation = false,
-  clientInfo: McpImplementationInfo = DEFAULT_CLIENT_INFO,
+  { offered, elicitation = false, clientInfo = DEFAULT_CLIENT_INFO }: InitializeOffer,
 ): Promise<McpProtocolVersion | undefined> {
   const response = await request("initialize", {
     protocolVersion: offered,

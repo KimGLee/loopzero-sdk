@@ -147,9 +147,11 @@ abstract class BaseMcpClient implements McpClient {
         return response;
       },
       this.name,
-      this.pinnedVersion ?? SUPPORTED_MCP_PROTOCOL_VERSIONS[0],
-      this.elicitation.hooks.onElicitation !== undefined,
-      this.clientInfo,
+      {
+        offered: this.pinnedVersion ?? SUPPORTED_MCP_PROTOCOL_VERSIONS[0],
+        elicitation: this.elicitation.hooks.onElicitation !== undefined,
+        clientInfo: this.clientInfo,
+      },
     );
   }
 
