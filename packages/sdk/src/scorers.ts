@@ -28,7 +28,7 @@ import { type RubricOptions, scoreRubric, validateRubricItems } from "./internal
 import { scoreToolCallAccuracy, scoreTrajectory } from "./internal/scorers/tool-calls.js";
 import { LocalSandbox } from "./sandbox/local-sandbox.js";
 import { shellEscapePosix } from "./sandbox/shell-escape.js";
-import type { NamedScorer, Score, VerifyGateOptions } from "./types/eval.js";
+import type { NamedScorer, Score, ScoredToolCall, VerifyGateOptions } from "./types/eval.js";
 
 /** EC-2 fix: cap JSON parse input to bound memory. 1 MB is generous for structured output. */
 const JSON_SHAPE_MAX_BYTES = 1_000_000;
@@ -224,7 +224,8 @@ function makeStringScorer(
  * each make one network call PER ROW and need their own credentials, and
  * `verifyGate` runs a shell command through a `SandboxBackend` — defaulting to
  * `LocalSandbox`, which is not an isolation boundary. The rest — `exactMatch`,
- * `containsExpected`, `regex`, `levenshtein`, `numericDiff`, `jsonShape`, `toolCallAccuracy`, `trajectory` — are
+ * `containsExpected`, `regex`, `levenshtein`, `numericDiff`, `jsonShape`, `toolCallAccuracy`, `trajectory`,
+ * `maxToolCalls`, `noToolErrors`, `didNotCall`, `didCall` — are
  * deterministic, offline, and safe in CI.
  *
  * Trap: the default case-sensitivity is NOT uniform. `exactMatch` defaults to
@@ -499,4 +500,54 @@ export const Scorers = {
       score: (_output, expected, context): Score => scoreTrajectory(order, expected, context),
     };
   },
+
+  /** Passes when the run made at most `max` tool calls. `max` MUST be a non-negative integer. */
+  maxToolCalls(max: number): NamedScorer {
+    if (!Number.isInteger(max) || max < 0) {
+      throw new RangeError(`Scorers.maxToolCalls: max must be a non-negative integer (got ${max})`);
+    }
+    return toolCheck(`max-tool-calls(${max})`, (calls) =>
+      calls.length <= max ? undefined : `${calls.length} tool calls, more than ${max}`,
+    );
+  },
+
+  /** Passes when no tool call of the run ended in error; the reason names the ones that did. */
+  noToolErrors(): NamedScorer {
+    return toolCheck("no-tool-errors", (calls) => {
+      const failed = calls.filter((c) => c.isError).map((c) => c.name);
+      return failed.length === 0 ? undefined : `tool calls failed: ${failed.join(", ")}`;
+    });
+  },
+
+  /** Passes when the run never called the tool `name`. */
+  didNotCall(name: string): NamedScorer {
+    return toolCheck(`did-not-call(${name})`, (calls) => {
+      const count = calls.filter((c) => c.name === name).length;
+      return count === 0 ? undefined : `called ${name} ${count} time(s)`;
+    });
+  },
+
+  /** Passes when the run called the tool `name` at least once. */
+  didCall(name: string): NamedScorer {
+    return toolCheck(`did-call(${name})`, (calls) =>
+      calls.some((c) => c.name === name) ? undefined : `never called ${name}`,
+    );
+  },
 };
+
+/**
+ * A pass/fail check over the run's tool calls: `failure` returns the reason a run fails, or
+ * `undefined` when it passes. A scorer called without a context sees no calls.
+ */
+function toolCheck(
+  name: string,
+  failure: (calls: readonly ScoredToolCall[]) => string | undefined,
+): NamedScorer {
+  return {
+    name,
+    score: (_output, _expected, context): Score => {
+      const reason = failure(context?.toolCalls ?? []);
+      return reason === undefined ? { score: 1 } : { score: 0, reason };
+    },
+  };
+}

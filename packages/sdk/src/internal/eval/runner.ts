@@ -24,6 +24,7 @@ import type {
   ScoredToolCall,
   Scorer,
 } from "../../types/eval.js";
+import type { Run, RunResult } from "../../types/run.js";
 import { diag } from "../diagnostics.js";
 import { appendJsonl, readJsonlIds } from "../persistence/jsonl.js";
 import { getAgentFacade } from "../runtime/registry/agent-factory-registry.js";
@@ -237,6 +238,8 @@ type AgentSpec = SDKAgent | ((entry: DatasetEntry) => SDKAgent | Promise<SDKAgen
  * re-declared six of them again to vary one index.
  */
 interface EvalRunContext {
+  /** Per-row limits: a timeout and a retry count. Both unset means one plain attempt per row. */
+  readonly policy: RowPolicy;
   readonly entries: ReadonlyArray<DatasetEntry>;
   readonly scorers: ReadonlyArray<NormalizedScorer>;
   readonly concurrency: number;
@@ -245,6 +248,18 @@ interface EvalRunContext {
   readonly sink: RowSink;
 }
 
+/** `EvalOptions.itemTimeoutMs` and `maxRetries`, as each row's attempts apply them. */
+interface RowPolicy {
+  readonly timeoutMs: number | undefined;
+  readonly maxRetries: number;
+}
+
+/**
+ * Agent factories this runner built from `AgentOptions` (a row policy routes them through the manual
+ * loop). The agent each one returns belongs to the attempt, which disposes it.
+ */
+const ownedAgentFactories = new WeakSet<AgentSpec>();
+
 /** Run a single manual-path slot: skip if resumed, else execute + finalize + record. */
 async function runManualSlot(
   ctx: EvalRunContext,
@@ -252,11 +267,11 @@ async function runManualSlot(
   idx: number,
   rows: EvalRowResult[],
 ): Promise<void> {
-  const { entries, scorers, sink, onRow } = ctx;
+  const { entries, sink, onRow } = ctx;
   const entry = entries[idx];
   if (entry === undefined) return;
   if (sink.isResumed(entry, idx)) return; // M6-1: already persisted successfully
-  const row = sink.finalize(await runOneEntry(spec, entry, idx, scorers));
+  const row = sink.finalize(await runOneEntry(ctx, spec, entry, idx));
   rows[idx] = row;
   onRow(row, idx);
 }
@@ -285,15 +300,49 @@ async function runRowsManually(ctx: EvalRunContext, spec: AgentSpec): Promise<Ev
   return rows.filter((r): r is EvalRowResult => r !== undefined);
 }
 
-async function executeAgent(
+type AttemptOutcome = { output: string; errorMsg?: string; toolCalls: readonly ScoredToolCall[] };
+
+/** `run.wait()`, or `"timeout"` once `timeoutMs` passes first. */
+async function waitWithin(run: Run, timeoutMs: number | undefined): Promise<RunResult | "timeout"> {
+  if (timeoutMs === undefined) return run.wait();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const elapsed = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+  try {
+    return await Promise.race([run.wait(), elapsed]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Cancel a run that ran out of time; a cancel that fails is named in the row's error. */
+async function timedOut(run: Run, timeoutMs: number): Promise<AttemptOutcome> {
+  const errorMsg = `item timed out after ${timeoutMs}ms`;
+  try {
+    await run.cancel();
+    return { output: "", errorMsg, toolCalls: [] };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return { output: "", errorMsg: `${errorMsg} (cancel failed: ${reason})`, toolCalls: [] };
+  }
+}
+
+/** One send of the row's input, within the policy's timeout. */
+async function attemptAgent(
   spec: AgentSpec,
   entry: DatasetEntry,
-): Promise<{ output: string; errorMsg?: string; toolCalls: readonly ScoredToolCall[] }> {
+  timeoutMs: number | undefined,
+): Promise<AttemptOutcome> {
+  let owned: SDKAgent | undefined;
   try {
     const agent = isAgentInstance(spec) ? spec : await spec(entry);
+    if (ownedAgentFactories.has(spec)) owned = agent;
     const run = await agent.send(entry.input);
     const collecting = collectToolCalls(run);
-    const result = await run.wait();
+    const result = await waitWithin(run, timeoutMs);
+    // A timed-out run's event stream ends when the cancel aborts it; its calls are not awaited.
+    if (result === "timeout") return await timedOut(run, timeoutMs as number);
     const toolCalls = await collecting;
     if (result.status === "finished") return { output: result.result ?? "", toolCalls };
     return { output: "", errorMsg: result.error?.message ?? `run ${result.status}`, toolCalls };
@@ -303,7 +352,22 @@ async function executeAgent(
       errorMsg: err instanceof Error ? err.message : String(err),
       toolCalls: [],
     };
+  } finally {
+    await owned?.dispose();
   }
+}
+
+/** Send the row, again while it errors and retries remain; the last attempt is the row's. */
+async function executeAgent(
+  spec: AgentSpec,
+  entry: DatasetEntry,
+  policy: RowPolicy,
+): Promise<AttemptOutcome> {
+  let outcome = await attemptAgent(spec, entry, policy.timeoutMs);
+  for (let retry = 0; retry < policy.maxRetries && outcome.errorMsg !== undefined; retry += 1) {
+    outcome = await attemptAgent(spec, entry, policy.timeoutMs);
+  }
+  return outcome;
 }
 
 function contextFor(entry: DatasetEntry, toolCalls: readonly ScoredToolCall[]): ScoreContext {
@@ -315,13 +379,14 @@ function contextFor(entry: DatasetEntry, toolCalls: readonly ScoredToolCall[]): 
 }
 
 async function runOneEntry(
+  ctx: EvalRunContext,
   spec: AgentSpec,
   entry: DatasetEntry,
   idx: number,
-  scorers: ReadonlyArray<NormalizedScorer>,
 ): Promise<EvalRowResult> {
+  const { scorers } = ctx;
   const t0 = Date.now();
-  const { output, errorMsg, toolCalls } = await executeAgent(spec, entry);
+  const { output, errorMsg, toolCalls } = await executeAgent(spec, entry, ctx.policy);
   const durationMs = Date.now() - t0;
   const scoreEntries: Array<{ name: string; score: number; reason?: string }> = [];
   if (errorMsg === undefined) {
@@ -430,6 +495,35 @@ async function runRowsViaBatch(
   return rows;
 }
 
+function hasRowPolicy(policy: RowPolicy): boolean {
+  return policy.timeoutMs !== undefined || policy.maxRetries > 0;
+}
+
+/**
+ * Pick the strategy: an Agent instance or factory cannot go through `Agent.batch` (which needs
+ * `AgentOptions` to create fresh agents), and neither can a row policy, which the batch cannot
+ * apply; both take the hand-rolled bounded loop. Everything else about the run is the context.
+ */
+function runRows(ctx: EvalRunContext, agent: EvalOptions["agent"]): Promise<EvalRowResult[]> {
+  if (isAgentInstance(agent) || typeof agent === "function") {
+    return runRowsManually(ctx, agent as AgentSpec);
+  }
+  const agentOptions = makeAgentForBatch(agent, ctx.entries);
+  return hasRowPolicy(ctx.policy)
+    ? runRowsManually(ctx, ownedFactoryFor(agentOptions))
+    : runRowsViaBatch(ctx, agentOptions);
+}
+
+/**
+ * `Agent.batch` has no per-row timeout or retry, so with a row policy `AgentOptions` take the manual
+ * loop: a fresh agent per attempt, as the batch would build per row, disposed when the attempt ends.
+ */
+function ownedFactoryFor(agentOptions: BatchOptions): AgentSpec {
+  const factory: AgentSpec = () => getAgentFacade().create(agentOptions);
+  ownedAgentFactories.add(factory);
+  return factory;
+}
+
 export async function runEval(
   options: EvalOptions,
   runOpts: EvalRunOptions | undefined,
@@ -462,16 +556,20 @@ export async function runEval(
     // M6-1: durable per-row persist + resume + classify (no-op when unset).
     const sink = makeRowSink(runOpts?.persist, runOpts?.classify);
 
-    const runCtx: EvalRunContext = { entries: indexed, scorers, concurrency, signal, onRow, sink };
-    // The ONE axis the two strategies differ on: an Agent instance or factory cannot go through
-    // `Agent.batch` (which needs `AgentOptions` to create fresh agents), so it takes the hand-rolled
-    // bounded loop. Everything else about the run is the same context.
-    const rows = await (isAgentInstance(options.agent) || typeof options.agent === "function"
-      ? runRowsManually(
-          runCtx,
-          options.agent as SDKAgent | ((entry: DatasetEntry) => SDKAgent | Promise<SDKAgent>),
-        )
-      : runRowsViaBatch(runCtx, makeAgentForBatch(options.agent, indexed)));
+    const policy: RowPolicy = {
+      timeoutMs: options.itemTimeoutMs,
+      maxRetries: options.maxRetries ?? 0,
+    };
+    const runCtx: EvalRunContext = {
+      policy,
+      entries: indexed,
+      scorers,
+      concurrency,
+      signal,
+      onRow,
+      sink,
+    };
+    const rows = await runRows(runCtx, options.agent);
 
     // SE41: collapse per-trial rows back to one row per dataset entry.
     const finalRows = trials > 1 ? collapseTrials(rows, trials) : rows;

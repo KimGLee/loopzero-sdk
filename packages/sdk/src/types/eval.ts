@@ -116,6 +116,18 @@ export interface EvalOptions {
    * `__evalRowIndex` are attached to each per-trial persisted row.
    */
   readonly trials?: number;
+  /**
+   * Longest a row's run may take, in milliseconds. A run past it is cancelled and its row is
+   * recorded with `error: "item timed out after <ms>ms"` and a mean score of 0. Default: no limit.
+   * MUST be a positive finite number.
+   */
+  readonly itemTimeoutMs?: number;
+  /**
+   * How many times a row whose run ended in error (or timed out) is sent again before its error is
+   * recorded. Each retry is a fresh send, on a fresh agent when `agent` is `AgentOptions`. Default
+   * 0. MUST be an integer in `[0, 10]`.
+   */
+  readonly maxRetries?: number;
   /** Optional metadata persisted to `EvalRun.metadata` (tags, env, version). */
   readonly metadata?: Record<string, unknown>;
   /** Optional progress / lifecycle hooks. */

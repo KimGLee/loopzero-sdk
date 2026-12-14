@@ -56,6 +56,15 @@ const EvalOptionsSchema = z.object({
     .min(1, "trials must be >= 1")
     .max(100, "trials must be <= 100")
     .optional(),
+  // A row slower than this is cancelled and recorded as an error, so one hung run cannot stall the eval.
+  itemTimeoutMs: z.number().finite().gt(0, "itemTimeoutMs must be > 0").optional(),
+  // Each retry is a fresh send; bounded so a broken agent cannot multiply the provider bill.
+  maxRetries: z
+    .number()
+    .int("maxRetries must be an integer")
+    .min(0, "maxRetries must be >= 0")
+    .max(10, "maxRetries must be <= 10")
+    .optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   hooks: z
     .object({
