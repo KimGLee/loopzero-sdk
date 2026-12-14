@@ -64,6 +64,28 @@ export interface CurrentTimeOptions {
 }
 
 /**
+ * Anthropic prompt caching beyond the system prompt (`SendOptions.promptCache`). Only the Anthropic
+ * Messages wire reads it (Anthropic, Bedrock and Vertex); every other provider's request is
+ * unchanged. Implemented in `internal/llm/anthropic-prompt-cache.ts`.
+ *
+ * A request carries at most 4 cache marks, the API's limit, counting the system blocks already
+ * marked cacheable; when there are more, the earliest system marks are dropped. Every mark gets the
+ * same TTL, so a 1-hour entry never follows a 5-minute one.
+ *
+ * @public
+ */
+export interface PromptCacheOptions {
+  /** How long a cache entry lives: `"5m"` (default) or `"1h"`, which costs 2x to write. */
+  ttl?: "5m" | "1h";
+  /**
+   * What is marked besides the system prompt: `"conversation"` (default) marks the last tool and
+   * the latest message, so each round reads the conversation so far from the cache; `"system"`
+   * marks only the last tool.
+   */
+  scope?: "conversation" | "system";
+}
+
+/**
  * A person's answer to one deferred tool call, keyed by `toolUseId`. Pass the answers to
  * `agent.send(message, { toolDecisions })` to resume the deferred calls.
  *
@@ -598,6 +620,15 @@ export interface SendOptions {
    * @public
    */
   currentTime?: CurrentTimeOptions;
+  /**
+   * Anthropic prompt caching for the tools and the conversation, with a TTL. An unknown `ttl` or
+   * `scope` fails with `ConfigurationError` code `invalid_prompt_cache` before any provider call.
+   * Undefined = the request is unchanged (only the system prompt is marked, with the 5-minute TTL).
+   * See {@link PromptCacheOptions}.
+   *
+   * @public
+   */
+  promptCache?: PromptCacheOptions;
   /**
    * Opt-in task wrapping (ADRs D363, D374). When truthy, the entire
    * run is registered as a `Task` in the SDK's observable registry —

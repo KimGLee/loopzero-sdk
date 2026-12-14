@@ -531,6 +531,7 @@ export type {
   CurrentTimeOptions,
   DeferredToolCall,
   MessageOrigin,
+  PromptCacheOptions,
   ToolCallDecision,
 } from "./types/run.js";
 export type {

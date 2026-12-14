@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 
 import { AuthenticationError, ConfigurationError, UnknownAgentError } from "../../errors.js";
 import { validateCurrentTime } from "../../internal/agent-loop/current-time.js";
+import { validatePromptCache } from "../../internal/agent-loop/prompt-cache.js";
 import { validatePruneToolResults } from "../../internal/agent-loop/prune-tool-results.js";
 import { validateApiKeyShape } from "../../internal/auth/api-key-validator.js";
 import { CloudAgent, validateCloudToolParity } from "../../internal/cloud-agent/index.js";
@@ -324,6 +325,7 @@ export async function rehydrateExistingAgent(
   resolveMaxFacts(mergedOptions.memory?.maxFacts);
   validatePruneToolResults(mergedOptions.sendDefaults?.pruneToolResults);
   validateCurrentTime(mergedOptions.sendDefaults?.currentTime);
+  validatePromptCache(mergedOptions.sendDefaults?.promptCache);
   if (existing.runtime === "cloud") {
     return new CloudAgent(mergedOptions, agentId);
   }

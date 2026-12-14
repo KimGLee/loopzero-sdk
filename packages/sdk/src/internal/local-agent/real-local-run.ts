@@ -3,6 +3,7 @@ import type { SDKMessage } from "../../types/messages.js";
 import type { DeferredToolCall, Run, RunOperation, RunStatus } from "../../types/run.js";
 import { validateCurrentTime } from "../agent-loop/current-time.js";
 import { type AgentLoopInputs, runAgentLoop } from "../agent-loop/loop.js";
+import { validatePromptCache } from "../agent-loop/prompt-cache.js";
 import { validatePruneToolResults } from "../agent-loop/prune-tool-results.js";
 import { anySignal } from "../concurrency/abort-utils.js";
 import { withToolWhitelist } from "../concurrency/async-local-storage.js";
@@ -69,7 +70,7 @@ function toolResultPolicyInputs(
   sendOptions: CreateRealLocalRunOptions["sendOptions"],
 ): Pick<
   AgentLoopInputs,
-  "perToolTimeoutMs" | "toolResultGuard" | "pruneToolResults" | "currentTime"
+  "perToolTimeoutMs" | "toolResultGuard" | "pruneToolResults" | "currentTime" | "promptCache"
 > {
   return {
     ...(sendOptions.perToolTimeoutMs !== undefined
@@ -82,6 +83,7 @@ function toolResultPolicyInputs(
       ? { pruneToolResults: sendOptions.pruneToolResults }
       : {}),
     ...(sendOptions.currentTime !== undefined ? { currentTime: sendOptions.currentTime } : {}),
+    ...(sendOptions.promptCache !== undefined ? { promptCache: sendOptions.promptCache } : {}),
   };
 }
 
@@ -103,6 +105,7 @@ function buildLoopInputs(
   }
   validatePruneToolResults(options.sendOptions.pruneToolResults);
   validateCurrentTime(options.sendOptions.currentTime);
+  validatePromptCache(options.sendOptions.promptCache);
   const { primary, effectiveModelId } = resolveRunProvider(options);
   const fallback = options.agentOptions.providers?.fallback;
   // M4: thread the single explicit `apiKey` into the pool for `primary` so an

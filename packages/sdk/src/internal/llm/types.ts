@@ -173,6 +173,11 @@ export interface LlmRequest {
    */
   promptCacheKey?: string;
   /**
+   * `SendOptions.promptCache` with its defaults applied. Read only by the Anthropic Messages wire
+   * (`anthropic-prompt-cache.ts`); absent ⇒ only the cacheable system blocks are marked.
+   */
+  promptCache?: { ttl: "5m" | "1h"; scope: "conversation" | "system" };
+  /**
    * Ask for the log probability of each output token and of the `topLogprobs` likeliest
    * alternatives at each position (OpenAI-compatible `logprobs: true` + `top_logprobs`, 0 to 20).
    * Only the chat-completions client sends it; every other client ignores it, and a provider that

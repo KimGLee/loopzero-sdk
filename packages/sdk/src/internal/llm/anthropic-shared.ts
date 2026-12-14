@@ -6,6 +6,7 @@
  * Internal module, not part of the public API.
  */
 
+import { applyPromptCache } from "./anthropic-prompt-cache.js";
 import { parseToolArguments } from "./finish.js";
 import { toBlockToolResultContent } from "./tool-result-content.js";
 import type {
@@ -209,7 +210,8 @@ export async function parseHttpErrorBody(response: Response): Promise<unknown> {
 export interface AnthropicTextBlock {
   type: "text";
   text: string;
-  cache_control?: { type: "ephemeral" };
+  /** `ttl` is set only by `SendOptions.promptCache` with `ttl: "1h"` (anthropic-prompt-cache.ts). */
+  cache_control?: { type: "ephemeral"; ttl?: "1h" };
 }
 
 /**
@@ -237,7 +239,12 @@ export function buildAnthropicCommonBody(request: LlmRequest): {
   messages: Array<Record<string, unknown>>;
   system?: string | AnthropicTextBlock[];
   temperature?: number;
-  tools?: Array<{ name: string; description: string; input_schema: unknown }>;
+  tools?: Array<{
+    name: string;
+    description: string;
+    input_schema: unknown;
+    cache_control?: unknown;
+  }>;
   thinking?: { type: "enabled"; budget_tokens: number };
 } {
   const body: ReturnType<typeof buildAnthropicCommonBody> = {
@@ -263,6 +270,7 @@ export function buildAnthropicCommonBody(request: LlmRequest): {
       input_schema: tool.inputSchema,
     }));
   }
+  applyPromptCache(body as unknown as Parameters<typeof applyPromptCache>[0], request);
   return body;
 }
 

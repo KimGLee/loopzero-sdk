@@ -17,6 +17,7 @@ import { stripThinkBlocks } from "../tool-dispatch/strip-think.js";
 import { renderCurrentTime } from "./current-time.js";
 import type { LoopContext } from "./loop-context-init.js";
 import { buildAssistantEvent, buildThinkingEvent } from "./message-builders.js";
+import { promptCacheRequest } from "./prompt-cache.js";
 import { pruneToolResultsForRequest } from "./prune-tool-results.js";
 import type { ResolvedTool } from "./tool-dispatch.js";
 import { withUntrustedOutputNotice } from "./tool-result-guard.js";
@@ -192,6 +193,7 @@ export async function streamLlmTurn(
       // text close even though tools are advertised). Absent ⇒ provider default (auto).
       ...(inputs.toolChoice !== undefined ? { toolChoice: inputs.toolChoice } : {}),
       ...serviceTierRequest(inputs),
+      ...promptCacheRequest(inputs.promptCache),
       // getloopscale/loopzero-sdk#383 — the prompt-cache key, derived HERE and from `inputs.agentId`
       // because this is the one place that sees the session identity on every round. `agentId` is
       // the run's session identity (`Agent.getOrCreate(sessionId)`), so the derived key is identical

@@ -3,6 +3,7 @@ import type { AgentOptions, CustomTool, ModelSelection } from "../../types/agent
 import type { DeferredToolCall, Run, SDKUserMessage, SendOptions } from "../../types/run.js";
 import type { SessionStore } from "../../types/session-store.js";
 import { validateCurrentTime } from "../agent-loop/current-time.js";
+import { validatePromptCache } from "../agent-loop/prompt-cache.js";
 import { validatePruneToolResults } from "../agent-loop/prune-tool-results.js";
 import type { MemoryToolSpec } from "../agent-loop/types.js";
 import { anySignal } from "../concurrency/abort-utils.js";
@@ -468,6 +469,7 @@ const SEND_DEFAULT_KEYS = [
   "perToolTimeoutMs",
   "doomLoop",
   "currentTime",
+  "promptCache",
 ] as const;
 
 /**
@@ -489,6 +491,7 @@ export function resolveSendOptions(
   }
   validatePruneToolResults(options.pruneToolResults);
   validateCurrentTime(options.currentTime);
+  validatePromptCache(options.promptCache);
   validateSendOptions(options, agentOptions.withheldBuiltinTools);
   return options;
 }

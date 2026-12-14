@@ -749,13 +749,18 @@ export interface AgentOptions {
    * `runUntil()` and the `*ToCompletion` helpers. Merged per key: a key the send passes itself
    * wins. Passing a key as `undefined` explicitly does NOT remove the default.
    * `pruneToolResults` is validated at `Agent.create` (`invalid_prune_tool_results`), and so is
-   * `currentTime` (`invalid_current_time`); `doomLoop`
+   * `currentTime` (`invalid_current_time`) and `promptCache` (`invalid_prompt_cache`); `doomLoop`
    * is validated when a send resolves its options, so a valid per-send `doomLoop` can override
    * an invalid default. A per-send `doomLoop` replaces the default object whole (no nested merge).
    */
   sendDefaults?: Pick<
     SendOptions,
-    "toolResultGuard" | "pruneToolResults" | "perToolTimeoutMs" | "doomLoop" | "currentTime"
+    | "toolResultGuard"
+    | "pruneToolResults"
+    | "perToolTimeoutMs"
+    | "doomLoop"
+    | "currentTime"
+    | "promptCache"
   >;
   local?: LocalOptions;
   cloud?: CloudOptions;
