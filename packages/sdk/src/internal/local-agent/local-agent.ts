@@ -51,8 +51,6 @@ import {
 } from "../runtime/system-prompt/local-assembly.js";
 import { SystemPromptPipeline } from "../runtime/system-prompt/pipeline.js";
 import { resolveSystemPromptForSend } from "../runtime/system-prompt/system-prompt.js";
-import { hydrateSession } from "../session/index.js";
-import { claimSessionOwner } from "../session/session-owner.js";
 import { SPAN_NAMES } from "../telemetry/span-names.js";
 import { createTelemetry, type OTelSpan, type TelemetryHandle } from "../telemetry/tracer.js";
 import {
@@ -65,9 +63,8 @@ import { localAgentCapabilities } from "./local-agent-capabilities.js";
 import { dispatchLocalRun } from "./local-agent-dispatch.js";
 import { invalidateCacheImpl } from "./local-agent-invalidate.js";
 import {
-  acquireLeaseIfPossible,
   disposeLocalAgentSession,
-  releaseLeaseIfPossible,
+  openSessionUnderLease,
   reloadLocalAgent,
 } from "./local-agent-lifecycle.js";
 import { wireAgentMemory } from "./local-agent-memory-direct.js";
@@ -284,32 +281,13 @@ export class LocalAgent implements SDKAgent {
     );
     // SE40 — hydrate persisted session history from the native transcript so a
     // resumed agent sees the conversation from the previous process.
-    // M95 — the writer lease is taken at INIT, before any turn.
-    //
-    // Here, and not in `appendRecords`: the `SessionStore` contract makes an append rejection
-    // best-effort (logged to stderr, not thrown), so acquiring there made the `SessionBusyError`
-    // get swallowed and the user's turn vanish silently. At init the error reaches whoever can
-    // decide — `exec` forks to a new id, which is what the error message prescribes.
-    await acquireLeaseIfPossible(this.sessionStore, this.agentId);
-    // Everything after the acquisition runs under `try`: an init failing AFTER taking the lease would leave
-    // the lock held by this very process — alive, same host — and `reclaimable` would be `false` forever.
-    // The session would stay locked for the process's lifetime, with no crash and no recovery: the
-    // same class this milestone exists to remove, coming in through another door.
-    //
-    // Measured with an unreadable transcript (EACCES), which `readRecords` must throw on by contract.
-    try {
-      // Checked under the lease, before any history is read: a session another owner holds must not
-      // be hydrated into this agent at all.
-      await claimSessionOwner(this.sessionStore, this.agentId, this.options.local?.sessionOwnerId);
-      await hydrateSession(this.agentId, { store: this.sessionStore, cwd: this.workspaceCwd });
+    // M95 — the writer lease is taken at INIT, before any turn (see `openSessionUnderLease`).
+    await openSessionUnderLease(this.sessionStore, this.agentId, {
+      cwd: this.workspaceCwd,
+      ownerId: this.options.local?.sessionOwnerId,
       // ADR D163 — hydrate previously-active personality slug (no-op if none).
-      await this.personalityStore.hydrate(this.agentId);
-    } catch (err) {
-      // Releases THIS agent's lease, not all of the store's: an injected store may serve several
-      // agents, and an init that fails for B must not free A's lease, which is still writing.
-      await releaseLeaseIfPossible(this.sessionStore, this.agentId);
-      throw err;
-    }
+      afterHydrate: () => this.personalityStore.hydrate(this.agentId),
+    });
   }
 
   /** T4.2 — expose PluginManager so agent-loop can fire pre_tool_call hooks. @internal */

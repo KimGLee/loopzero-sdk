@@ -23,7 +23,8 @@ import { liveAgentRegistry } from "../runtime/registry/live-agent-registry.js";
 import type { SkillsManager } from "../runtime/skills/skills-manager.js";
 import { loadSubagents } from "../runtime/skills/subagents-loader.js";
 import { discardSession } from "../session/agent-session.js";
-import { flushSessionWrites } from "../session/index.js";
+import { flushSessionWrites, hydrateSession } from "../session/index.js";
+import { claimSessionOwner } from "../session/session-owner.js";
 import { disposeSessionMcpClients } from "./real-local-run-mcp.js";
 
 /**
@@ -167,4 +168,38 @@ export async function reloadLocalAgent(
     agent.settingSourcesIncludeProject,
     agent.options.agents,
   );
+}
+
+/**
+ * Take the session's writer lease, then claim its owner, hydrate its history and run
+ * `afterHydrate`, all under that lease. Any failure after the lease is taken releases it.
+ */
+export async function openSessionUnderLease(
+  store: SessionStore,
+  agentId: string,
+  options: { cwd: string; ownerId: string | undefined; afterHydrate: () => Promise<void> },
+): Promise<void> {
+  // Here, and not in `appendRecords`: the `SessionStore` contract makes an append rejection
+  // best-effort (logged to stderr, not thrown), so acquiring there made the `SessionBusyError`
+  // get swallowed and the user's turn vanish silently. At init the error reaches whoever can
+  // decide — `exec` forks to a new id, which is what the error message prescribes.
+  await acquireLeaseIfPossible(store, agentId);
+  // Everything after the acquisition runs under `try`: an init failing AFTER taking the lease would leave
+  // the lock held by this very process — alive, same host — and `reclaimable` would be `false` forever.
+  // The session would stay locked for the process's lifetime, with no crash and no recovery: the
+  // same class this milestone exists to remove, coming in through another door.
+  //
+  // Measured with an unreadable transcript (EACCES), which `readRecords` must throw on by contract.
+  try {
+    // Checked under the lease, before any history is read: a session another owner holds must not
+    // be hydrated into this agent at all.
+    await claimSessionOwner(store, agentId, options.ownerId);
+    await hydrateSession(agentId, { store, cwd: options.cwd });
+    await options.afterHydrate();
+  } catch (err) {
+    // Releases THIS agent's lease, not all of the store's: an injected store may serve several
+    // agents, and an init that fails for B must not free A's lease, which is still writing.
+    await releaseLeaseIfPossible(store, agentId);
+    throw err;
+  }
 }
