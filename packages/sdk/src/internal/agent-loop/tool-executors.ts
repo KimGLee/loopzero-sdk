@@ -3,6 +3,7 @@ import { ToolError } from "../../tool-error.js";
 import type { ToolContextMessage } from "../../types/agent-prims.js";
 import type { ToolResultContentBlock } from "../../types/content-blocks.js";
 import type { LlmToolCallPart } from "../llm/types.js";
+import { toolCallContentForModel } from "../mcp/tool-call-content.js";
 import { runShell, type ShellExecuteOptions } from "../runtime/tools/shell-tool.js";
 import type { AgentLoopInputs, ResolvedTool } from "./types.js";
 
@@ -157,11 +158,11 @@ async function runMcpTool(
   }
   try {
     const response = await client.callTool(resolved.mcpToolName, call.input);
-    const text = response.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("\n");
-    return { stdout: text, stderr: "", exitCode: response.isError === true ? 1 : 0 };
+    const content = toolCallContentForModel(response.content);
+    const exitCode = response.isError === true ? 1 : 0;
+    if (typeof content === "string") return { stdout: content, stderr: "", exitCode };
+    const text = content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+    return { stdout: text, stderr: "", exitCode, content };
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     return { stdout: "", stderr: message, exitCode: 1 };

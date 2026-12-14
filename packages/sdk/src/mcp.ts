@@ -13,7 +13,16 @@ import {
   SUPPORTED_MCP_PROTOCOL_VERSIONS,
 } from "./internal/mcp/client.js";
 import type { McpLogLevel, McpNotificationListener } from "./internal/mcp/notifications.js";
-import type { McpTool, McpToolCallResult } from "./internal/mcp/rpc-helpers.js";
+import type {
+  McpAudioContent,
+  McpEmbeddedResourceContent,
+  McpImageContent,
+  McpResourceLinkContent,
+  McpTextContent,
+  McpTool,
+  McpToolCallContent,
+  McpToolCallResult,
+} from "./internal/mcp/rpc-helpers.js";
 import type { McpServerConfig } from "./types/mcp.js";
 
 export type {
@@ -29,7 +38,16 @@ export {
   type McpNotificationSource,
   routeMcpNotificationsToAgent,
 } from "./mcp-notification-route.js";
-export type { McpTool, McpToolCallResult };
+export type {
+  McpAudioContent,
+  McpEmbeddedResourceContent,
+  McpImageContent,
+  McpResourceLinkContent,
+  McpTextContent,
+  McpTool,
+  McpToolCallContent,
+  McpToolCallResult,
+};
 
 /** A resource a server publishes. */
 export interface McpResource {

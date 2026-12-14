@@ -45,7 +45,9 @@ describe("real MCP client (stdio)", () => {
     const tools = await client.listTools();
     expect(tools.map((t) => t.name)).toContain("echo");
     const callResult = await client.callTool("echo", { message: "hello mcp" });
-    expect(callResult.content[0]?.text).toBe("hello mcp");
+    expect(callResult.content.flatMap((p) => (p.type === "text" ? [p.text] : []))[0]).toBe(
+      "hello mcp",
+    );
     await client.close();
   });
 });

@@ -80,9 +80,52 @@ export interface McpTool {
   inputSchema: Record<string, unknown>;
 }
 
+/** A text part of an MCP `tools/call` result. */
+export interface McpTextContent {
+  type: "text";
+  text: string;
+}
+
+/** A base64 image part of an MCP `tools/call` result. */
+export interface McpImageContent {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
+/** A base64 audio part of an MCP `tools/call` result. */
+export interface McpAudioContent {
+  type: "audio";
+  data: string;
+  mimeType: string;
+}
+
+/** A link to a resource the server can serve, returned in place of its contents. */
+export interface McpResourceLinkContent {
+  type: "resource_link";
+  uri: string;
+  name?: string;
+  description?: string;
+  mimeType?: string;
+}
+
+/** A resource embedded in the result, carrying either its text or its base64 bytes. */
+export interface McpEmbeddedResourceContent {
+  type: "resource";
+  resource: { uri: string; mimeType?: string; text?: string; blob?: string };
+}
+
+/** One part of an MCP `tools/call` result, as the protocol defines them. */
+export type McpToolCallContent =
+  | McpTextContent
+  | McpImageContent
+  | McpAudioContent
+  | McpResourceLinkContent
+  | McpEmbeddedResourceContent;
+
 /** The result of an MCP `tools/call`. */
 export interface McpToolCallResult {
-  content: Array<{ type: "text"; text: string }>;
+  content: McpToolCallContent[];
   isError?: boolean;
 }
 
