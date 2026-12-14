@@ -6,6 +6,7 @@ import { diagFailure } from "../diagnostics.js";
 import type { LlmContentPart, LlmThinkingPart, LlmToolCallPart } from "../llm/types.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
 import { validateResponse } from "../runtime/validation/validate-response.js";
+import { genAiModelAttributes } from "../telemetry/gen-ai-attributes.js";
 import { evaluateBudgetGate } from "./budget-gate.js";
 import { firstDoomLoopVerdict } from "./doom-loop-tracker.js";
 import { initLoopContext, type LoopContext } from "./loop-context-init.js";
@@ -48,6 +49,11 @@ export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOu
     agentId: inputs.agentId,
     runId: inputs.runId,
     "model.id": inputs.model.id ?? "auto",
+    ...genAiModelAttributes(
+      "invoke_agent",
+      inputs.model.id,
+      inputs.providerName ?? inputs.llm.name,
+    ),
   });
   if (sendSpan !== undefined && inputs.telemetry?.includeContent === true) {
     sendSpan.addEvent("prompt", { content: inputs.userMessage });

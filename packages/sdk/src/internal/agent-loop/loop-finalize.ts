@@ -11,6 +11,7 @@
 
 import type { CostBreakdown, TokenUsage } from "../../types/usage.js";
 import type { IterationBudget } from "../budget/tracker/budget.js";
+import { genAiUsageAttributes } from "../telemetry/gen-ai-attributes.js";
 import type { LoopContext } from "./loop-context-init.js";
 import type { AgentLoopInputs, AgentLoopOutput } from "./types.js";
 import { computeUsageCost, reportedUsageCost } from "./usage-and-cost.js";
@@ -90,6 +91,7 @@ function stampSendSpan(
   sendSpan?.setAttributes({
     totalInputTokens: usage.inputTokens,
     totalOutputTokens: usage.outputTokens,
+    ...genAiUsageAttributes(usage.inputTokens, usage.outputTokens),
     ...(cost?.amountUsd !== undefined ? { totalCostUsd: cost.amountUsd } : {}),
   });
 }

@@ -160,6 +160,7 @@ function buildLoopInputs(
     userMessage: userText,
     ...(userImages !== undefined ? { userImages } : {}),
     llm,
+    providerName: primary,
     mcp: buildMcpMap(options),
     hooks: options.hooks,
     shellCwd: options.workspaceCwd,

@@ -8,6 +8,7 @@ import { diag } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
 import { generateCallId } from "../ids.js";
 import type { LlmContentPart, LlmToolCallPart } from "../llm/types.js";
+import { genAiToolAttributes } from "../telemetry/gen-ai-attributes.js";
 import { HISTOGRAM_NAMES } from "../telemetry/span-names.js";
 import { type RepairableTool, repairToolCall } from "../tool-dispatch/repair-middleware.js";
 import { executeTool, renderToolResult, type ToolResult } from "./tool-executors.js";
@@ -281,6 +282,7 @@ function startToolCallSpan(
     "tool.name": call.name,
     "tool.origin": resolved?.origin ?? "unknown",
     callId,
+    ...genAiToolAttributes(call.name, call.id),
   });
   if (repairs.length > 0 && toolSpan !== undefined) {
     toolSpan.setAttribute("tool.repairs", repairs.join("; "));

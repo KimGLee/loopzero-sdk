@@ -12,6 +12,7 @@ import type {
 } from "../llm/types.js";
 import { escapeBlockBody } from "../runtime/system-prompt/escape.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
+import { genAiModelAttributes, genAiUsageAttributes } from "../telemetry/gen-ai-attributes.js";
 import { HISTOGRAM_NAMES } from "../telemetry/span-names.js";
 import { stripThinkBlocks } from "../tool-dispatch/strip-think.js";
 import { renderCurrentTime } from "./current-time.js";
@@ -159,16 +160,42 @@ function emitLlmMetrics(
   );
 }
 
+/** The `llm.call` span's opening attributes: the SDK's own names and the GenAI ones. */
+function llmSpanAttributes(inputs: AgentLoopInputs): Record<string, string> {
+  return {
+    "model.id": inputs.model.id ?? "auto",
+    provider: inputs.llm.name,
+    ...genAiModelAttributes("chat", inputs.model.id, inputs.providerName ?? inputs.llm.name),
+  };
+}
+
+/** The `llm.call` span's closing attributes: stop reason and token counts, in both namings. */
+function llmResultAttributes(result: {
+  stopReason: string;
+  inputTokens?: number;
+  outputTokens?: number;
+}): Record<string, string | number> {
+  const inputTokens = result.inputTokens ?? 0;
+  const outputTokens = result.outputTokens ?? 0;
+  return {
+    stopReason: result.stopReason,
+    inputTokens,
+    outputTokens,
+    ...genAiUsageAttributes(inputTokens, outputTokens),
+  };
+}
+
 /** @internal */
 export async function streamLlmTurn(
   inputs: AgentLoopInputs,
   ctx: LoopContext,
 ): Promise<LlmTurnOutput> {
   // M3 #64 — nest llm.call under the run's agent.send span (not a flat sibling).
-  const llmSpan = inputs.telemetry?.startChildSpan(ctx.sendSpan, "llm.call", {
-    "model.id": inputs.model.id ?? "auto",
-    provider: inputs.llm.name,
-  });
+  const llmSpan = inputs.telemetry?.startChildSpan(
+    ctx.sendSpan,
+    "llm.call",
+    llmSpanAttributes(inputs),
+  );
   const startAt = Date.now();
   const signal = inputs.signal ?? new AbortController().signal;
   const generator = inputs.llm.stream(
@@ -226,11 +253,7 @@ export async function streamLlmTurn(
   > extends AsyncGenerator<unknown, infer R, unknown>
     ? R
     : never;
-  llmSpan?.setAttributes({
-    stopReason: result.stopReason,
-    inputTokens: result.inputTokens ?? 0,
-    outputTokens: result.outputTokens ?? 0,
-  });
+  llmSpan?.setAttributes(llmResultAttributes(result));
   emitLlmMetrics(inputs, result, startAt);
   llmSpan?.end();
   const stripped = stripThinkBlocks(collected.accumulatedText);

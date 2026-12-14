@@ -192,6 +192,12 @@ export interface AgentLoopInputs {
   pruneToolResults?: import("./prune-tool-results.js").PruneToolResultsOptions;
   /** The current-time block for each LLM request. Undefined = no block. */
   currentTime?: import("../../types/run.js").CurrentTimeOptions;
+  /**
+   * The provider the run resolved to (`openrouter`, `anthropic`, `bedrock`, ...), for the
+   * `gen_ai.provider.name` span attribute. One OpenAI-compatible client serves several providers,
+   * so `llm.name` alone cannot say which. Undefined = `llm.name`.
+   */
+  providerName?: string;
   /** Anthropic prompt caching for the tools and the conversation. Undefined = system only. */
   promptCache?: import("../../types/run.js").PromptCacheOptions;
   /**
