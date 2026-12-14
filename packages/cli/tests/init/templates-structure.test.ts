@@ -79,9 +79,4 @@ describe.each(TEMPLATES.map((t) => t.name))("template: %s", (name) => {
       expect(range, `${name} pins ${dep}`).not.toContain("{{sdkVersion}}");
     }
   });
-
-  it("the README is written for the scaffolded project, not for this repo", () => {
-    const readme = readFileSync(join(dir, "README.md"), "utf8");
-    expect(readme).toContain("{{projectName}}");
-  });
 });

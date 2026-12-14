@@ -10,7 +10,7 @@
  *   - `expectScopeCovered(...)` — the sentinel: the scan reached a file that must be in scope.
  *   - a detector self-test — plants a known offender in a temp tree and asserts the scanner finds
  *     exactly it. Strictly stronger, because it proves the DETECTOR works and not merely that files
- *     were read. `no-ptbr.test.ts` has one.
+ *     were read.
  *   - a structural coverage assertion of its own — `toBeGreaterThan` over the scanned set's `length`
  *     or `size`, or a `toContain` naming a file the scope must reach.
  *
@@ -31,11 +31,6 @@ const LINT_DIR = __dirname;
 
 /** Files whose guard is stronger than the sentinel, with the guard named. */
 const STRONGER_GUARD: ReadonlyMap<string, string> = new Map([
-  [
-    "no-ptbr.test.ts",
-    "detector self-test: builds a synthetic repo under mkdtemp, plants a known offender, and asserts " +
-      "the scanner returns exactly one hit with the right tier and word",
-  ],
   [
     "ls-lint-covers-every-extension.test.ts",
     "the gate's subject IS the scope — it asserts the configured scope contains every extension " +
@@ -64,7 +59,7 @@ describe("every lint gate guards its own scope", () => {
     // The rule this file enforces, applied to this file. A directory listing that returns nothing
     // would make every assertion below vacuous — which is the exact defect being policed.
     expect(gates.length).toBeGreaterThan(10);
-    expect(gates).toContain("no-ptbr.test.ts");
+    expect(gates).toContain("every-gate-guards-its-scope.test.ts");
   });
 
   it("no gate can report a pass while having read nothing", () => {

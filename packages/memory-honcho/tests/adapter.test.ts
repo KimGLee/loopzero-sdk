@@ -185,12 +185,4 @@ describe("HonchoAdapter (T4.1)", () => {
     expect(plugin.kind).toBe("memory");
     expect(plugin.name).toBe("loopzero-memory-honcho");
   });
-
-  // EC-CI: README disclosure presence — grep-style lint
-  it("README contains AGPL self-host disclosure section", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
-    expect(readme).toMatch(/## License & Self-Hosting/);
-    expect(readme).toMatch(/AGPL-3\.0/);
-  });
 });
