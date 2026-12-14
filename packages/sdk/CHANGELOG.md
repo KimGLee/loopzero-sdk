@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+### Minor Changes
+
+- [`1c5e80c`](https://github.com/getloopscale/loopzero-sdk/commit/1c5e80cdcf2b827881afe46960d07dffd4fff31a) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Add `SendOptions.currentTime` (also accepted in `sendDefaults`): each LLM request of the run carries a `<current-time>` block with the time at minute, hour or day precision in one or more IANA time zones. On Anthropic models the block follows the cached system prompt, so it does not invalidate the cache. An unknown time zone or precision fails with `ConfigurationError` code `invalid_current_time` ([#27](https://github.com/getloopscale/loopzero-sdk/issues/27)).
+
+- [`5daa029`](https://github.com/getloopscale/loopzero-sdk/commit/5daa02922a39afd2e6e8b0b24b113ea1b5f33b10) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `SendOptions.promptCache` (also through `Agent.create({ sendDefaults })`) marks the last tool and the latest message for Anthropic prompt caching, with `ttl: "5m"` or `"1h"` on every mark and `scope: "conversation"` or `"system"`. A request never carries more than the API's 4 marks: the earliest system marks are dropped first. Only the Anthropic, Bedrock and Vertex Anthropic wires read it; without the option every request is unchanged ([#32](https://github.com/getloopscale/loopzero-sdk/issues/32)).
+
+- [`c01c519`](https://github.com/getloopscale/loopzero-sdk/commit/c01c519d993dbafd8ba95e570bb6eebd1285b6a4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Eval.create` takes `itemTimeoutMs`, which cancels a row's run past the limit and records `error: "item timed out after <ms>ms"`, and `maxRetries` (0 to 10), which sends a row that errored or timed out again before recording it. `Scorers` adds four tool-call checks that need no expected value: `maxToolCalls(n)`, `noToolErrors()`, `didNotCall(name)` and `didCall(name)`. A run without the new options behaves as before ([#31](https://github.com/getloopscale/loopzero-sdk/issues/31)).
+
+- [`4c7cdeb`](https://github.com/getloopscale/loopzero-sdk/commit/4c7cdeb50c2c007ba44db433724706c3bd45f5fe) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The `agent.send`, `llm.call` and `tool.call` spans carry the OpenTelemetry GenAI attributes beside the current ones: `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.provider.name` and `gen_ai.usage.input_tokens` / `output_tokens` on the agent and LLM spans, and `gen_ai.tool.name` / `gen_ai.tool.call.id` on the tool span. `gen_ai.provider.name` is the provider the run resolved to, such as `openrouter` or `lmstudio`, where the existing `provider` attribute names the client ([#33](https://github.com/getloopscale/loopzero-sdk/issues/33)).
+
+- [`16ceac2`](https://github.com/getloopscale/loopzero-sdk/commit/16ceac26e4aefd7b20f51cf5b4ff68135c6cb906) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Add `clientInfo` to MCP server configs, so a product can name itself in `initialize` instead of `loopzero-sdk`, and `McpConnection.serverInfo`, the name and version the server answered. Both use the new public type `McpImplementationInfo` ([#28](https://github.com/getloopscale/loopzero-sdk/issues/28)).
+
+- [`e196536`](https://github.com/getloopscale/loopzero-sdk/commit/e196536347487dab468820f6e0172b3d1c66063a) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - An MCP tool that answers with an image now hands the model that image ([#24](https://github.com/getloopscale/loopzero-sdk/issues/24)). The agent loop kept only the `text` parts of a `tools/call` result, so a screenshot reached the model as an empty string, and so did an embedded resource, a resource link and an audio part. Images now pass as image blocks, in the order the server sent them; an embedded text resource passes its text; a resource link, an audio part and a binary resource become a line of text naming what came back. A result made only of text is the same string as before.
+  
+  `McpToolCallResult.content` now declares every part the protocol defines (`McpTextContent`, `McpImageContent`, `McpAudioContent`, `McpResourceLinkContent`, `McpEmbeddedResourceContent`, exported from `loopzero-sdk/mcp`) in place of text only. Code that reads `.text` from a part must first check `part.type === "text"`.
+
+- [`fcd5787`](https://github.com/getloopscale/loopzero-sdk/commit/fcd57874ea21fa7126cd36504f41dd375880988f) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Workflows can keep their snapshots in a store the application owns: `persistence: { backend: "store", store }`, with `WorkflowSnapshotStore`, `WorkflowSnapshotListing` and `WorkflowHistoryEntry` now public in `loopzero-sdk/workflow`. `Workflow.create()` refuses `backend: "store"` without a store. `loopzero-storage-postgres` adds `PostgresWorkflowSnapshotStore`, so a run suspended in one process resumes in another that opens the same schema; its tables are included in backups ([#29](https://github.com/getloopscale/loopzero-sdk/issues/29)).
+
 ## 0.5.2
 
 ### Patch Changes

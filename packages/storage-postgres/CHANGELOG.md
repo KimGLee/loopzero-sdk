@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- [`282d71d`](https://github.com/getloopscale/loopzero-sdk/commit/282d71d2fb37975aef72094d8bbfcb8dc7a18ef7) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Add `PostgresDeliveryLedger`, a record in PostgreSQL of which inbound deliveries were already handled. It has the shape of `DeliveryLedger` from `loopzero-gateway`, so a trigger or a Raft adapter that shares it answers a sender's retry once across restarts and processes. A claim is one statement on the database clock, so two concurrent claims of a key cannot both win (getloopscale/loopzero-gateways#14).
+
+- [`fcd5787`](https://github.com/getloopscale/loopzero-sdk/commit/fcd57874ea21fa7126cd36504f41dd375880988f) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Workflows can keep their snapshots in a store the application owns: `persistence: { backend: "store", store }`, with `WorkflowSnapshotStore`, `WorkflowSnapshotListing` and `WorkflowHistoryEntry` now public in `loopzero-sdk/workflow`. `Workflow.create()` refuses `backend: "store"` without a store. `loopzero-storage-postgres` adds `PostgresWorkflowSnapshotStore`, so a run suspended in one process resumes in another that opens the same schema; its tables are included in backups ([#29](https://github.com/getloopscale/loopzero-sdk/issues/29)).
+
+### Patch Changes
+
+- Updated dependencies [[`1c5e80c`](https://github.com/getloopscale/loopzero-sdk/commit/1c5e80cdcf2b827881afe46960d07dffd4fff31a), [`5daa029`](https://github.com/getloopscale/loopzero-sdk/commit/5daa02922a39afd2e6e8b0b24b113ea1b5f33b10), [`c01c519`](https://github.com/getloopscale/loopzero-sdk/commit/c01c519d993dbafd8ba95e570bb6eebd1285b6a4), [`4c7cdeb`](https://github.com/getloopscale/loopzero-sdk/commit/4c7cdeb50c2c007ba44db433724706c3bd45f5fe), [`16ceac2`](https://github.com/getloopscale/loopzero-sdk/commit/16ceac26e4aefd7b20f51cf5b4ff68135c6cb906), [`e196536`](https://github.com/getloopscale/loopzero-sdk/commit/e196536347487dab468820f6e0172b3d1c66063a), [`fcd5787`](https://github.com/getloopscale/loopzero-sdk/commit/fcd57874ea21fa7126cd36504f41dd375880988f)]:
+  - loopzero-sdk@0.6.0
+
 ## 0.1.4
 
 ### Patch Changes

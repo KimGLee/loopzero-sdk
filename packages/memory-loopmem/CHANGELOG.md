@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+### Patch Changes
+
+- Updated dependencies [[`1c5e80c`](https://github.com/getloopscale/loopzero-sdk/commit/1c5e80cdcf2b827881afe46960d07dffd4fff31a), [`5daa029`](https://github.com/getloopscale/loopzero-sdk/commit/5daa02922a39afd2e6e8b0b24b113ea1b5f33b10), [`c01c519`](https://github.com/getloopscale/loopzero-sdk/commit/c01c519d993dbafd8ba95e570bb6eebd1285b6a4), [`4c7cdeb`](https://github.com/getloopscale/loopzero-sdk/commit/4c7cdeb50c2c007ba44db433724706c3bd45f5fe), [`16ceac2`](https://github.com/getloopscale/loopzero-sdk/commit/16ceac26e4aefd7b20f51cf5b4ff68135c6cb906), [`e196536`](https://github.com/getloopscale/loopzero-sdk/commit/e196536347487dab468820f6e0172b3d1c66063a), [`fcd5787`](https://github.com/getloopscale/loopzero-sdk/commit/fcd57874ea21fa7126cd36504f41dd375880988f)]:
+  - loopzero-sdk@0.6.0
+
 ## 0.2.2
 
 ### Patch Changes
