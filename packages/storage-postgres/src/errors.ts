@@ -79,7 +79,9 @@ export type PostgresStorageOperation =
   | "writeIndex"
   | "searchIndex"
   | "claimDelivery"
-  | "releaseDelivery";
+  | "releaseDelivery"
+  | "writeWorkflow"
+  | "readWorkflow";
 
 /**
  * A query against PostgreSQL failed: the server is unreachable, the credentials were refused, or

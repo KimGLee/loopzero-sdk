@@ -386,9 +386,16 @@ export type WorkflowStream<TOutput = unknown> = AsyncIterableIterator<WorkflowEv
  * the options up front when it is missing or empty, rather than failing at the first suspend.
  */
 export interface WorkflowPersistenceOptions {
-  readonly backend: "memory" | "json";
+  /**
+   * Where snapshots live: `"memory"` (default, lost on restart), `"json"` (files under `dir`) or
+   * `"store"` (the {@link WorkflowSnapshotStore} given as `store`, such as a database table shared
+   * by every process that resumes the workflow).
+   */
+  readonly backend: "memory" | "json" | "store";
   /** Required for `backend: "json"`. */
   readonly dir?: string;
+  /** Required for `backend: "store"`; `Workflow.create()` rejects the options without it. */
+  readonly store?: WorkflowSnapshotStore;
   /**
    * `"suspend"` (default) writes a snapshot only when a step suspends. `"step"` also checkpoints after
    * every completed top-level step (not children of `parallel`, `branch` or `foreach`) and deletes the
@@ -405,6 +412,48 @@ export interface WorkflowPersistenceOptions {
    * `{runId}/{index}-{stepId}.json` under `dir`.
    */
   readonly keepHistory?: boolean;
+}
+
+/** One run as {@link WorkflowSnapshotStore.list} reports it. @public */
+export interface WorkflowSnapshotListing {
+  runId: string;
+  workflowName: string;
+  suspendedAt: number;
+  status: "suspended" | "running";
+  currentStepId: string;
+}
+
+/**
+ * One checkpoint as a {@link WorkflowSnapshotStore} keeps it (`durability: "step"` with
+ * `keepHistory`). Only the first entry of a run carries `runInput`. @public
+ */
+export interface WorkflowHistoryEntry {
+  runId: string;
+  workflowName: string;
+  stepId: string;
+  output: unknown;
+  state?: unknown;
+  at: number;
+  runInput?: unknown;
+}
+
+/**
+ * Where a workflow keeps its snapshots and checkpoint history, for `persistence.backend: "store"`.
+ * Every value handed in is JSON-serializable; a store must give back what it was given (a
+ * round-trip through `JSON.stringify` and `JSON.parse` is enough). `loopzero-storage-postgres`
+ * ships one over PostgreSQL. @public
+ */
+export interface WorkflowSnapshotStore {
+  /** Writes the run's snapshot, replacing any earlier one of the same `runId`. */
+  save(snapshot: WorkflowSnapshot): Promise<void>;
+  load(runId: string): Promise<WorkflowSnapshot | undefined>;
+  delete(runId: string): Promise<void>;
+  /** The runs with a snapshot, of one workflow when `workflowName` is given. */
+  list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;
+  /** Appends a checkpoint to the run's history; later mutation of `entry` must not change it. */
+  appendHistory(entry: WorkflowHistoryEntry): Promise<void>;
+  /** The run's checkpoints, oldest first; empty when none. */
+  history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;
 }
 
 /** One checkpoint of a run, as listed by `Workflow.history()`. @public */

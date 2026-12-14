@@ -154,3 +154,25 @@ export const DELIVERY_TRACK: MigrationTrack = {
     },
   ],
 };
+
+/**
+ * Workflow snapshots (one row per run that is suspended or checkpointed) and the checkpoint history
+ * of runs that keep it. Each value is stored as the JSON text the SDK handed in, beside the columns
+ * a listing filters on, so a read gives back exactly what was saved.
+ */
+export const WORKFLOW_TRACK: MigrationTrack = {
+  family: "workflows",
+  ledgerTable: "workflow_schema_migrations",
+  migrations: [
+    {
+      version: 1,
+      name: "workflow_snapshots",
+      statements: (s) => [
+        `CREATE TABLE ${s}.workflow_snapshots (run_id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, snapshot TEXT NOT NULL)`,
+        `CREATE INDEX workflow_snapshots_name ON ${s}.workflow_snapshots (workflow_name)`,
+        `CREATE TABLE ${s}.workflow_history (seq BIGSERIAL PRIMARY KEY, run_id TEXT NOT NULL, entry TEXT NOT NULL)`,
+        `CREATE INDEX workflow_history_run ON ${s}.workflow_history (run_id, seq)`,
+      ],
+    },
+  ],
+};

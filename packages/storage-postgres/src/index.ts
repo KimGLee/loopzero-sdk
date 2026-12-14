@@ -47,6 +47,10 @@ export {
   type UsageSummary,
 } from "./postgres-usage-store.js";
 export {
+  PostgresWorkflowSnapshotStore,
+  type PostgresWorkflowSnapshotStoreOptions,
+} from "./postgres-workflow-snapshot-store.js";
+export {
   importMarkdownMemory,
   importSqliteSessions,
   type SessionImportSummary,

@@ -2748,7 +2748,7 @@
       },
       "McpConnection": {
         "tier": "stable",
-        "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
+        "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    readonly serverInfo?: McpImplementationInfo;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
       },
       "McpEmbeddedResourceContent": {
         "tier": "stable",
@@ -2757,6 +2757,10 @@
       "McpImageContent": {
         "tier": "stable",
         "declaration": "interface McpImageContent {\n    type: \"image\";\n    data: string;\n    mimeType: string;\n}"
+      },
+      "McpImplementationInfo": {
+        "tier": "stable",
+        "declaration": "interface McpImplementationInfo {\n    readonly name: string;\n    readonly version: string;\n    readonly title?: string;\n}"
       },
       "McpLogLevel": {
         "tier": "stable",
@@ -2850,7 +2854,7 @@
       },
       "McpConnection": {
         "tier": "stable",
-        "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
+        "declaration": "interface McpConnection {\n    readonly protocolVersion: string;\n    readonly serverInfo?: McpImplementationInfo;\n    listTools(): Promise<McpTool[]>;\n    callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult>;\n    listResources(): Promise<McpResource[]>;\n    readResource(uri: string): Promise<McpResourceContents[]>;\n    listPrompts(): Promise<McpPrompt[]>;\n    getPrompt(name: string, args?: Record<string, string>): Promise<{\n        description?: string;\n        messages: McpPromptMessage[];\n    }>;\n    close(): Promise<void>;\n}"
       },
       "McpEmbeddedResourceContent": {
         "tier": "stable",
@@ -2859,6 +2863,10 @@
       "McpImageContent": {
         "tier": "stable",
         "declaration": "interface McpImageContent {\n    type: \"image\";\n    data: string;\n    mimeType: string;\n}"
+      },
+      "McpImplementationInfo": {
+        "tier": "stable",
+        "declaration": "interface McpImplementationInfo {\n    readonly name: string;\n    readonly version: string;\n    readonly title?: string;\n}"
       },
       "McpLogLevel": {
         "tier": "stable",
@@ -5106,6 +5114,10 @@
         "tier": "stable",
         "declaration": "type WorkflowEvent = {\n    readonly error: {\n        readonly message: string;\n        readonly name: string;\n    };\n    readonly stepId: string;\n    readonly type: \"step_compensation_failed\";\n} | {\n    readonly error: {\n        readonly message: string;\n        readonly name: string;\n    };\n    readonly stepId: string;\n    readonly type: \"step_failed\";\n} | {\n    readonly output: unknown;\n    readonly stepId: string;\n    readonly type: \"step_completed\";\n} | {\n    readonly stepId: string;\n    readonly type: \"step_compensated\";\n} | {\n    readonly stepId: string;\n    readonly type: \"step_started\";\n} | {\n    readonly stepId: string;\n    readonly type: \"workflow_suspended\";\n} | {\n    readonly type: \"workflow_completed\";\n};"
       },
+      "WorkflowHistoryEntry": {
+        "tier": "stable",
+        "declaration": "interface WorkflowHistoryEntry {\n    runId: string;\n    workflowName: string;\n    stepId: string;\n    output: unknown;\n    state?: unknown;\n    at: number;\n    runInput?: unknown;\n}"
+      },
       "WorkflowInputError": {
         "tier": "stable",
         "declaration": "declare class WorkflowInputError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly detail: string;\n    readonly name = \"WorkflowInputError\";\n    constructor(workflowName: string, detail: string);\n}"
@@ -5136,7 +5148,7 @@
       },
       "WorkflowPersistenceOptions": {
         "tier": "stable",
-        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\";\n    readonly dir?: string;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
+        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
       },
       "WorkflowPromptStepDefinition": {
         "tier": "stable",
@@ -5182,9 +5194,17 @@
         "tier": "stable",
         "declaration": "interface WorkflowSnapshot {\n    readonly _schemaVersion: 1 | 2 | 3;\n    readonly status?: \"running\" | \"suspended\";\n    readonly runId: string;\n    readonly workflowName: string;\n    readonly currentStepId: string;\n    readonly suspendedPayload?: unknown;\n    readonly stepResults: ReadonlyArray<StepResult>;\n    readonly accumulatedInput: unknown;\n    readonly state?: unknown;\n    readonly suspendedAt: number;\n}"
       },
+      "WorkflowSnapshotListing": {
+        "tier": "stable",
+        "declaration": "interface WorkflowSnapshotListing {\n    runId: string;\n    workflowName: string;\n    suspendedAt: number;\n    status: \"running\" | \"suspended\";\n    currentStepId: string;\n}"
+      },
       "WorkflowSnapshotNotFoundError": {
         "tier": "stable",
         "declaration": "declare class WorkflowSnapshotNotFoundError extends LoopZeroAgentError {\n    readonly runId: string;\n    readonly name = \"WorkflowSnapshotNotFoundError\";\n    constructor(runId: string);\n}"
+      },
+      "WorkflowSnapshotStore": {
+        "tier": "stable",
+        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n}"
       },
       "WorkflowStateError": {
         "tier": "stable",
@@ -5352,6 +5372,10 @@
         "tier": "stable",
         "declaration": "type WorkflowEvent = {\n    readonly error: {\n        readonly message: string;\n        readonly name: string;\n    };\n    readonly stepId: string;\n    readonly type: \"step_compensation_failed\";\n} | {\n    readonly error: {\n        readonly message: string;\n        readonly name: string;\n    };\n    readonly stepId: string;\n    readonly type: \"step_failed\";\n} | {\n    readonly output: unknown;\n    readonly stepId: string;\n    readonly type: \"step_completed\";\n} | {\n    readonly stepId: string;\n    readonly type: \"step_compensated\";\n} | {\n    readonly stepId: string;\n    readonly type: \"step_started\";\n} | {\n    readonly stepId: string;\n    readonly type: \"workflow_suspended\";\n} | {\n    readonly type: \"workflow_completed\";\n};"
       },
+      "WorkflowHistoryEntry": {
+        "tier": "stable",
+        "declaration": "interface WorkflowHistoryEntry {\n    runId: string;\n    workflowName: string;\n    stepId: string;\n    output: unknown;\n    state?: unknown;\n    at: number;\n    runInput?: unknown;\n}"
+      },
       "WorkflowInputError": {
         "tier": "stable",
         "declaration": "declare class WorkflowInputError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly detail: string;\n    readonly name = \"WorkflowInputError\";\n    constructor(workflowName: string, detail: string);\n}"
@@ -5382,7 +5406,7 @@
       },
       "WorkflowPersistenceOptions": {
         "tier": "stable",
-        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\";\n    readonly dir?: string;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
+        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
       },
       "WorkflowPromptStepDefinition": {
         "tier": "stable",
@@ -5428,9 +5452,17 @@
         "tier": "stable",
         "declaration": "interface WorkflowSnapshot {\n    readonly _schemaVersion: 1 | 2 | 3;\n    readonly status?: \"running\" | \"suspended\";\n    readonly runId: string;\n    readonly workflowName: string;\n    readonly currentStepId: string;\n    readonly suspendedPayload?: unknown;\n    readonly stepResults: ReadonlyArray<StepResult>;\n    readonly accumulatedInput: unknown;\n    readonly state?: unknown;\n    readonly suspendedAt: number;\n}"
       },
+      "WorkflowSnapshotListing": {
+        "tier": "stable",
+        "declaration": "interface WorkflowSnapshotListing {\n    runId: string;\n    workflowName: string;\n    suspendedAt: number;\n    status: \"running\" | \"suspended\";\n    currentStepId: string;\n}"
+      },
       "WorkflowSnapshotNotFoundError": {
         "tier": "stable",
         "declaration": "declare class WorkflowSnapshotNotFoundError extends LoopZeroAgentError {\n    readonly runId: string;\n    readonly name = \"WorkflowSnapshotNotFoundError\";\n    constructor(runId: string);\n}"
+      },
+      "WorkflowSnapshotStore": {
+        "tier": "stable",
+        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n}"
       },
       "WorkflowStateError": {
         "tier": "stable",
@@ -5552,7 +5584,7 @@
       },
       "AgentOptions": {
         "tier": "stable",
-        "declaration": "interface AgentOptions {\n    model?: ModelSelection | string;\n    apiKey?: string;\n    name?: string;\n    throwOnError?: boolean;\n    systemPrompt?: string | SystemPromptResolver;\n    sendDefaults?: Pick<SendOptions, \"doomLoop\" | \"perToolTimeoutMs\" | \"pruneToolResults\" | \"toolResultGuard\">;\n    local?: LocalOptions;\n    cloud?: CloudOptions;\n    mcpServers?: Record<string, McpServerConfig>;\n    mcpLifecycle?: \"run\" | \"session\";\n    onMcpElicitation?: McpElicitationHandler;\n    agents?: Record<string, AgentDefinition>;\n    agentId?: string;\n    context?: ContextSettings;\n    providers?: ProviderRoutingSettings;\n    modelFallback?: ModelFallbackOptions;\n    plugins?: PluginsSettings | readonly Plugin[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    skills?: SkillsResolver | SkillsSettings;\n    inputProcessors?: readonly Processor[];\n    outputProcessors?: readonly Processor[];\n    memory?: MemorySettings;\n    tools?: CustomTool[];\n    builtinTools?: readonly \"shell\"[];\n    withheldBuiltinTools?: readonly BuiltinToolName[];\n    toolSearch?: ToolSearchSettings;\n    reasoning?: boolean;\n    decisions?: DecisionModelSettings;\n    telemetry?: TelemetrySettings;\n    metadata?: Record<string, unknown>;\n    memoryContext?: MemoryContext;\n    maxRecallContextBytes?: number;\n    handoffs?: ReadonlyArray<SDKAgent | unknown>;\n    maxHandoffDepth?: number;\n    onBeforeCreate?: (event: {\n        conversationId: string;\n        userId?: string;\n    }) => Promise<void> | void;\n    sessionIdleResetMinutes?: number;\n    onBeforeSend?: (event: {\n        conversationId: string;\n        previousMessageCount: number;\n    }) => Promise<void> | void;\n    onToolStart?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolEnd?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        result: unknown;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolError?: (event: {\n        args: unknown;\n        attempt: number;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        error: Error;\n        toolName: string;\n    }) => Promise<void> | void;\n    budgetTracker?: BudgetTracker;\n    memoryProvider?: MemoryProvider;\n}"
+        "declaration": "interface AgentOptions {\n    model?: ModelSelection | string;\n    apiKey?: string;\n    name?: string;\n    throwOnError?: boolean;\n    systemPrompt?: string | SystemPromptResolver;\n    sendDefaults?: Pick<SendOptions, \"currentTime\" | \"doomLoop\" | \"perToolTimeoutMs\" | \"pruneToolResults\" | \"toolResultGuard\">;\n    local?: LocalOptions;\n    cloud?: CloudOptions;\n    mcpServers?: Record<string, McpServerConfig>;\n    mcpLifecycle?: \"run\" | \"session\";\n    onMcpElicitation?: McpElicitationHandler;\n    agents?: Record<string, AgentDefinition>;\n    agentId?: string;\n    context?: ContextSettings;\n    providers?: ProviderRoutingSettings;\n    modelFallback?: ModelFallbackOptions;\n    plugins?: PluginsSettings | readonly Plugin[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    skills?: SkillsResolver | SkillsSettings;\n    inputProcessors?: readonly Processor[];\n    outputProcessors?: readonly Processor[];\n    memory?: MemorySettings;\n    tools?: CustomTool[];\n    builtinTools?: readonly \"shell\"[];\n    withheldBuiltinTools?: readonly BuiltinToolName[];\n    toolSearch?: ToolSearchSettings;\n    reasoning?: boolean;\n    decisions?: DecisionModelSettings;\n    telemetry?: TelemetrySettings;\n    metadata?: Record<string, unknown>;\n    memoryContext?: MemoryContext;\n    maxRecallContextBytes?: number;\n    handoffs?: ReadonlyArray<SDKAgent | unknown>;\n    maxHandoffDepth?: number;\n    onBeforeCreate?: (event: {\n        conversationId: string;\n        userId?: string;\n    }) => Promise<void> | void;\n    sessionIdleResetMinutes?: number;\n    onBeforeSend?: (event: {\n        conversationId: string;\n        previousMessageCount: number;\n    }) => Promise<void> | void;\n    onToolStart?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolEnd?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        result: unknown;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolError?: (event: {\n        args: unknown;\n        attempt: number;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        error: Error;\n        toolName: string;\n    }) => Promise<void> | void;\n    budgetTracker?: BudgetTracker;\n    memoryProvider?: MemoryProvider;\n}"
       },
       "AgentPromptResult": {
         "tier": "stable",
@@ -5854,6 +5886,10 @@
       "CronStartOptions": {
         "tier": "stable",
         "declaration": "interface CronStartOptions {\n    cwd?: string;\n    apiKey?: string;\n}"
+      },
+      "CurrentTimeOptions": {
+        "tier": "stable",
+        "declaration": "interface CurrentTimeOptions {\n    precision?: \"day\" | \"hour\" | \"minute\";\n    timeZones?: readonly string[];\n    now?: () => Date;\n}"
       },
       "CustomTool": {
         "tier": "stable",
@@ -6185,7 +6221,11 @@
       },
       "McpHttpServerConfig": {
         "tier": "stable",
-        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+      },
+      "McpImplementationInfo": {
+        "tier": "stable",
+        "declaration": "interface McpImplementationInfo {\n    readonly name: string;\n    readonly version: string;\n    readonly title?: string;\n}"
       },
       "McpOAuthConfig": {
         "tier": "stable",
@@ -6197,7 +6237,7 @@
       },
       "McpStdioServerConfig": {
         "tier": "stable",
-        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
+        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
       },
       "Memory": {
         "tier": "stable",
@@ -6817,7 +6857,7 @@
       },
       "SendOptions": {
         "tier": "stable",
-        "declaration": "interface SendOptions {\n    queueMode?: QueueMode;\n    model?: ModelSelection | string;\n    origin?: MessageOrigin;\n    onRunEvent?: RunEventSink;\n    doomLoop?: DoomLoopThresholds | false;\n    systemPrompt?: string;\n    mcpServers?: Record<string, McpServerConfig>;\n    tools?: CustomTool[];\n    contextPaths?: readonly string[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    onStep?: (args: {\n        step: ConversationStep;\n    }) => Promise<void> | void;\n    onDelta?: (args: {\n        update: InteractionUpdate;\n    }) => Promise<void> | void;\n    toolChoice?: \"auto\" | \"none\" | \"required\";\n    toolDecisions?: readonly ToolCallDecision[];\n    activeTools?: string[];\n    local?: {\n        force?: boolean;\n    };\n    signal?: AbortSignal;\n    context?: unknown;\n    perToolTimeoutMs?: number;\n    toolResultGuard?: ToolResultGuardOptions;\n    pruneToolResults?: PruneToolResultsOptions;\n    task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n    maxIterations?: number;\n    completionCheck?: CompletionCheck;\n}"
+        "declaration": "interface SendOptions {\n    queueMode?: QueueMode;\n    model?: ModelSelection | string;\n    origin?: MessageOrigin;\n    onRunEvent?: RunEventSink;\n    doomLoop?: DoomLoopThresholds | false;\n    systemPrompt?: string;\n    mcpServers?: Record<string, McpServerConfig>;\n    tools?: CustomTool[];\n    contextPaths?: readonly string[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    onStep?: (args: {\n        step: ConversationStep;\n    }) => Promise<void> | void;\n    onDelta?: (args: {\n        update: InteractionUpdate;\n    }) => Promise<void> | void;\n    toolChoice?: \"auto\" | \"none\" | \"required\";\n    toolDecisions?: readonly ToolCallDecision[];\n    activeTools?: string[];\n    local?: {\n        force?: boolean;\n    };\n    signal?: AbortSignal;\n    context?: unknown;\n    perToolTimeoutMs?: number;\n    toolResultGuard?: ToolResultGuardOptions;\n    pruneToolResults?: PruneToolResultsOptions;\n    currentTime?: CurrentTimeOptions;\n    task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n    maxIterations?: number;\n    completionCheck?: CompletionCheck;\n}"
       },
       "ServiceTier": {
         "tier": "stable",
@@ -7663,7 +7703,7 @@
       },
       "AgentOptions": {
         "tier": "stable",
-        "declaration": "interface AgentOptions {\n    model?: ModelSelection | string;\n    apiKey?: string;\n    name?: string;\n    throwOnError?: boolean;\n    systemPrompt?: string | SystemPromptResolver;\n    sendDefaults?: Pick<SendOptions, \"doomLoop\" | \"perToolTimeoutMs\" | \"pruneToolResults\" | \"toolResultGuard\">;\n    local?: LocalOptions;\n    cloud?: CloudOptions;\n    mcpServers?: Record<string, McpServerConfig>;\n    mcpLifecycle?: \"run\" | \"session\";\n    onMcpElicitation?: McpElicitationHandler;\n    agents?: Record<string, AgentDefinition>;\n    agentId?: string;\n    context?: ContextSettings;\n    providers?: ProviderRoutingSettings;\n    modelFallback?: ModelFallbackOptions;\n    plugins?: PluginsSettings | readonly Plugin[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    skills?: SkillsResolver | SkillsSettings;\n    inputProcessors?: readonly Processor[];\n    outputProcessors?: readonly Processor[];\n    memory?: MemorySettings;\n    tools?: CustomTool[];\n    builtinTools?: readonly \"shell\"[];\n    withheldBuiltinTools?: readonly BuiltinToolName[];\n    toolSearch?: ToolSearchSettings;\n    reasoning?: boolean;\n    decisions?: DecisionModelSettings;\n    telemetry?: TelemetrySettings;\n    metadata?: Record<string, unknown>;\n    memoryContext?: MemoryContext;\n    maxRecallContextBytes?: number;\n    handoffs?: ReadonlyArray<SDKAgent | unknown>;\n    maxHandoffDepth?: number;\n    onBeforeCreate?: (event: {\n        conversationId: string;\n        userId?: string;\n    }) => Promise<void> | void;\n    sessionIdleResetMinutes?: number;\n    onBeforeSend?: (event: {\n        conversationId: string;\n        previousMessageCount: number;\n    }) => Promise<void> | void;\n    onToolStart?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolEnd?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        result: unknown;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolError?: (event: {\n        args: unknown;\n        attempt: number;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        error: Error;\n        toolName: string;\n    }) => Promise<void> | void;\n    budgetTracker?: BudgetTracker;\n    memoryProvider?: MemoryProvider;\n}"
+        "declaration": "interface AgentOptions {\n    model?: ModelSelection | string;\n    apiKey?: string;\n    name?: string;\n    throwOnError?: boolean;\n    systemPrompt?: string | SystemPromptResolver;\n    sendDefaults?: Pick<SendOptions, \"currentTime\" | \"doomLoop\" | \"perToolTimeoutMs\" | \"pruneToolResults\" | \"toolResultGuard\">;\n    local?: LocalOptions;\n    cloud?: CloudOptions;\n    mcpServers?: Record<string, McpServerConfig>;\n    mcpLifecycle?: \"run\" | \"session\";\n    onMcpElicitation?: McpElicitationHandler;\n    agents?: Record<string, AgentDefinition>;\n    agentId?: string;\n    context?: ContextSettings;\n    providers?: ProviderRoutingSettings;\n    modelFallback?: ModelFallbackOptions;\n    plugins?: PluginsSettings | readonly Plugin[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    skills?: SkillsResolver | SkillsSettings;\n    inputProcessors?: readonly Processor[];\n    outputProcessors?: readonly Processor[];\n    memory?: MemorySettings;\n    tools?: CustomTool[];\n    builtinTools?: readonly \"shell\"[];\n    withheldBuiltinTools?: readonly BuiltinToolName[];\n    toolSearch?: ToolSearchSettings;\n    reasoning?: boolean;\n    decisions?: DecisionModelSettings;\n    telemetry?: TelemetrySettings;\n    metadata?: Record<string, unknown>;\n    memoryContext?: MemoryContext;\n    maxRecallContextBytes?: number;\n    handoffs?: ReadonlyArray<SDKAgent | unknown>;\n    maxHandoffDepth?: number;\n    onBeforeCreate?: (event: {\n        conversationId: string;\n        userId?: string;\n    }) => Promise<void> | void;\n    sessionIdleResetMinutes?: number;\n    onBeforeSend?: (event: {\n        conversationId: string;\n        previousMessageCount: number;\n    }) => Promise<void> | void;\n    onToolStart?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolEnd?: (event: {\n        args: unknown;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        result: unknown;\n        toolName: string;\n    }) => Promise<void> | void;\n    onToolError?: (event: {\n        args: unknown;\n        attempt: number;\n        callId: string;\n        conversationId: string;\n        durationMs: number;\n        error: Error;\n        toolName: string;\n    }) => Promise<void> | void;\n    budgetTracker?: BudgetTracker;\n    memoryProvider?: MemoryProvider;\n}"
       },
       "AgentPromptResult": {
         "tier": "stable",
@@ -7965,6 +8005,10 @@
       "CronStartOptions": {
         "tier": "stable",
         "declaration": "interface CronStartOptions {\n    cwd?: string;\n    apiKey?: string;\n}"
+      },
+      "CurrentTimeOptions": {
+        "tier": "stable",
+        "declaration": "interface CurrentTimeOptions {\n    precision?: \"day\" | \"hour\" | \"minute\";\n    timeZones?: readonly string[];\n    now?: () => Date;\n}"
       },
       "CustomTool": {
         "tier": "stable",
@@ -8296,7 +8340,11 @@
       },
       "McpHttpServerConfig": {
         "tier": "stable",
-        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+      },
+      "McpImplementationInfo": {
+        "tier": "stable",
+        "declaration": "interface McpImplementationInfo {\n    readonly name: string;\n    readonly version: string;\n    readonly title?: string;\n}"
       },
       "McpOAuthConfig": {
         "tier": "stable",
@@ -8308,7 +8356,7 @@
       },
       "McpStdioServerConfig": {
         "tier": "stable",
-        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
+        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
       },
       "Memory": {
         "tier": "stable",
@@ -8928,7 +8976,7 @@
       },
       "SendOptions": {
         "tier": "stable",
-        "declaration": "interface SendOptions {\n    queueMode?: QueueMode;\n    model?: ModelSelection | string;\n    origin?: MessageOrigin;\n    onRunEvent?: RunEventSink;\n    doomLoop?: DoomLoopThresholds | false;\n    systemPrompt?: string;\n    mcpServers?: Record<string, McpServerConfig>;\n    tools?: CustomTool[];\n    contextPaths?: readonly string[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    onStep?: (args: {\n        step: ConversationStep;\n    }) => Promise<void> | void;\n    onDelta?: (args: {\n        update: InteractionUpdate;\n    }) => Promise<void> | void;\n    toolChoice?: \"auto\" | \"none\" | \"required\";\n    toolDecisions?: readonly ToolCallDecision[];\n    activeTools?: string[];\n    local?: {\n        force?: boolean;\n    };\n    signal?: AbortSignal;\n    context?: unknown;\n    perToolTimeoutMs?: number;\n    toolResultGuard?: ToolResultGuardOptions;\n    pruneToolResults?: PruneToolResultsOptions;\n    task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n    maxIterations?: number;\n    completionCheck?: CompletionCheck;\n}"
+        "declaration": "interface SendOptions {\n    queueMode?: QueueMode;\n    model?: ModelSelection | string;\n    origin?: MessageOrigin;\n    onRunEvent?: RunEventSink;\n    doomLoop?: DoomLoopThresholds | false;\n    systemPrompt?: string;\n    mcpServers?: Record<string, McpServerConfig>;\n    tools?: CustomTool[];\n    contextPaths?: readonly string[];\n    permissionMode?: PermissionMode;\n    conversation?: ConversationRef;\n    onStep?: (args: {\n        step: ConversationStep;\n    }) => Promise<void> | void;\n    onDelta?: (args: {\n        update: InteractionUpdate;\n    }) => Promise<void> | void;\n    toolChoice?: \"auto\" | \"none\" | \"required\";\n    toolDecisions?: readonly ToolCallDecision[];\n    activeTools?: string[];\n    local?: {\n        force?: boolean;\n    };\n    signal?: AbortSignal;\n    context?: unknown;\n    perToolTimeoutMs?: number;\n    toolResultGuard?: ToolResultGuardOptions;\n    pruneToolResults?: PruneToolResultsOptions;\n    currentTime?: CurrentTimeOptions;\n    task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n    maxIterations?: number;\n    completionCheck?: CompletionCheck;\n}"
       },
       "ServiceTier": {
         "tier": "stable",

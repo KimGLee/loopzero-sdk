@@ -22,12 +22,17 @@ import { z } from "zod";
  * T1.1, ADR D4). With single v4 instance across workspace, ZodEffects
  * inside `z.object()` works correctly.
  */
-export const PersistenceSchema = z
-  .object({
-    backend: z.enum(["memory", "json"]),
-    dir: z.string().optional(),
-  })
-  .refine((p) => p.backend !== "json" || (typeof p.dir === "string" && p.dir.length > 0), {
-    message: 'persistence.dir is required when backend = "json"',
-  })
-  .optional();
+export const PersistenceSchema = persistenceSchemaFor(["memory", "json"]);
+
+/** The same shape over another list of backends, for an owner with backends of its own. */
+export function persistenceSchemaFor<const B extends readonly [string, ...string[]]>(backends: B) {
+  return z
+    .object({
+      backend: z.enum(backends),
+      dir: z.string().optional(),
+    })
+    .refine((p) => p.backend !== "json" || (typeof p.dir === "string" && p.dir.length > 0), {
+      message: 'persistence.dir is required when backend = "json"',
+    })
+    .optional();
+}

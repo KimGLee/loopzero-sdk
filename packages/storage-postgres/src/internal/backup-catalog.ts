@@ -1,4 +1,10 @@
-import { MEMORY_TRACK, MEMORY_VECTOR_TRACK, TASK_TRACK, USAGE_TRACK } from "./family-tracks.js";
+import {
+  MEMORY_TRACK,
+  MEMORY_VECTOR_TRACK,
+  TASK_TRACK,
+  USAGE_TRACK,
+  WORKFLOW_TRACK,
+} from "./family-tracks.js";
 import { type MigrationTrack, SESSION_TRACK } from "./migrations.js";
 
 /** One table as a backup copies it: the columns it carries, and the key it pages by. */
@@ -93,6 +99,22 @@ export const BACKUP_FAMILIES: readonly BackupFamily[] = [
         name: "tasks",
         columns: ["task_id", "kind", "state", "submitted_at", "terminal_at", "handle"],
         key: ["task_id"],
+      },
+    ],
+  },
+  {
+    track: WORKFLOW_TRACK,
+    tables: [
+      {
+        name: "workflow_snapshots",
+        columns: ["run_id", "workflow_name", "snapshot"],
+        key: ["run_id"],
+      },
+      {
+        name: "workflow_history",
+        columns: ["seq", "run_id", "entry"],
+        key: ["seq"],
+        serial: "seq",
       },
     ],
   },

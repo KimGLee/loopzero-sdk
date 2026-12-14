@@ -26,7 +26,7 @@
 import type { ZodType } from "zod";
 import { z } from "zod";
 import { ConfigurationError } from "./errors.js";
-import { PersistenceSchema } from "./internal/persistence/persistence-schema.js";
+import { persistenceSchemaFor } from "./internal/persistence/persistence-schema.js";
 import { sanitizeIdentifier } from "./internal/security/path-guard.js";
 import { createEventStream } from "./internal/workflow/event-stream.js";
 import type { SDKAgent } from "./types/agent.js";
@@ -82,10 +82,13 @@ const RetryPolicySchema = z.object({
 
 const DurabilitySchema = z.enum(["suspend", "step"]).optional();
 
+/** The workflow's own persistence shape: the shared one plus `backend: "store"`. */
+const WorkflowPersistenceSchema = persistenceSchemaFor(["memory", "json", "store"]);
+
 const WorkflowOptionsSchema = z.object({
   name: z.string().min(1).max(128),
   description: z.string().min(1).max(500).optional(),
-  persistence: PersistenceSchema,
+  persistence: WorkflowPersistenceSchema,
   // `durability` is workflow-only, so it is validated here rather than in the shared PersistenceSchema.
   // (PersistenceSchema strips unknown keys on parse; `create()` keeps the original options.)
   // SE27 — declared so a future `new WorkflowBuilder(parsed)` refactor cannot
@@ -94,6 +97,15 @@ const WorkflowOptionsSchema = z.object({
   inputSchema: z.custom<ZodType>().optional(),
   outputSchema: z.custom<ZodType>().optional(),
 });
+
+function assertStoreBackendHasStore(options: WorkflowOptions): void {
+  const p = options.persistence;
+  if (p?.backend === "store" && p.store === undefined) {
+    throw new ConfigurationError(
+      'persistence.store is required when backend = "store": pass a WorkflowSnapshotStore',
+    );
+  }
+}
 
 function assertKeepHistoryNeedsStepDurability(options: WorkflowOptions): void {
   const p = options.persistence;
@@ -419,6 +431,7 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
    * immutable `Workflow`.
    */
   static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO> {
+    assertStoreBackendHasStore(options);
     WorkflowOptionsSchema.parse(options);
     DurabilitySchema.parse(options.persistence?.durability);
     assertKeepHistoryNeedsStepDurability(options);
