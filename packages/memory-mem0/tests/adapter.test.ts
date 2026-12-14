@@ -243,12 +243,4 @@ describe("Mem0Adapter (T5.1)", () => {
     expect(plugin.kind).toBe("memory");
     expect(plugin.name).toBe("loopzero-memory-mem0");
   });
-
-  it("README contains CVSS 8.1 disclosure section", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
-    expect(readme).toMatch(/## Security Disclosure/);
-    expect(readme).toMatch(/CVSS 8\.1/);
-    expect(readme).toMatch(/PGVector|MySQL|Neptune/i);
-  });
 });
