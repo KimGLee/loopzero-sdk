@@ -134,3 +134,23 @@ export const TASK_TRACK: MigrationTrack = {
     },
   ],
 };
+
+/**
+ * Inbound deliveries already handled (webhook ids, wake ids), one row per key while its claim is
+ * live. Expired rows are reused by the next claim of the same key, so the table holds at most the
+ * keys seen in one window plus the ones nobody repeated.
+ */
+export const DELIVERY_TRACK: MigrationTrack = {
+  family: "deliveries",
+  ledgerTable: "delivery_schema_migrations",
+  migrations: [
+    {
+      version: 1,
+      name: "delivery_claims",
+      statements: (s) => [
+        `CREATE TABLE ${s}.delivery_claims (delivery_key TEXT PRIMARY KEY, expires_at TIMESTAMPTZ NOT NULL)`,
+        `CREATE INDEX delivery_claims_expiry ON ${s}.delivery_claims (expires_at)`,
+      ],
+    },
+  ],
+};

@@ -19,6 +19,10 @@ export { SUPPORTED_SCHEMA_VERSION } from "./internal/migrations.js";
 export type { PostgresPool, PostgresPoolClient, PostgresQueryable } from "./internal/pool.js";
 export type { PostgresConnectionOptions } from "./internal/store-base.js";
 export {
+  PostgresDeliveryLedger,
+  type PostgresDeliveryLedgerOptions,
+} from "./postgres-delivery-ledger.js";
+export {
   type ImportedMemoryFact,
   POSTGRES_MEMORY_ADAPTER_ID,
   PostgresMemory,
