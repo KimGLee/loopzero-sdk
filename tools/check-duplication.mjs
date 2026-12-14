@@ -85,8 +85,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * 902 -> 893 on 2026-12-03: parity row OC-118. Liquid and the five native decision providers share
  * one System One codec, transport and batch runner (`sdk/src/internal/decision/system-one-*.ts`),
  * and the rerank backend now takes its provider error code from the same module.
+ *
+ * 893 -> 885 on 2026-12-14: the stdio and HTTP MCP clients read their pinned revision, client info
+ * and `sequential` through one getter set on the base class instead of a copy each.
  */
-const BUDGET_LINES = Number(process.env.MAX_DUPLICATED_LINES ?? 893);
+const BUDGET_LINES = Number(process.env.MAX_DUPLICATED_LINES ?? 885);
 
 const out = mkdtempSync(join(tmpdir(), "jscpd-gate-"));
 try {

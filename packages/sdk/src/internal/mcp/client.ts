@@ -123,11 +123,22 @@ abstract class BaseMcpClient implements McpClient {
     );
   }
 
+  /** The server's config: the pinned revision, the client info and `sequential` are read from it. */
+  protected abstract readonly config: McpStdioServerConfig | McpHttpServerConfig;
+
   /** The pinned revision from the server config, if any. */
-  protected abstract readonly pinnedVersion: McpProtocolVersion | undefined;
+  protected get pinnedVersion(): McpProtocolVersion | undefined {
+    return this.config.protocolVersion;
+  }
 
   /** The `clientInfo` from the server config, if any. */
-  protected abstract readonly clientInfo: McpImplementationInfo | undefined;
+  protected get clientInfo(): McpImplementationInfo | undefined {
+    return this.config.clientInfo;
+  }
+
+  get sequential(): boolean {
+    return this.config.sequential === true;
+  }
 
   abstract close(): Promise<void>;
 
@@ -219,23 +230,11 @@ class StdioMcpClient extends BaseMcpClient {
 
   constructor(
     name: string,
-    private readonly config: McpStdioServerConfig,
+    protected readonly config: McpStdioServerConfig,
     hooks: McpClientHooks,
   ) {
     super(hooks);
     this.name = name;
-  }
-
-  protected get pinnedVersion(): McpProtocolVersion | undefined {
-    return this.config.protocolVersion;
-  }
-
-  protected get clientInfo(): McpImplementationInfo | undefined {
-    return this.config.clientInfo;
-  }
-
-  get sequential(): boolean {
-    return this.config.sequential === true;
   }
 
   private get timeoutMs(): number {
@@ -537,25 +536,13 @@ class HttpMcpClient extends BaseMcpClient {
 
   constructor(
     name: string,
-    private readonly config: McpHttpServerConfig,
+    protected readonly config: McpHttpServerConfig,
     fetchImpl: typeof fetch = fetch,
     hooks: McpClientHooks = {},
   ) {
     super(hooks);
     this.name = name;
     this.fetchImpl = fetchImpl;
-  }
-
-  protected get pinnedVersion(): McpProtocolVersion | undefined {
-    return this.config.protocolVersion;
-  }
-
-  protected get clientInfo(): McpImplementationInfo | undefined {
-    return this.config.clientInfo;
-  }
-
-  get sequential(): boolean {
-    return this.config.sequential === true;
   }
 
   close(): Promise<void> {
