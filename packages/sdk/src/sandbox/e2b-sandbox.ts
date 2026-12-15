@@ -18,7 +18,15 @@
 
 import { posix } from "node:path";
 
-import { type E2BConnectOptions, E2BLifecycle, type E2BSandboxInstance } from "./e2b-lifecycle.js";
+import {
+  type E2BConnectOptions,
+  E2BLifecycle,
+  type E2BPty,
+  type E2BSandboxHandle,
+  type E2BSandboxInstance,
+} from "./e2b-lifecycle.js";
+
+export type { E2BPty, E2BSandboxHandle } from "./e2b-lifecycle.js";
 
 import { shellEscapePosix } from "./shell-escape.js";
 import { createOutputHub } from "./terminal-output.js";
@@ -35,35 +43,6 @@ import {
 
 /** System CA bundle that includes the certificate of E2B's egress proxy. */
 export const E2B_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
-
-/** The slice of `sandbox.pty` (e2b 2.63.0) that {@link E2BSandbox.openTerminal} uses. */
-export interface E2BPty {
-  create(opts: {
-    cols: number;
-    rows: number;
-    onData: (data: Uint8Array) => void | Promise<void>;
-    cwd?: string;
-    envs?: Record<string, string>;
-    timeoutMs?: number;
-  }): Promise<{ pid: number; wait(): Promise<{ exitCode: number }> }>;
-  sendInput(pid: number, data: Uint8Array): Promise<unknown>;
-  resize(pid: number, size: { cols: number; rows: number }): Promise<unknown>;
-  kill(pid: number): Promise<unknown>;
-}
-
-/** The slice of an `e2b` `Sandbox` that {@link E2BSandbox} uses. */
-export interface E2BSandboxHandle {
-  commands: {
-    run(
-      cmd: string,
-      opts?: { cwd?: string; envs?: Record<string, string>; timeoutMs?: number },
-    ): Promise<{ stdout: string; stderr: string; exitCode: number }>;
-  };
-  /** The e2b PTY API. Optional: a handle without it still works, minus `openTerminal`. */
-  pty?: E2BPty;
-  files: { write(path: string, data: string | ArrayBuffer | Blob): Promise<unknown> };
-  kill(): Promise<unknown>;
-}
 
 /** Configuration for {@link E2BSandbox}. */
 export interface E2BSandboxConfig extends SandboxConfig {

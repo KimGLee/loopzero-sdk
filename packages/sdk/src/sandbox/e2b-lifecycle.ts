@@ -6,12 +6,40 @@
  * @public
  */
 
-import type { E2BSandboxHandle } from "./e2b-sandbox.js";
 import {
   SandboxNotAvailableError,
   SandboxReattachError,
   type SandboxStartResult,
 } from "./types.js";
+
+/** The slice of `sandbox.pty` (e2b 2.63.0) that `E2BSandbox.openTerminal` uses. */
+export interface E2BPty {
+  create(opts: {
+    cols: number;
+    rows: number;
+    onData: (data: Uint8Array) => void | Promise<void>;
+    cwd?: string;
+    envs?: Record<string, string>;
+    timeoutMs?: number;
+  }): Promise<{ pid: number; wait(): Promise<{ exitCode: number }> }>;
+  sendInput(pid: number, data: Uint8Array): Promise<unknown>;
+  resize(pid: number, size: { cols: number; rows: number }): Promise<unknown>;
+  kill(pid: number): Promise<unknown>;
+}
+
+/** The slice of an `e2b` `Sandbox` that `E2BSandbox` uses. */
+export interface E2BSandboxHandle {
+  commands: {
+    run(
+      cmd: string,
+      opts?: { cwd?: string; envs?: Record<string, string>; timeoutMs?: number },
+    ): Promise<{ stdout: string; stderr: string; exitCode: number }>;
+  };
+  /** The e2b PTY API. Optional: a handle without it still works, minus `openTerminal`. */
+  pty?: E2BPty;
+  files: { write(path: string, data: string | ArrayBuffer | Blob): Promise<unknown> };
+  kill(): Promise<unknown>;
+}
 
 /** An e2b sandbox instance as `Sandbox.create` and `Sandbox.connect` return it. */
 export type E2BSandboxInstance = E2BSandboxHandle & { readonly sandboxId: string };
