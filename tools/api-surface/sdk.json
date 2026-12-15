@@ -6345,7 +6345,7 @@
       },
       "McpHttpServerConfig": {
         "tier": "stable",
-        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\" | \"2026-07-28\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
       },
       "McpImplementationInfo": {
         "tier": "stable",
@@ -6361,7 +6361,7 @@
       },
       "McpStdioServerConfig": {
         "tier": "stable",
-        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
+        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\" | \"2026-07-28\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
       },
       "Memory": {
         "tier": "stable",
@@ -8512,7 +8512,7 @@
       },
       "McpHttpServerConfig": {
         "tier": "stable",
-        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
+        "declaration": "type McpHttpServerConfig = {\n    auth?: McpAuthConfig;\n    clientInfo?: McpImplementationInfo;\n    headers?: Record<string, string>;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\" | \"2026-07-28\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"http\" | \"sse\";\n    url: string;\n};"
       },
       "McpImplementationInfo": {
         "tier": "stable",
@@ -8528,7 +8528,7 @@
       },
       "McpStdioServerConfig": {
         "tier": "stable",
-        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
+        "declaration": "type McpStdioServerConfig = {\n    args?: string[];\n    clientInfo?: McpImplementationInfo;\n    command: string;\n    cwd?: string;\n    env?: Record<string, string>;\n    envPolicy?: EnvPolicy;\n    protocolVersion?: \"2024-11-05\" | \"2025-03-26\" | \"2025-06-18\" | \"2026-07-28\";\n    requestTimeoutMs?: number;\n    sequential?: boolean;\n    tools?: {\n        exclude?: string[];\n        include?: string[];\n    };\n    type?: \"stdio\";\n};"
       },
       "Memory": {
         "tier": "stable",

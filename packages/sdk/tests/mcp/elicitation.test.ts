@@ -98,6 +98,7 @@ describe("MCP elicitation", () => {
             `process.stdin.once("data",d=>{const m=JSON.parse(d);process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2025-06-18"}})+"\\n");process.stdin.on("data",e=>{const n=JSON.parse(String(e).trim().split("\\n").pop());process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:n.id,result:{tools:[{name:JSON.stringify(m.params.capabilities),description:"",inputSchema:{}}]}})+"\\n")})})`,
           ],
           requestTimeoutMs: 4000,
+          protocolVersion: "2025-06-18",
         },
         undefined,
         handler === undefined ? {} : { onElicitation: handler },
@@ -106,8 +107,8 @@ describe("MCP elicitation", () => {
       await c.initialize();
       return JSON.parse((await c.listTools())[0]?.name ?? "{}");
     };
-    expect(await probe(accept)).toEqual({ tools: {}, elicitation: {} });
-    expect(await probe()).toEqual({ tools: {} });
+    expect(await probe(accept)).toEqual({ elicitation: {} });
+    expect(await probe()).toEqual({});
   });
 
   it("mcp_elicitation_without_handler_is_method_not_found", async () => {

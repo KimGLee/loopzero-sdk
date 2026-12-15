@@ -32,7 +32,7 @@ const CFG = { type: "stdio" as const, command: "node", args: ["-e", SERVER] };
 
 /** The child PID of a stdio client — the only evidence that distinguishes reuse from respawn. */
 const pidOf = (client: McpClient): number | undefined =>
-  (client as unknown as { child?: { pid?: number } }).child?.pid;
+  (client as unknown as { live?: { link: { pid?: number } } }).live?.link.pid;
 
 /**
  * Replays the three production calls of one turn under `mcpLifecycle: 'session'`:

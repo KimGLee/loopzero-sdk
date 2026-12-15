@@ -15,7 +15,8 @@ const auth: McpAuthConfig = { CLIENT_ID: "cid", oauth };
 function mcpFetch(seen: Array<string | null>): typeof fetch {
   return (async (_url: unknown, init?: RequestInit) => {
     seen.push(new Headers(init?.headers).get("authorization"));
-    return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), {
+    const { id } = JSON.parse(String(init?.body)) as { id?: unknown };
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id, result: {} }), {
       headers: { "content-type": "application/json" },
     });
   }) as typeof fetch;

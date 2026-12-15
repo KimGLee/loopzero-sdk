@@ -195,30 +195,24 @@ describe("MCP stdio reconnect-after-drop (#59)", () => {
     // The HTTP transport is stateless — each POST opens a fresh connection — so a
     // transport failure on one request must NOT wedge the client; the next request
     // reconnects inherently. (Plan D3 promised this test; it was missing.)
-    let calls = 0;
-    const okResponse = (result: unknown): Response =>
-      ({
-        ok: true,
-        status: 200,
-        // `headers` is not decoration: `readBody` reads `content-type` to tell JSON from SSE, and
-        // `captureSession` reads `mcp-session-id`. A fake without it throws a TypeError BEFORE the
-        // behaviour under test runs — which is how this test started measuring nothing.
-        headers: new Headers(),
-        json: () => Promise.resolve({ jsonrpc: "2.0", id: calls, result }),
-      }) as unknown as Response;
-    const flaky: typeof fetch = () => {
-      calls += 1;
-      if (calls === 2) return Promise.reject(new Error("ECONNRESET")); // 1st listTools drops
-      return Promise.resolve(okResponse({ tools: [] }));
+    let drops = 1;
+    const flaky: typeof fetch = (_url, init) => {
+      const { id, method } = JSON.parse(String(init?.body)) as { id?: unknown; method: string };
+      if (method === "tools/list" && drops-- > 0) return Promise.reject(new Error("ECONNRESET"));
+      return Promise.resolve(
+        new Response(JSON.stringify({ jsonrpc: "2.0", id, result: { tools: [] } }), {
+          headers: { "content-type": "application/json" },
+        }),
+      );
     };
     const client = createMcpClient(
       "http-recover",
       { type: "http", url: "https://mcp.example.test", requestTimeoutMs: 5_000 },
       flaky,
     );
-    await client.initialize(); // call 1 — ok
-    await expect(client.listTools()).rejects.toThrow(/ECONNRESET/); // call 2 — transport drop
-    expect(await client.listTools()).toEqual([]); // call 3 — recovered (fresh POST)
+    await client.initialize();
+    await expect(client.listTools()).rejects.toThrow(/ECONNRESET/); // transport drop
+    expect(await client.listTools()).toEqual([]); // recovered (fresh POST)
     await client.close();
   });
 

@@ -94,7 +94,9 @@ describe("MCP protocol version negotiation", () => {
     await client.listTools();
     expect(client.protocolVersion).toBe("2025-06-18");
     expect(seen).toEqual([
+      { method: "server/discover", header: "2026-07-28" },
       { method: "initialize", header: null },
+      { method: "notifications/initialized", header: "2025-06-18" },
       { method: "tools/list", header: "2025-06-18" },
     ]);
   });

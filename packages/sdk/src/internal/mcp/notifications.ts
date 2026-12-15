@@ -1,7 +1,7 @@
 // Server-to-client notifications (JSON-RPC messages with a `method` and no `id`), parsed into a
 // typed union. The kinds are the ones the MCP revisions this client negotiates define
-// (2024-11-05, 2025-03-26, 2025-06-18); anything else arrives as `other` with its raw params, so
-// an experimental notification is visible rather than dropped.
+// (2024-11-05 to 2026-07-28); anything else arrives as `other` with its raw params, so an
+// experimental notification is visible rather than dropped.
 
 import { diag } from "../diagnostics.js";
 

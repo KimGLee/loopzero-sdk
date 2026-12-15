@@ -40,7 +40,7 @@ function track(client: McpClient): McpClient {
 }
 
 const pidOf = (client: McpClient): number | undefined =>
-  (client as unknown as { child?: { pid?: number } }).child?.pid;
+  (client as unknown as { live?: { link: { pid?: number } } }).live?.link.pid;
 
 /**
  * A server whose FIRST spawn STAYS ALIVE and never answers — a handshake TIMEOUT.

@@ -39,21 +39,13 @@ describe("MCP request timeout (#59)", () => {
   });
 
   it("http maps an aborted BODY read to a typed timeout (#59 body phase)", async () => {
-    // Server returns headers (200 OK) then stalls the body stream; the same
-    // AbortSignal.timeout fires during `response.json()`. The raw DOMException
-    // must be mapped to the typed `mcp_timeout`, not leak untyped.
+    // The server answers 200 with its headers and never finishes the body.
     const headersThenStallBody: typeof fetch = () =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        // Without `headers` the client throws a TypeError in `readBody` before it ever reaches the
-        // body, so the assertion below would pass or fail for the wrong reason.
-        headers: new Headers(),
-        json: () =>
-          Promise.reject(
-            new DOMException("The operation was aborted due to timeout", "TimeoutError"),
-          ),
-      } as unknown as Response);
+      Promise.resolve(
+        new Response(new ReadableStream({ start() {} }), {
+          headers: { "content-type": "application/json" },
+        }),
+      );
     const client = createMcpClient(
       "stall-body-http",
       { type: "http", url: "https://mcp.example.test", requestTimeoutMs: 100 },
@@ -69,9 +61,9 @@ describe("MCP request timeout (#59)", () => {
       args: ["-c", "cat >/dev/null"],
       requestTimeoutMs: 60_000, // long — so the rejection is close(), not the timeout
     });
-    const pending = client.initialize(); // never gets a reply
+    const pending = expect(client.initialize()).rejects.toMatchObject({ code: "mcp_closed" });
     await client.close(); // settles the in-flight request
-    await expect(pending).rejects.toMatchObject({ code: "mcp_closed" });
+    await pending;
   });
 
   it("EC-6: a non-abort fetch error is surfaced unchanged (not mislabeled a timeout)", async () => {

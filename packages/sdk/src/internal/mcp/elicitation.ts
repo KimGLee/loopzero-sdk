@@ -9,43 +9,12 @@ export interface McpClientHooks {
   readonly signal?: AbortSignal;
 }
 
-/** A JSON-RPC message sent by a server to the client. @internal */
-export interface ServerRequest {
-  readonly id: number | string;
-  readonly method: string;
-  readonly params?: unknown;
-}
-
 /** The first revision with elicitation. */
 const ELICITATION_VERSION = "2025-06-18";
 
 /** True when `version` (a supported revision, ISO dates compare as strings) has elicitation. @internal */
 export function supportsElicitation(version: string): boolean {
   return version >= ELICITATION_VERSION;
-}
-
-/** Narrows a parsed JSON-RPC line to a server request (`method` and `id`). @internal */
-export function asServerRequest(message: unknown): ServerRequest | undefined {
-  const m = message as { id?: unknown; method?: unknown } | null;
-  if (m === null || typeof m !== "object" || typeof m.method !== "string") return undefined;
-  if (typeof m.id !== "number" && typeof m.id !== "string") return undefined;
-  return message as ServerRequest;
-}
-
-/**
- * Routes one message a server pushed outside any reply: a request is answered through `answer`,
- * anything else goes to `deliver` (notifications reach their watchers there).
- *
- * @internal
- */
-export function routeServerPush(
-  message: unknown,
-  answer: (request: ServerRequest) => Promise<void>,
-  deliver: (message: unknown) => unknown,
-): void {
-  const request = asServerRequest(message);
-  if (request !== undefined) void answer(request);
-  else deliver(message);
 }
 
 function matchesType(type: unknown, value: unknown): boolean {
@@ -80,7 +49,8 @@ function report(error: Error & { code?: string }): void {
   diag(`[loopzero-sdk] ${error.name} ${error.code ?? ""}: ${error.message}\n`);
 }
 
-async function runHandler(
+/** Asks the handler and checks its answer against the schema. Never throws. @internal */
+export async function runElicitation(
   serverName: string,
   handler: McpElicitationHandler,
   params: { message?: unknown; requestedSchema?: unknown } | undefined,
@@ -102,65 +72,4 @@ async function runHandler(
     report(error instanceof Error ? error : new Error(String(error)));
   }
   return { action: "cancel" };
-}
-
-/**
- * Builds the JSON-RPC response for one server request. `ping` gets an empty result; anything but
- * `elicitation/create` with a handler (and a revision that has elicitation) is `-32601`. Never
- * throws. @internal
- */
-export async function answerServerRequest(
-  request: ServerRequest,
-  ctx: {
-    serverName: string;
-    hooks: McpClientHooks;
-    version: string | undefined;
-    closed: AbortSignal;
-  },
-): Promise<Record<string, unknown>> {
-  const { serverName, hooks, version, closed } = ctx;
-  // Either side may ping at any time, and the answer is an empty result (spec, "Ping").
-  if (request.method === "ping") return { jsonrpc: "2.0", id: request.id, result: {} };
-  const handler = hooks.onElicitation;
-  const allowed = version === undefined || supportsElicitation(version);
-  if (request.method !== "elicitation/create" || handler === undefined || !allowed) {
-    return {
-      jsonrpc: "2.0",
-      id: request.id,
-      error: { code: -32601, message: `Method not found: ${request.method}` },
-    };
-  }
-  const signal = hooks.signal === undefined ? closed : AbortSignal.any([hooks.signal, closed]);
-  const result = await runHandler(
-    serverName,
-    handler,
-    request.params as { message?: unknown; requestedSchema?: unknown } | undefined,
-    signal,
-  );
-  return { jsonrpc: "2.0", id: request.id, result };
-}
-
-/** One client's elicitation state: its hooks and an abort signal that `abort()` fires. @internal */
-export class ElicitationScope {
-  private controller = new AbortController();
-
-  constructor(
-    private readonly serverName: () => string,
-    private readonly version: () => string | undefined,
-    readonly hooks: McpClientHooks,
-  ) {}
-
-  answer(request: ServerRequest): Promise<Record<string, unknown>> {
-    return answerServerRequest(request, {
-      serverName: this.serverName(),
-      hooks: this.hooks,
-      version: this.version(),
-      closed: this.controller.signal,
-    });
-  }
-
-  abort(): void {
-    this.controller.abort();
-    this.controller = new AbortController();
-  }
 }

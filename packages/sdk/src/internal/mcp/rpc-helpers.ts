@@ -28,13 +28,6 @@ export function isAbortLike(cause: unknown): boolean {
   return name === "TimeoutError" || name === "AbortError";
 }
 
-/** The `capabilities` object of an `initialize` response; `{}` when the server sent none. @internal */
-export function capabilitiesOf(response: unknown): Record<string, unknown> {
-  const caps = (response as { result?: { capabilities?: unknown } } | undefined)?.result
-    ?.capabilities;
-  return typeof caps === "object" && caps !== null ? (caps as Record<string, unknown>) : {};
-}
-
 function eventData(event: string): string | undefined {
   const lines = event
     .split("\n")
@@ -127,24 +120,4 @@ export type McpToolCallContent =
 export interface McpToolCallResult {
   content: McpToolCallContent[];
   isError?: boolean;
-}
-
-type RpcRequester = (method: string, params: Record<string, unknown>) => Promise<unknown>;
-
-export async function rpcListTools(request: RpcRequester): Promise<McpTool[]> {
-  const response = await request("tools/list", {});
-  return (response as { result?: { tools?: McpTool[] } }).result?.tools ?? [];
-}
-
-export async function rpcCallTool(
-  request: RpcRequester,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<McpToolCallResult> {
-  const response = await request("tools/call", { name, arguments: args });
-  const result = (response as { result?: McpToolCallResult }).result;
-  if (result === undefined) {
-    return { content: [{ type: "text", text: "MCP returned empty result" }], isError: true };
-  }
-  return result;
 }

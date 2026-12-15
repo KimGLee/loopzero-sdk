@@ -37,12 +37,13 @@ export type McpStdioServerConfig = {
    */
   requestTimeoutMs?: number;
   /**
-   * Pin the MCP protocol revision `initialize` offers, for a server that misbehaves on the newest.
-   * Default: the newest supported (`"2025-06-18"`). The server may still answer an older supported
-   * revision; an answer outside `"2025-06-18" | "2025-03-26" | "2024-11-05"` rejects `initialize`
-   * with `NetworkError` code `mcp_protocol_unsupported`.
+   * Pin the MCP protocol revision, for a server that misbehaves on the newest. Default: the client
+   * asks the server, uses `"2026-07-28"` when it speaks it and opens with `initialize` otherwise,
+   * offering `"2025-06-18"`. With `"2026-07-28"` pinned there is no fallback. With an older pin the
+   * server may still answer another older supported revision. A server that shares no revision with
+   * the client rejects `initialize` with `NetworkError` code `mcp_protocol_unsupported`.
    */
-  protocolVersion?: "2025-06-18" | "2025-03-26" | "2024-11-05";
+  protocolVersion?: "2026-07-28" | "2025-06-18" | "2025-03-26" | "2024-11-05";
   /**
    * The name and version this client gives the server in `initialize`, for a product that wants
    * servers to see its own name. Default `{ name: "loopzero-sdk", version: <the SDK version> }`.
@@ -143,12 +144,13 @@ export type McpHttpServerConfig = {
    */
   requestTimeoutMs?: number;
   /**
-   * Pin the MCP protocol revision `initialize` offers, for a server that misbehaves on the newest.
-   * Default: the newest supported (`"2025-06-18"`). The server may still answer an older supported
-   * revision; an answer outside `"2025-06-18" | "2025-03-26" | "2024-11-05"` rejects `initialize`
-   * with `NetworkError` code `mcp_protocol_unsupported`.
+   * Pin the MCP protocol revision, for a server that misbehaves on the newest. Default: the client
+   * asks the server, uses `"2026-07-28"` when it speaks it and opens with `initialize` otherwise,
+   * offering `"2025-06-18"`. With `"2026-07-28"` pinned there is no fallback. With an older pin the
+   * server may still answer another older supported revision. A server that shares no revision with
+   * the client rejects `initialize` with `NetworkError` code `mcp_protocol_unsupported`.
    */
-  protocolVersion?: "2025-06-18" | "2025-03-26" | "2024-11-05";
+  protocolVersion?: "2026-07-28" | "2025-06-18" | "2025-03-26" | "2024-11-05";
   /**
    * The name and version this client gives the server in `initialize`, for a product that wants
    * servers to see its own name. Default `{ name: "loopzero-sdk", version: <the SDK version> }`.

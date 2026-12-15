@@ -161,6 +161,29 @@ export class HttpNotificationStream {
 }
 
 /**
+ * Who hears that a server's notification stream is gone for good. Each hears it once; with nobody
+ * registered, the loss goes to diagnostics. @internal
+ */
+export class StreamLossListeners {
+  private readonly listeners = new Set<(error: NetworkError) => void>();
+
+  add(listener: ((error: NetworkError) => void) | undefined): void {
+    if (listener !== undefined) this.listeners.add(listener);
+  }
+
+  clear(): void {
+    this.listeners.clear();
+  }
+
+  report(error: NetworkError): void {
+    const listeners = [...this.listeners];
+    this.listeners.clear();
+    if (listeners.length === 0) diag(`[loopzero-sdk] ${error.message}\n`);
+    for (const listener of listeners) listener(error);
+  }
+}
+
+/**
  * One {@link HttpNotificationStream} shared by every watcher of a client. The stream opens on the
  * first `open()`; a failed open is not cached, so the next watcher tries again. When the stream is
  * lost every `onLost` handler registered so far hears it once (with none registered the loss goes
@@ -171,13 +194,13 @@ export class HttpNotificationStream {
 export class SharedNotificationStream {
   private opening: Promise<void> | undefined;
   private stream: HttpNotificationStream | undefined;
-  private readonly lostHandlers = new Set<(error: NetworkError) => void>();
+  private readonly lossListeners = new StreamLossListeners();
 
   /** `deps` minus `onLost`, which this class owns. */
   constructor(private readonly deps: () => Omit<NotificationStreamDeps, "onLost">) {}
 
   open(onLost?: (error: NetworkError) => void): Promise<void> {
-    if (onLost !== undefined) this.lostHandlers.add(onLost);
+    this.lossListeners.add(onLost);
     if (this.opening !== undefined) return this.opening;
     const stream = new HttpNotificationStream({
       ...this.deps(),
@@ -194,7 +217,7 @@ export class SharedNotificationStream {
   stop(): void {
     this.stream?.stop();
     this.reset();
-    this.lostHandlers.clear();
+    this.lossListeners.clear();
   }
 
   private reset(): void {
@@ -204,9 +227,6 @@ export class SharedNotificationStream {
 
   private lost(error: NetworkError): void {
     this.reset();
-    const handlers = [...this.lostHandlers];
-    this.lostHandlers.clear();
-    if (handlers.length === 0) diag(`[loopzero-sdk] ${error.message}\n`);
-    for (const handler of handlers) handler(error);
+    this.lossListeners.report(error);
   }
 }

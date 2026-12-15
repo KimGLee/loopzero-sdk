@@ -1288,7 +1288,7 @@ await mcp.close();
 
 A server that does not advertise `resources` (or `prompts`) makes those calls reject with a `ConfigurationError` of code `mcp_capability_missing`. A JSON-RPC error from the server becomes a `NetworkError` of code `mcp_rpc_error`.
 
-The MCP client supports the `2025-06-18`, `2025-03-26` and `2024-11-05` revisions. `initialize` offers the newest and keeps the revision the server answers; over HTTP that revision is then sent as `MCP-Protocol-Version` on every request. A server that answers a revision outside the list makes `initialize` reject with a `NetworkError` of code `mcp_protocol_unsupported`. To pin an older revision for a server that misbehaves on the newest, set `protocolVersion` on the server:
+The MCP client supports the `2026-07-28`, `2025-06-18`, `2025-03-26` and `2024-11-05` revisions, through the official `@modelcontextprotocol/client`. It first asks the server which ones it speaks (`server/discover`). A server that knows `2026-07-28` is used with it, with no handshake. Any other answer means a server of 2025: the client opens with `initialize`, offers `2025-06-18` and keeps the revision the server answers. A stdio server that stays silent on the question costs up to ten seconds before that happens. A server that shares no revision with the client makes `initialize` reject with a `NetworkError` of code `mcp_protocol_unsupported`. Set `protocolVersion` to skip the question, or for a server that misbehaves on a newer revision:
 
 ```ts
 mcpServers: { legacy: { url: "https://mcp.example.com", protocolVersion: "2025-03-26" } }
@@ -1296,7 +1296,7 @@ mcpServers: { legacy: { url: "https://mcp.example.com", protocolVersion: "2025-0
 
 ### MCP elicitation
 
-A server can ask the user for input in the middle of a tool call (MCP `2025-06-18`). Pass `onMcpElicitation` to answer it:
+A server can ask the user for input in the middle of a tool call (MCP `2025-06-18` and later). Pass `onMcpElicitation` to answer it:
 
 ```ts
 const agent = await Agent.create({
@@ -1337,12 +1337,12 @@ const route = await routeMcpNotificationsToAgent(inbox, {
 ```
 
 - The kinds are `resource_updated`, `resource_list_changed`, `tool_list_changed`, `prompt_list_changed`, `log_message`, `progress`, `cancelled`, and `other` for any other method or for a known one whose params do not match the spec.
-- Over stdio, notifications arrive on the server's stdout. Over HTTP, `watchNotifications` opens the Streamable HTTP server-to-client stream (`GET` on the endpoint) and resolves once the server accepts it. A server that answers `405` rejects it with a `NetworkError` of code `mcp_notification_stream_unsupported`. A stream that ends and cannot be reopened after two attempts calls `onStreamLost` with code `mcp_notification_stream_lost`. Notifications a server sends inside a request's own event stream are delivered too.
-- `subscribeResource(uri)` and `unsubscribeResource(uri)` need `resources.subscribe` in the server's capabilities; `setLogLevel(level)` needs `logging`. Without them the call rejects with `mcp_capability_missing`.
+- Over stdio, notifications arrive on the server's stdout. Over HTTP, `watchNotifications` opens the Streamable HTTP server-to-client stream (`GET` on the endpoint) and resolves once the server accepts it. A server that answers `405` rejects it with a `NetworkError` of code `mcp_notification_stream_unsupported`. A stream that ends and cannot be reopened after two attempts calls `onStreamLost` with code `mcp_notification_stream_lost`. With a `2026-07-28` server, `watchNotifications` opens a `subscriptions/listen` stream on either transport, and a lost one is reported the same way. Notifications a server sends inside a request's own event stream are delivered too.
+- `subscribeResource(uri)` and `unsubscribeResource(uri)` need `resources.subscribe` in the server's capabilities; `setLogLevel(level)` needs `logging`. On `2026-07-28` the level goes with each later request. Without them the call rejects with `mcp_capability_missing`.
 - A listener that throws is reported on the diagnostics channel and the other listeners still run. The client answers a server `ping` with an empty result.
 - `routeMcpNotificationsToAgent` runs one turn per notification, one at a time in arrival order. By default it routes the four change kinds and uses `describeMcpNotification` as the message. A failed turn goes to `onError` (default: diagnostics) and routing continues. `stop()` stops listening; `idle()` waits for the queued turns.
 
-The client negotiates MCP revisions up to `2025-06-18`. Server events with webhook delivery (the MCP Events extension, SEP-3415, also used by ChatGPT) are a separate entry point, `loopzero-sdk/mcp-events`:
+Server events with webhook delivery (the MCP Events extension, SEP-3415, also used by ChatGPT) are a separate entry point, `loopzero-sdk/mcp-events`:
 
 ```ts
 import { createMcpEventSubscriber } from "loopzero-sdk/mcp-events";
