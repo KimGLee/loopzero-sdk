@@ -194,6 +194,9 @@ const WHITELIST = new Set<string>([
   // output sink that could leak secrets.
   "filesystem/types.ts",
   "filesystem/local-filesystem.ts",
+  // A sandbox host for tests: `writeFile` puts what the test sends into a temporary directory that the
+  // test deletes. Redacting it would change the bytes the conformance cases read back.
+  "testing/fake-sandbox-host.ts",
 ]);
 
 interface Offender {
