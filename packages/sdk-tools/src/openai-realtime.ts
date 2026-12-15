@@ -123,6 +123,7 @@ export const OPENAI_REALTIME_BASE_URL = "https://api.openai.com/v1";
 
 const FACTORY = "createOpenAiRealtimeVoice";
 const ERROR_TEXT_CHARS = 300;
+const CANCEL_EVENT_ID = "cancel";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -296,7 +297,7 @@ class OpenAiRealtimeVoice implements RealtimeVoice {
   interrupt(options: { playedMs?: number } = {}): void {
     this.requireOpen();
     if (this.responding || this.requested !== undefined) {
-      this.transmit({ type: "response.cancel" });
+      this.transmit({ type: "response.cancel", event_id: CANCEL_EVENT_ID });
     }
     if (options.playedMs !== undefined && this.playing !== undefined) {
       this.transmit({
@@ -434,6 +435,8 @@ class OpenAiRealtimeVoice implements RealtimeVoice {
       this.ready(error);
       return;
     }
+    // The response ended, or the server stopped it for new speech, before the cancel arrived.
+    if (cause.event_id === CANCEL_EVENT_ID) return;
     const refused = this.requested !== undefined && cause.event_id === this.requested;
     if (refused) this.requested = undefined;
     if (refused && cause.code === "conversation_already_has_active_response") {

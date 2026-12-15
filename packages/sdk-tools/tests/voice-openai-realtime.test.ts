@@ -305,6 +305,13 @@ describe("createOpenAiRealtimeVoice", () => {
       content_index: 0,
       audio_end_ms: 640,
     });
+
+    const [cancel] = ofType(socket, "response.cancel");
+    const error = { type: "invalid_request_error", message: "none", event_id: cancel?.event_id };
+    socket.sendJson({ type: "error", error });
+    socket.sendJson(done([], "cancelled"));
+    await vi.waitFor(() => expect(events.at(-1)?.type).toBe("response_done"));
+    expect(events.map((event) => event.type)).toEqual(["audio", "response_done"]);
   });
 
   it("gives the model an unknown tool, malformed arguments and a tool that throws as results", async () => {
