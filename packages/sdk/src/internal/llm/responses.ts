@@ -27,7 +27,7 @@ import {
 } from "./responses-stream-failure.js";
 import { refuseUnsupportedServiceTier } from "./service-tier.js";
 import { parseSseStream, withResponseHeadersTimeout } from "./sse.js";
-import { toStringToolResultContent } from "./tool-result-content.js";
+import { describeMcpResultImages, toStringToolResultContent } from "./tool-result-content.js";
 import type {
   LlmClient,
   LlmEvent,
@@ -182,7 +182,7 @@ export function buildResponsesBody(
   options: ResponsesBodyOptions = {},
 ): Record<string, unknown> {
   const input: unknown[] = [];
-  for (const message of request.messages) {
+  for (const message of describeMcpResultImages(request.messages)) {
     for (const item of messageToInputItems(message, options.reasoningByCallId)) input.push(item);
   }
   // The Responses API wants the BARE model id (`gpt-5.4`), never a `provider/model` id. The router

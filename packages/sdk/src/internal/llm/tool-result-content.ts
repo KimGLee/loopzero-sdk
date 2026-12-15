@@ -4,6 +4,7 @@
  *
  * - `toBlockToolResultContent` — for a wire that ACCEPTS content blocks.
  * - `toStringToolResultContent` — for a string-only wire (fail-fast on an image).
+ * - `describeMcpResultImages` — for a string-only wire, before the above: an MCP image becomes text.
  * - `renderToolResultContentText` — map the text parts through a fn (for the guard).
  *
  * Internal module, not part of the public API.
@@ -11,6 +12,7 @@
 
 import { ConfigurationError } from "../../errors.js";
 import type { ToolResultContentBlock } from "../../types/content-blocks.js";
+import type { LlmContentPart, LlmMessage } from "./types.js";
 
 /**
  * For a block-capable provider wire: pass a string through unchanged, or forward
@@ -68,6 +70,36 @@ export function toStringToolResultContent(
     )
     .map((block) => block.text)
     .join("\n");
+}
+
+/**
+ * For a string-only provider wire: the messages with every image in the result of an MCP tool
+ * replaced by a line of text naming it. The refusal in {@link toStringToolResultContent} tells the
+ * author of a custom tool about a result they can change; an MCP server picks its own content, so
+ * refusing there ends the run and loses the text that came with the image (#38).
+ *
+ * The call is recognised by its `mcp_` name in the history (`mcpModelToolName`), which a replayed
+ * session keeps too.
+ */
+export function describeMcpResultImages(messages: readonly LlmMessage[]): readonly LlmMessage[] {
+  const mcpCalls = new Set<string>();
+  for (const part of messages.flatMap((message) => message.content)) {
+    if (part.type === "tool_use" && part.name.startsWith("mcp_")) mcpCalls.add(part.id);
+  }
+  if (mcpCalls.size === 0) return messages;
+  const describe = (part: LlmContentPart): LlmContentPart =>
+    part.type === "tool_result" && typeof part.content !== "string" && mcpCalls.has(part.toolUseId)
+      ? { ...part, content: part.content.map(describeImage) }
+      : part;
+  return messages.map((message) => ({ ...message, content: message.content.map(describe) }));
+}
+
+function describeImage(block: ToolResultContentBlock): ToolResultContentBlock {
+  if (block.type !== "image") return block;
+  return {
+    type: "text",
+    text: `[image result (${block.source.media_type}) not forwarded to the model]`,
+  };
 }
 
 /**

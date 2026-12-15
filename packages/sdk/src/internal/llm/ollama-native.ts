@@ -16,7 +16,7 @@ import { mapOpenAICompatibleError } from "../error-mappers/openai-compatible.js"
 import { boundFetch } from "../runtime-fetch.js";
 import { collapseSystemText, makeLlmFinish } from "./finish.js";
 import { refuseUnsupportedServiceTier } from "./service-tier.js";
-import { toStringToolResultContent } from "./tool-result-content.js";
+import { describeMcpResultImages, toStringToolResultContent } from "./tool-result-content.js";
 import { wrapTransportError } from "./transport-error.js";
 import type {
   LlmClient,
@@ -293,7 +293,7 @@ function buildOllamaChatBody(request: LlmRequest): Record<string, unknown> {
   if (systemText.length > 0) {
     messages.push({ role: "system", content: systemText });
   }
-  for (const message of request.messages) {
+  for (const message of describeMcpResultImages(request.messages)) {
     for (const out of toOllamaMessages(message)) messages.push(out);
   }
   const tools = toOllamaTools(request.tools);

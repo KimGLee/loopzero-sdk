@@ -10,6 +10,7 @@ import { applyLogprobsRequest } from "./openai-logprobs.js";
 import { type OpenAIMessageEncoding, toOpenAIMessages } from "./openai-messages.js";
 import { encodeOpenRouterSystemContent } from "./openrouter-system.js";
 import { chatCompletionsServiceTier } from "./service-tier.js";
+import { describeMcpResultImages } from "./tool-result-content.js";
 import type { LlmRequest } from "./types.js";
 
 /**
@@ -57,7 +58,7 @@ export function buildOpenAIBody(
   const systemText = openAISystemText(request.system);
   if (systemParts !== undefined) messages.push({ role: "system", content: systemParts });
   else if (systemText.length > 0) messages.push({ role: "system", content: systemText });
-  for (const message of request.messages) {
+  for (const message of describeMcpResultImages(request.messages)) {
     for (const out of toOpenAIMessages(message, encoding)) messages.push(out);
   }
   const body: Record<string, unknown> = {
