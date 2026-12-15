@@ -21,6 +21,7 @@ import { dirname } from "node:path";
 import type {} from "vitest";
 import { clampScore } from "../internal/eval/aggregate.js";
 import { assertEval, EvalThresholdError } from "../internal/eval/assert.js";
+import { redactSecrets } from "../internal/security/redact.js";
 import type {
   ConversationMessage,
   EvalRun,
@@ -191,7 +192,12 @@ function scoresOf(modules: ReadonlyArray<ReportedModule>): ReportedEval[] {
   return modules.flatMap((module) =>
     [...module.children.allTests()].flatMap((test) => {
       const entries = (test.meta() as Record<string, RecordedEval[] | undefined>)[META_KEY] ?? [];
-      return entries.map((entry) => ({ test: test.fullName, ...entry }));
+      // A judge's reason can quote what the agent said, and the report outlives the run.
+      return entries.map((entry) => ({
+        test: test.fullName,
+        ...entry,
+        ...(entry.detail !== undefined && { detail: redactSecrets(entry.detail) }),
+      }));
     }),
   );
 }
@@ -208,7 +214,14 @@ function lineOf(entry: ReportedEval, width: number): string {
  * when no test used a matcher. Add it next to `"default"`, which it does not replace.
  */
 export class EvalReporter {
+  private print: (text: string) => void = () => undefined;
+
   constructor(private readonly options: EvalReporterOptions = {}) {}
+
+  /** Vitest calls this before the run; its logger is where a reporter writes. */
+  onInit(vitest: { readonly logger: { log(...parts: unknown[]): void } }): void {
+    this.print = (text) => vitest.logger.log(text);
+  }
 
   onTestRunEnd(modules: ReadonlyArray<ReportedModule>): void {
     const scores = scoresOf(modules);
@@ -219,6 +232,6 @@ export class EvalReporter {
     }
     if (scores.length === 0) return;
     const width = Math.max(...scores.map((s) => s.name.length));
-    process.stdout.write(`\n Eval scores\n${scores.map((s) => lineOf(s, width)).join("\n")}\n\n`);
+    this.print(`\n Eval scores\n${scores.map((s) => lineOf(s, width)).join("\n")}\n`);
   }
 }
