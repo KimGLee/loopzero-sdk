@@ -40,6 +40,20 @@ function endpoint(oauth: McpOAuthConfig, field: "authorizationEndpoint" | "token
   return value;
 }
 
+/** POSTs a form to the token endpoint, naming the resource (RFC 8707) when one is configured. */
+function postTokenRequest(
+  oauth: McpOAuthConfig,
+  params: Record<string, string>,
+): Promise<Response> {
+  const body = new URLSearchParams(params);
+  if (oauth.resource !== undefined) body.set("resource", oauth.resource);
+  return fetch(endpoint(oauth, "tokenEndpoint"), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+}
+
 /**
  * Refresh an access token using `refresh_token`. Throws on failure.
  *
@@ -50,16 +64,10 @@ export async function refreshAccessToken(
   refreshToken: string,
   oauth: McpOAuthConfig,
 ): Promise<OAuthTokens> {
-  const body = new URLSearchParams({
+  const response = await postTokenRequest(oauth, {
     grant_type: "refresh_token",
     refresh_token: refreshToken,
     client_id: clientId,
-    ...(oauth.resource !== undefined ? { resource: oauth.resource } : {}),
-  });
-  const response = await fetch(endpoint(oauth, "tokenEndpoint"), {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: body.toString(),
   });
   if (!response.ok) {
     throw new ConfigurationError(`OAuth refresh failed: HTTP ${response.status}`, {
@@ -145,18 +153,12 @@ export async function runPkceFlow(
     }
 
     // Exchange code for tokens.
-    const tokenBody = new URLSearchParams({
+    const response = await postTokenRequest(oauth, {
       grant_type: "authorization_code",
       code,
       client_id: clientId,
       code_verifier: verifier,
       redirect_uri: redirectUri,
-      ...(oauth.resource !== undefined ? { resource: oauth.resource } : {}),
-    });
-    const response = await fetch(endpoint(oauth, "tokenEndpoint"), {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: tokenBody.toString(),
     });
     if (!response.ok) {
       const errText = await response.text();
