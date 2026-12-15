@@ -1,0 +1,80 @@
+{
+  "name": "loopzero-workflow-temporal",
+  "version": "0.0.0",
+  "description": "Run a loopzero-sdk workflow on Temporal, with the same run and resume results as the SDK's own engine.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
+  "bugs": "https://github.com/getloopscale/loopzero-sdk/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getloopscale/loopzero-sdk.git",
+    "directory": "packages/workflow-temporal"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./workflows": {
+      "import": {
+        "types": "./dist/workflows.d.ts",
+        "default": "./dist/workflows.js"
+      },
+      "require": {
+        "types": "./dist/workflows.d.cts",
+        "default": "./dist/workflows.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../tools/declaration-emit/emit.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "node ../../tools/check-publish-no-workspace.mjs ."
+  },
+  "publishConfig": {
+    "provenance": true,
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/common": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
+    "loopzero-sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/common": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
+    "@temporalio/testing": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "loopzero-sdk": "workspace:*",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.0",
+    "vitest": "^4.1.8",
+    "zod": "^4.0.0"
+  }
+}

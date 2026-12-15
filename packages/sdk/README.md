@@ -1103,6 +1103,25 @@ forked.rerunOf; // { runId, stepId: "s3" }
 
 `rerunFrom` starts a new run id and runs `stepId` and every step after it, with the stored output and state of the step before it as input (or `input` when given; for the first step, the original run's input). The original run's history is never modified. An unknown `runId` throws `WorkflowSnapshotNotFoundError`; a `stepId` that is not a top-level step throws `WorkflowResumeStepNotFoundError`. Re-running from a step nested in `parallel`, `branch` or `foreach` is not supported.
 
+## Workflows on Temporal, Inngest or an engine of your own
+
+`loopzero-workflow-temporal` and `loopzero-workflow-inngest` run a committed workflow on those engines, with the `WorkflowRun` the default engine returns. For another engine, `advanceWorkflow` runs one top-level step and hands back a JSON cursor to store:
+
+```ts
+import { advanceWorkflow, startWorkflowCursor } from "loopzero-sdk/workflow";
+
+let at = await advanceWorkflow(workflow, startWorkflowCursor(workflow, { runId, input }));
+while (at.status === "running") {
+  const { sleepMs } = at.cursor;
+  if (sleepMs !== undefined) await engine.sleep(sleepMs);
+  at = await advanceWorkflow(workflow, at.cursor, { slept: sleepMs !== undefined });
+}
+// at.status is "ended" with at.run, or "suspended": store at.cursor, then
+// advanceWorkflow(workflow, at.cursor, { payload })
+```
+
+A workflow whose first step is a sleep has `sleepMs` on the cursor `startWorkflowCursor` returns. The engine keeps the cursor and makes sure one caller at a time advances a run; the workflow's own `persistence` is not used. A call that throws changed nothing you hold, so calling it again with the same cursor runs the step again.
+
 ## Resuming a workflow run by id: `WorkflowSet`
 
 When an app runs several workflows that suspend, the run id is the only token you hand out. `WorkflowSet.of([...]).resume(runId, payload)` finds the workflow that owns it:

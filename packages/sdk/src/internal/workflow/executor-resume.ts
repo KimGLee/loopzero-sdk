@@ -15,7 +15,6 @@ import type {
   WorkflowRecovery,
   WorkflowResumeOptions,
   WorkflowRun,
-  WorkflowRunOptions,
   WorkflowSnapshot,
 } from "../../types/workflow.js";
 import {
@@ -57,7 +56,7 @@ function readDecision(runId: string, stepId: string, payload: unknown): Workflow
  * `decision: "approved"` step treats the payload as a decision: the run continues with the value held
  * before the approval, or ends with it when refused. Otherwise the payload (if any) is the next value.
  */
-function planResume(
+export function planResume(
   steps: ReadonlyArray<Step>,
   stepIdx: number,
   snapshot: WorkflowSnapshot,
@@ -88,7 +87,7 @@ function planResume(
 }
 
 /** The completed result of a decision step, kept in `stepResults` so every decision of a run stays visible. */
-function decisionResult(approval: WorkflowApprovalOutcome): StepResult {
+export function decisionResult(approval: WorkflowApprovalOutcome): StepResult {
   return {
     stepId: approval.stepId,
     kind: "suspend",
@@ -99,48 +98,51 @@ function decisionResult(approval: WorkflowApprovalOutcome): StepResult {
   };
 }
 
-/** Read the run's snapshot and check that this workflow can continue it. */
-async function loadResumable(
+/**
+ * The index of the step `snapshot` stopped at, `-1` before the first one. Throws when the snapshot is
+ * of another workflow, or of a version of this one that had a step it no longer has.
+ */
+export function locateStep(
   options: WorkflowOptions,
   steps: ReadonlyArray<Step>,
-  runId: string,
-): Promise<{ snapshot: WorkflowSnapshot; stepIdx: number }> {
-  const snapshot = await getSnapshotStoreFor(options).load(runId);
-  if (snapshot === undefined) throw new WorkflowSnapshotNotFoundError(runId);
+  snapshot: WorkflowSnapshot,
+): number {
   // Checked before the step lookup and before anything is written: a run id from another workflow is
   // refused and its snapshot stays for the workflow that wrote it.
   if (snapshot.workflowName !== options.name) {
-    throw new WorkflowResumeWorkflowMismatchError(runId, snapshot.workflowName, options.name);
+    throw new WorkflowResumeWorkflowMismatchError(
+      snapshot.runId,
+      snapshot.workflowName,
+      options.name,
+    );
   }
   // Stored before its first step completed: everything is still to run.
-  if (snapshot.status === "running" && snapshot.currentStepId === "") {
-    return { snapshot, stepIdx: -1 };
-  }
+  if (snapshot.status === "running" && snapshot.currentStepId === "") return -1;
   // EC-8: verify the currentStepId exists in the supplied workflow.
   const stepIdx = steps.findIndex((s) => s.id === snapshot.currentStepId);
   if (stepIdx < 0) {
     throw new WorkflowResumeStepNotFoundError(snapshot.currentStepId, snapshot.workflowName);
   }
-  return { snapshot, stepIdx };
+  return stepIdx;
+}
+
+/** The options and steps behind a committed workflow. */
+export function internalsOf(workflow: WorkflowResumeOptions["workflow"]): {
+  options: WorkflowOptions;
+  steps: ReadonlyArray<Step>;
+} {
+  const { __options: options, __steps: steps } = workflow as {
+    __options?: WorkflowOptions;
+    __steps?: ReadonlyArray<Step>;
+  };
+  if (options === undefined || steps === undefined) {
+    throw new Error("expected a workflow from Workflow.create().commit()");
+  }
+  return { options, steps };
 }
 
 export async function resumeWorkflow<TO>(opts: WorkflowResumeOptions): Promise<WorkflowRun<TO>> {
-  // We need access to the workflow's internal options/steps. The public
-  // resume API hands us a `workflow` reference exposing `.run` only — for
-  // v1 we accept the user re-running the same workflow with the snapshot's
-  // accumulated input + payload merged. Full resume-from-step support
-  // would require exposing `__steps` and `__options`; v1 ships a simpler
-  // "re-run from input" semantics gated by snapshot lookup.
-  const wfInternal = opts.workflow as {
-    __options?: WorkflowOptions;
-    __steps?: ReadonlyArray<Step>;
-    run: (input: unknown, runOpts?: WorkflowRunOptions) => Promise<WorkflowRun<TO>>;
-  };
-  const options = wfInternal.__options;
-  const steps = wfInternal.__steps;
-  if (options === undefined || steps === undefined) {
-    throw new Error("Workflow.resume requires an instance from Workflow.create().commit()");
-  }
+  const { options, steps } = internalsOf(opts.workflow);
   // Taken before the snapshot is read: the worker that held the run may have moved it on since.
   const lease = await acquireRunLease(options, opts.runId);
   try {
@@ -156,7 +158,9 @@ async function resumeHeld<TO>(
   opts: WorkflowResumeOptions,
   lease: RunLease,
 ): Promise<WorkflowRun<TO>> {
-  const { snapshot, stepIdx } = await loadResumable(options, steps, opts.runId);
+  const snapshot = await getSnapshotStoreFor(options).load(opts.runId);
+  if (snapshot === undefined) throw new WorkflowSnapshotNotFoundError(opts.runId);
+  const stepIdx = locateStep(options, steps, snapshot);
   const { resumeInput, remainingSteps, approval } = planResume(
     steps,
     stepIdx,

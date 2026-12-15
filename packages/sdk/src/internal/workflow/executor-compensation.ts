@@ -49,7 +49,7 @@ async function runCompensation(
 }
 
 /** Compensate after a failed (not cancelled) top-level step; returns the run with `compensation`. */
-async function failWithCompensation<TO>(
+export async function failWithCompensation<TO>(
   run: WorkflowRun<TO>,
   done: ReadonlyArray<Compensable>,
   signal: AbortSignal,

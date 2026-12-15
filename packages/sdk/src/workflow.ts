@@ -889,4 +889,5 @@ export async function loadWorkflowDir(
   return workflows;
 }
 
+export { advanceWorkflow, startWorkflowCursor } from "./workflow-cursor.js";
 export { WorkflowSet } from "./workflow-set.js";

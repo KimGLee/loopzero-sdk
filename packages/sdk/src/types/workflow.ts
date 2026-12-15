@@ -490,6 +490,64 @@ export interface WorkflowRunLeases {
   expired(runIds: ReadonlyArray<string>): Promise<ReadonlyArray<string>>;
 }
 
+/**
+ * Where a run stands between two steps, as JSON, for an engine that keeps the run itself. Made by
+ * `startWorkflowCursor` and by each `advanceWorkflow`; store it whole and pass it back. @public
+ */
+export interface WorkflowCursor {
+  readonly snapshot: WorkflowSnapshot;
+  readonly startedAt: number;
+  /** The next step is a sleep of this long: wait, then advance with `slept: true`. */
+  readonly sleepMs?: number;
+  /** The completed steps that declared `compensate`, with what it will be called with. */
+  readonly compensable: ReadonlyArray<{
+    readonly stepId: string;
+    readonly input: unknown;
+    readonly output: unknown;
+  }>;
+  /** The decision the last resume applied. */
+  readonly approval?: WorkflowApprovalOutcome;
+}
+
+/**
+ * A committed workflow on another engine, as its adapter (`loopzero-workflow-temporal`,
+ * `loopzero-workflow-inngest`) gives it back. Both calls answer when the run suspends or ends.
+ *
+ * @public
+ */
+export interface WorkflowOnEngine<TInput = unknown, TOutput = unknown> {
+  /** As `workflow.run()`. Throws `WorkflowAlreadyRunningError` for a run id in progress. */
+  run(input: TInput, options?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;
+  /**
+   * As `Workflow.resume()`. A payload the step does not take throws `WorkflowResumePayloadError` and
+   * leaves the run suspended; a run that is not suspended throws `WorkflowSnapshotNotFoundError`.
+   */
+  resume(options: {
+    runId: string;
+    payload?: unknown;
+    signal?: AbortSignal;
+  }): Promise<WorkflowRun<TOutput>>;
+}
+
+/** Arguments for `advanceWorkflow`. @public */
+export interface WorkflowAdvanceOptions {
+  /** What a suspended run resumes with. Ignored while the run is not suspended. */
+  readonly payload?: unknown;
+  /** The engine already waited the cursor's `sleepMs`. */
+  readonly slept?: boolean;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** What one `advanceWorkflow` left: more to run, a run to resume, or a finished one. @public */
+export type WorkflowAdvance<TOutput = unknown> =
+  | { readonly status: "running"; readonly cursor: WorkflowCursor }
+  | {
+      readonly status: "suspended";
+      readonly cursor: WorkflowCursor;
+      readonly run: WorkflowRun<TOutput>;
+    }
+  | { readonly status: "ended"; readonly run: WorkflowRun<TOutput> };
+
 /** Arguments for `Workflow.recover()`. @public */
 export interface WorkflowRecoverOptions {
   /** Aborts the run being continued and starts no other. */

@@ -5090,6 +5090,14 @@
         "tier": "stable",
         "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
+      "WorkflowAdvance": {
+        "tier": "stable",
+        "declaration": "type WorkflowAdvance<TOutput = unknown> = {\n    readonly cursor: WorkflowCursor;\n    readonly run: WorkflowRun<TOutput>;\n    readonly status: \"suspended\";\n} | {\n    readonly cursor: WorkflowCursor;\n    readonly status: \"running\";\n} | {\n    readonly run: WorkflowRun<TOutput>;\n    readonly status: \"ended\";\n};"
+      },
+      "WorkflowAdvanceOptions": {
+        "tier": "stable",
+        "declaration": "interface WorkflowAdvanceOptions {\n    readonly payload?: unknown;\n    readonly slept?: boolean;\n    readonly signal?: AbortSignal | undefined;\n}"
+      },
       "WorkflowAlreadyRunningError": {
         "tier": "stable",
         "declaration": "declare class WorkflowAlreadyRunningError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly runId: string;\n    readonly name = \"WorkflowAlreadyRunningError\";\n    constructor(workflowName: string, runId: string);\n}"
@@ -5117,6 +5125,10 @@
       "WorkflowCompensateNotImplementedError": {
         "tier": "stable",
         "declaration": "declare class WorkflowCompensateNotImplementedError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly name = \"WorkflowCompensateNotImplementedError\";\n    constructor(stepId: string);\n}"
+      },
+      "WorkflowCursor": {
+        "tier": "stable",
+        "declaration": "interface WorkflowCursor {\n    readonly snapshot: WorkflowSnapshot;\n    readonly startedAt: number;\n    readonly sleepMs?: number;\n    readonly compensable: ReadonlyArray<{\n        readonly input: unknown;\n        readonly output: unknown;\n        readonly stepId: string;\n    }>;\n    readonly approval?: WorkflowApprovalOutcome;\n}"
       },
       "WorkflowDefinition": {
         "tier": "stable",
@@ -5169,6 +5181,10 @@
       "WorkflowNotSerializableError": {
         "tier": "stable",
         "declaration": "declare class WorkflowNotSerializableError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly underlying: Error;\n    readonly name = \"WorkflowNotSerializableError\";\n    constructor(stepId: string, underlying: Error);\n}"
+      },
+      "WorkflowOnEngine": {
+        "tier": "stable",
+        "declaration": "interface WorkflowOnEngine<TInput = unknown, TOutput = unknown> {\n    run(input: TInput, options?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    resume(options: {\n        payload?: unknown;\n        runId: string;\n        signal?: AbortSignal;\n    }): Promise<WorkflowRun<TOutput>>;\n}"
       },
       "WorkflowOptions": {
         "tier": "stable",
@@ -5270,6 +5286,10 @@
         "tier": "stable",
         "declaration": "declare class WorkflowToolError extends LoopZeroAgentError {\n    readonly toolName: string;\n    readonly workflowStatus: string;\n    readonly workflowError?: {\n        message: string;\n        name: string;\n    } | undefined;\n    readonly name = \"WorkflowToolError\";\n    readonly code: \"workflow_tool_failed\";\n    constructor(toolName: string, workflowStatus: string, workflowError?: {\n        message: string;\n        name: string;\n    } | undefined);\n}"
       },
+      "advanceWorkflow": {
+        "tier": "stable",
+        "declaration": "declare function advanceWorkflow<TInput, TOutput>(workflow: {\n    run(input: TInput): Promise<WorkflowRun<TOutput>>;\n}, cursor: WorkflowCursor, options?: WorkflowAdvanceOptions): Promise<WorkflowAdvance<TOutput>>;"
+      },
       "agentStep": {
         "tier": "stable",
         "declaration": "declare function agentStep(id: string, agent: SDKAgent, promptTemplate: ((input: unknown) => string) | string, opts?: {\n    origin?: MessageOrigin;\n    retry?: RetryPolicy;\n}): AgentStep;"
@@ -5289,6 +5309,10 @@
       "parseWorkflowDefinition": {
         "tier": "stable",
         "declaration": "declare function parseWorkflowDefinition(input: unknown, file?: string): WorkflowDefinition;"
+      },
+      "startWorkflowCursor": {
+        "tier": "stable",
+        "declaration": "declare function startWorkflowCursor<TInput>(workflow: WorkflowResumeOptions<TInput>[\"workflow\"], start: {\n    input: TInput;\n    runId: string;\n}): WorkflowCursor;"
       },
       "validateWorkflowDefinition": {
         "tier": "stable",
@@ -5364,6 +5388,14 @@
         "tier": "stable",
         "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
+      "WorkflowAdvance": {
+        "tier": "stable",
+        "declaration": "type WorkflowAdvance<TOutput = unknown> = {\n    readonly cursor: WorkflowCursor;\n    readonly run: WorkflowRun<TOutput>;\n    readonly status: \"suspended\";\n} | {\n    readonly cursor: WorkflowCursor;\n    readonly status: \"running\";\n} | {\n    readonly run: WorkflowRun<TOutput>;\n    readonly status: \"ended\";\n};"
+      },
+      "WorkflowAdvanceOptions": {
+        "tier": "stable",
+        "declaration": "interface WorkflowAdvanceOptions {\n    readonly payload?: unknown;\n    readonly slept?: boolean;\n    readonly signal?: AbortSignal | undefined;\n}"
+      },
       "WorkflowAlreadyRunningError": {
         "tier": "stable",
         "declaration": "declare class WorkflowAlreadyRunningError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly runId: string;\n    readonly name = \"WorkflowAlreadyRunningError\";\n    constructor(workflowName: string, runId: string);\n}"
@@ -5391,6 +5423,10 @@
       "WorkflowCompensateNotImplementedError": {
         "tier": "stable",
         "declaration": "declare class WorkflowCompensateNotImplementedError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly name = \"WorkflowCompensateNotImplementedError\";\n    constructor(stepId: string);\n}"
+      },
+      "WorkflowCursor": {
+        "tier": "stable",
+        "declaration": "interface WorkflowCursor {\n    readonly snapshot: WorkflowSnapshot;\n    readonly startedAt: number;\n    readonly sleepMs?: number;\n    readonly compensable: ReadonlyArray<{\n        readonly input: unknown;\n        readonly output: unknown;\n        readonly stepId: string;\n    }>;\n    readonly approval?: WorkflowApprovalOutcome;\n}"
       },
       "WorkflowDefinition": {
         "tier": "stable",
@@ -5443,6 +5479,10 @@
       "WorkflowNotSerializableError": {
         "tier": "stable",
         "declaration": "declare class WorkflowNotSerializableError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly underlying: Error;\n    readonly name = \"WorkflowNotSerializableError\";\n    constructor(stepId: string, underlying: Error);\n}"
+      },
+      "WorkflowOnEngine": {
+        "tier": "stable",
+        "declaration": "interface WorkflowOnEngine<TInput = unknown, TOutput = unknown> {\n    run(input: TInput, options?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    resume(options: {\n        payload?: unknown;\n        runId: string;\n        signal?: AbortSignal;\n    }): Promise<WorkflowRun<TOutput>>;\n}"
       },
       "WorkflowOptions": {
         "tier": "stable",
@@ -5544,6 +5584,10 @@
         "tier": "stable",
         "declaration": "declare class WorkflowToolError extends LoopZeroAgentError {\n    readonly toolName: string;\n    readonly workflowStatus: string;\n    readonly workflowError?: {\n        message: string;\n        name: string;\n    } | undefined;\n    readonly name = \"WorkflowToolError\";\n    readonly code: \"workflow_tool_failed\";\n    constructor(toolName: string, workflowStatus: string, workflowError?: {\n        message: string;\n        name: string;\n    } | undefined);\n}"
       },
+      "advanceWorkflow": {
+        "tier": "stable",
+        "declaration": "declare function advanceWorkflow<TInput, TOutput>(workflow: {\n    run(input: TInput): Promise<WorkflowRun<TOutput>>;\n}, cursor: WorkflowCursor, options?: WorkflowAdvanceOptions): Promise<WorkflowAdvance<TOutput>>;"
+      },
       "agentStep": {
         "tier": "stable",
         "declaration": "declare function agentStep(id: string, agent: SDKAgent, promptTemplate: ((input: unknown) => string) | string, opts?: {\n    origin?: MessageOrigin;\n    retry?: RetryPolicy;\n}): AgentStep;"
@@ -5563,6 +5607,10 @@
       "parseWorkflowDefinition": {
         "tier": "stable",
         "declaration": "declare function parseWorkflowDefinition(input: unknown, file?: string): WorkflowDefinition;"
+      },
+      "startWorkflowCursor": {
+        "tier": "stable",
+        "declaration": "declare function startWorkflowCursor<TInput>(workflow: WorkflowResumeOptions<TInput>[\"workflow\"], start: {\n    input: TInput;\n    runId: string;\n}): WorkflowCursor;"
       },
       "validateWorkflowDefinition": {
         "tier": "stable",
