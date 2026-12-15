@@ -5,6 +5,7 @@
  *
  * @internal
  */
+import { setTimeout as delay } from "node:timers/promises";
 import {
   Client,
   type ClientOptions,
@@ -68,15 +69,7 @@ async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<
 }
 
 async function pause(ms: number, signal: AbortSignal): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const elapsed = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, Math.min(Math.max(ms, 0), MAX_DELAY_MS));
-  });
-  try {
-    await unlessAborted(elapsed, signal);
-  } finally {
-    clearTimeout(timer);
-  }
+  await delay(Math.min(Math.max(ms, 0), MAX_DELAY_MS), undefined, { signal });
 }
 
 /** One task, from the answer that created it to its end. */

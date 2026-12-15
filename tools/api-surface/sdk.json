@@ -2609,9 +2609,17 @@
         "tier": "stable",
         "declaration": "MCP_EVENT_TIMESTAMP_TOLERANCE_SECONDS: number;"
       },
+      "McpEventCursorStore": {
+        "tier": "stable",
+        "declaration": "interface McpEventCursorStore {\n    get(key: string): Promise<string | undefined>;\n    set(key: string, cursor: string): Promise<void>;\n}"
+      },
       "McpEventDelivery": {
         "tier": "stable",
         "declaration": "interface McpEventDelivery {\n    subscriptionId: string;\n    event: Record<string, unknown>;\n}"
+      },
+      "McpEventOccurrence": {
+        "tier": "stable",
+        "declaration": "interface McpEventOccurrence {\n    readonly eventId: string;\n    readonly name: string;\n    readonly timestamp: string;\n    readonly data: Record<string, unknown>;\n}"
       },
       "McpEventSignatureHeaders": {
         "tier": "stable",
@@ -2623,11 +2631,11 @@
       },
       "McpEventSubscriber": {
         "tier": "stable",
-        "declaration": "declare class McpEventSubscriber {\n    private readonly options;\n    private readonly client;\n    private readonly registry;\n    private httpServer;\n    private origin;\n    private ready;\n    constructor(options: McpEventSubscriberOptions);\n    private rpc;\n    private start;\n    private receive;\n    subscribe(options: McpEventSubscribeOptions): Promise<McpEventSubscription>;\n    close(): Promise<void>;\n}"
+        "declaration": "declare class McpEventSubscriber {\n    private readonly options;\n    private readonly client;\n    private readonly registry;\n    private readonly headers;\n    private readonly feeds;\n    private readonly cursors;\n    private httpServer;\n    private origin;\n    private connected;\n    constructor(options: McpEventSubscriberOptions);\n    private get name();\n    private readonly rpc;\n    private connect;\n    private start;\n    private receive;\n    subscribe(options: McpEventSubscribeOptions): Promise<McpEventSubscription>;\n    watch(options: McpEventWatchOptions): Promise<McpEventWatch>;\n    private deliveryOf;\n    private readonly stream;\n    close(): Promise<void>;\n}"
       },
       "McpEventSubscriberOptions": {
         "tier": "stable",
-        "declaration": "interface McpEventSubscriberOptions {\n    server: McpHttpServerConfig;\n    name?: string;\n    callbackOrigin?: string;\n    host?: string;\n    port?: number;\n    fetch?: typeof fetch;\n}"
+        "declaration": "interface McpEventSubscriberOptions {\n    server: McpServerConfig;\n    name?: string;\n    callbackOrigin?: string;\n    host?: string;\n    port?: number;\n    fetch?: typeof fetch;\n}"
       },
       "McpEventSubscription": {
         "tier": "stable",
@@ -2637,9 +2645,21 @@
         "tier": "stable",
         "declaration": "interface McpEventSubscriptionGrant {\n    name: string;\n    id: string;\n    refreshBefore: string | undefined;\n}"
       },
+      "McpEventWatch": {
+        "tier": "stable",
+        "declaration": "interface McpEventWatch {\n    readonly event: string;\n    readonly delivery: \"poll\" | \"push\";\n    close(): Promise<void>;\n}"
+      },
+      "McpEventWatchOptions": {
+        "tier": "stable",
+        "declaration": "interface McpEventWatchOptions {\n    event: string;\n    arguments?: Record<string, unknown>;\n    delivery?: \"poll\" | \"push\";\n    cursors?: McpEventCursorStore;\n    maxAgeMs?: number;\n    minPollMs?: number;\n    onEvent: (event: McpEventOccurrence) => Promise<void> | void;\n    onGap?: () => void;\n    onError?: (error: Error) => void;\n}"
+      },
       "McpEventWebhookCheck": {
         "tier": "stable",
         "declaration": "interface McpEventWebhookCheck {\n    nowSeconds?: number;\n    toleranceSeconds?: number;\n}"
+      },
+      "createFileMcpEventCursors": {
+        "tier": "stable",
+        "declaration": "declare function createFileMcpEventCursors(path: string): McpEventCursorStore;"
       },
       "createMcpEventSecret": {
         "tier": "stable",
@@ -2682,9 +2702,17 @@
         "tier": "stable",
         "declaration": "MCP_EVENT_TIMESTAMP_TOLERANCE_SECONDS: number;"
       },
+      "McpEventCursorStore": {
+        "tier": "stable",
+        "declaration": "interface McpEventCursorStore {\n    get(key: string): Promise<string | undefined>;\n    set(key: string, cursor: string): Promise<void>;\n}"
+      },
       "McpEventDelivery": {
         "tier": "stable",
         "declaration": "interface McpEventDelivery {\n    subscriptionId: string;\n    event: Record<string, unknown>;\n}"
+      },
+      "McpEventOccurrence": {
+        "tier": "stable",
+        "declaration": "interface McpEventOccurrence {\n    readonly eventId: string;\n    readonly name: string;\n    readonly timestamp: string;\n    readonly data: Record<string, unknown>;\n}"
       },
       "McpEventSignatureHeaders": {
         "tier": "stable",
@@ -2696,11 +2724,11 @@
       },
       "McpEventSubscriber": {
         "tier": "stable",
-        "declaration": "declare class McpEventSubscriber {\n    private readonly options;\n    private readonly client;\n    private readonly registry;\n    private httpServer;\n    private origin;\n    private ready;\n    constructor(options: McpEventSubscriberOptions);\n    private rpc;\n    private start;\n    private receive;\n    subscribe(options: McpEventSubscribeOptions): Promise<McpEventSubscription>;\n    close(): Promise<void>;\n}"
+        "declaration": "declare class McpEventSubscriber {\n    private readonly options;\n    private readonly client;\n    private readonly registry;\n    private readonly headers;\n    private readonly feeds;\n    private readonly cursors;\n    private httpServer;\n    private origin;\n    private connected;\n    constructor(options: McpEventSubscriberOptions);\n    private get name();\n    private readonly rpc;\n    private connect;\n    private start;\n    private receive;\n    subscribe(options: McpEventSubscribeOptions): Promise<McpEventSubscription>;\n    watch(options: McpEventWatchOptions): Promise<McpEventWatch>;\n    private deliveryOf;\n    private readonly stream;\n    close(): Promise<void>;\n}"
       },
       "McpEventSubscriberOptions": {
         "tier": "stable",
-        "declaration": "interface McpEventSubscriberOptions {\n    server: McpHttpServerConfig;\n    name?: string;\n    callbackOrigin?: string;\n    host?: string;\n    port?: number;\n    fetch?: typeof fetch;\n}"
+        "declaration": "interface McpEventSubscriberOptions {\n    server: McpServerConfig;\n    name?: string;\n    callbackOrigin?: string;\n    host?: string;\n    port?: number;\n    fetch?: typeof fetch;\n}"
       },
       "McpEventSubscription": {
         "tier": "stable",
@@ -2710,9 +2738,21 @@
         "tier": "stable",
         "declaration": "interface McpEventSubscriptionGrant {\n    name: string;\n    id: string;\n    refreshBefore: string | undefined;\n}"
       },
+      "McpEventWatch": {
+        "tier": "stable",
+        "declaration": "interface McpEventWatch {\n    readonly event: string;\n    readonly delivery: \"poll\" | \"push\";\n    close(): Promise<void>;\n}"
+      },
+      "McpEventWatchOptions": {
+        "tier": "stable",
+        "declaration": "interface McpEventWatchOptions {\n    event: string;\n    arguments?: Record<string, unknown>;\n    delivery?: \"poll\" | \"push\";\n    cursors?: McpEventCursorStore;\n    maxAgeMs?: number;\n    minPollMs?: number;\n    onEvent: (event: McpEventOccurrence) => Promise<void> | void;\n    onGap?: () => void;\n    onError?: (error: Error) => void;\n}"
+      },
       "McpEventWebhookCheck": {
         "tier": "stable",
         "declaration": "interface McpEventWebhookCheck {\n    nowSeconds?: number;\n    toleranceSeconds?: number;\n}"
+      },
+      "createFileMcpEventCursors": {
+        "tier": "stable",
+        "declaration": "declare function createFileMcpEventCursors(path: string): McpEventCursorStore;"
       },
       "createMcpEventSecret": {
         "tier": "stable",
@@ -2814,6 +2854,10 @@
         "tier": "stable",
         "declaration": "interface McpServerNotifications {\n    watchNotifications(listener: McpNotificationListener, options?: {\n        onStreamLost?: (error: NetworkError) => void;\n    }): Promise<() => void>;\n    subscribeResource(uri: string): Promise<void>;\n    unsubscribeResource(uri: string): Promise<void>;\n    setLogLevel(level: McpLogLevel): Promise<void>;\n}"
       },
+      "McpSkillsOptions": {
+        "tier": "stable",
+        "declaration": "interface McpSkillsOptions {\n    readonly names?: readonly string[];\n}"
+      },
       "McpTextContent": {
         "tier": "stable",
         "declaration": "interface McpTextContent {\n    type: \"text\";\n    text: string;\n}"
@@ -2841,6 +2885,10 @@
       "mcpNotifications": {
         "tier": "stable",
         "declaration": "declare function mcpNotifications(connection: McpConnection): McpServerNotifications;"
+      },
+      "mcpSkills": {
+        "tier": "stable",
+        "declaration": "declare function mcpSkills(connection: McpConnection, options?: McpSkillsOptions): Promise<InlineSkill[]>;"
       },
       "routeMcpNotificationsToAgent": {
         "tier": "stable",
@@ -2920,6 +2968,10 @@
         "tier": "stable",
         "declaration": "interface McpServerNotifications {\n    watchNotifications(listener: McpNotificationListener, options?: {\n        onStreamLost?: (error: NetworkError) => void;\n    }): Promise<() => void>;\n    subscribeResource(uri: string): Promise<void>;\n    unsubscribeResource(uri: string): Promise<void>;\n    setLogLevel(level: McpLogLevel): Promise<void>;\n}"
       },
+      "McpSkillsOptions": {
+        "tier": "stable",
+        "declaration": "interface McpSkillsOptions {\n    readonly names?: readonly string[];\n}"
+      },
       "McpTextContent": {
         "tier": "stable",
         "declaration": "interface McpTextContent {\n    type: \"text\";\n    text: string;\n}"
@@ -2947,6 +2999,10 @@
       "mcpNotifications": {
         "tier": "stable",
         "declaration": "declare function mcpNotifications(connection: McpConnection): McpServerNotifications;"
+      },
+      "mcpSkills": {
+        "tier": "stable",
+        "declaration": "declare function mcpSkills(connection: McpConnection, options?: McpSkillsOptions): Promise<InlineSkill[]>;"
       },
       "routeMcpNotificationsToAgent": {
         "tier": "stable",

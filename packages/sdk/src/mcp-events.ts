@@ -1,9 +1,11 @@
 /**
  * Published as `loopzero-sdk/mcp-events`.
  *
- * Subscribe to events from an MCP server that offers the Events extension with webhook delivery
- * (SEP-3415, `io.modelcontextprotocol/events`, and the same profile as ChatGPT's MCP Events). The
- * client starts a local HTTP receiver and, for each event name, sends
+ * Events from an MCP server that offers the Events extension (SEP-3415,
+ * `io.modelcontextprotocol/events`, and the same profile as ChatGPT's MCP Events).
+ *
+ * `watch` follows one event by push or poll, from a position the app stores. `subscribe` takes
+ * webhook deliveries: the client starts a local HTTP receiver and, for each event name, sends
  * `events/subscribe { name, arguments, delivery: { mode: "webhook", url, secret } }` with a fresh
  * `whsec_` secret. While that call is open the server POSTs a signed
  * `{ type: "verification", challenge }` to the callback, which the receiver answers with
@@ -13,18 +15,28 @@
  * raw body and the timestamp (5 minutes either way), drops a repeated `webhook-id`, and hands the
  * rest to `onEvent`. A subscription is renewed before the `refreshBefore` the server granted.
  *
- * Spec read on 2026-12-06: https://modelcontextprotocol.io/seps/3415-events-extension and
- * https://developers.openai.com/plugins/build/mcp-events. The wire shapes in the tests were
- * recorded from `mcp-webhook-events` 0.2.0, a server on the official Python SDK.
+ * Spec read on 2026-12-06 and 2026-12-15: https://modelcontextprotocol.io/seps/3415-events-extension
+ * and https://developers.openai.com/plugins/build/mcp-events. The wire shapes of the webhook tests
+ * were recorded from `mcp-webhook-events` 0.2.0, a server on the official Python SDK; those of poll
+ * and push are the examples of the specification.
  *
- * Not covered: poll and push delivery, replay cursors, and the `Mcp-Method` / `Mcp-Name` headers of
- * the 2026-07-28 transport, which this client does not negotiate.
+ * Not covered: replay cursors in webhook delivery.
  */
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { NetworkError } from "./errors.js";
+import { ProtocolError } from "@modelcontextprotocol/client";
+import { ConfigurationError, NetworkError } from "./errors.js";
 import { createMcpClient, type McpClient } from "./internal/mcp/client.js";
+import { cursorKey, fileCursors, memoryCursors } from "./internal/mcp/event-cursors.js";
+import {
+  EventFeed,
+  type EventFeedConnection,
+  eventRefusal,
+  type McpEventCursorStore,
+  type McpEventOccurrence,
+} from "./internal/mcp/event-feed.js";
+import { EventHeaders } from "./internal/mcp/event-headers.js";
 import {
   MCP_EVENT_SUBSCRIPTION_HEADER,
   type McpEventCallback,
@@ -32,7 +44,7 @@ import {
   receiveMcpEvent,
 } from "./internal/mcp/event-receiver.js";
 import { createMcpEventSecret } from "./internal/mcp/event-signatures.js";
-import type { McpHttpServerConfig } from "./types/mcp.js";
+import type { McpServerConfig } from "./types/mcp.js";
 
 export {
   createMcpEventSecret,
@@ -45,6 +57,7 @@ export {
   verifyMcpEventSignature,
   verifyMcpEventWebhook,
 } from "./internal/mcp/event-signatures.js";
+export type { McpEventCursorStore, McpEventOccurrence };
 export { MCP_EVENT_SUBSCRIPTION_HEADER, type McpEventDelivery };
 
 /** Renew this long before `refreshBefore`, or a tenth of the time left when that is shorter. */
@@ -56,9 +69,9 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** Options for `createMcpEventSubscriber`. */
 export interface McpEventSubscriberOptions {
-  /** The MCP server (Streamable HTTP). */
-  server: McpHttpServerConfig;
-  /** Name used in errors. Default `"mcp-events"`. */
+  /** The MCP server. */
+  server: McpServerConfig;
+  /** Name used in errors and in the stored positions of `watch`. Default `"mcp-events"`. */
   name?: string;
   /**
    * Public origin the MCP server can reach the receiver at (e.g. `https://hooks.example.com`).
@@ -89,6 +102,54 @@ export interface McpEventSubscribeOptions {
   onError?: (error: Error) => void;
 }
 
+/** Options for `McpEventSubscriber.watch`. */
+export interface McpEventWatchOptions {
+  /** The event name, one of those the server lists. */
+  event: string;
+  /** Checked by the server against the event's `inputSchema`. Default `{}`. */
+  arguments?: Record<string, unknown>;
+  /** Default: push when the event offers it, else poll. */
+  delivery?: "push" | "poll";
+  /**
+   * Keeps the position between restarts, for example `createFileMcpEventCursors(path)`. Without one
+   * the position lives in memory, and a restart begins at the events of that moment.
+   */
+  cursors?: McpEventCursorStore;
+  /** After a long stop, skip events older than this. `onGap` says that some were skipped. */
+  maxAgeMs?: number;
+  /** The shortest wait between polls, whatever the server suggests. Default 1000. */
+  minPollMs?: number;
+  /**
+   * Called for one event at a time, in order. The position moves on when it returns, so an event may
+   * come again after a crash: recognise it by `eventId`. One it rejects three times is reported to
+   * `onError` and passed over.
+   */
+  onEvent: (event: McpEventOccurrence) => void | Promise<void>;
+  /** The server could not continue from the stored position, so events were skipped. */
+  onGap?: () => void;
+  /**
+   * A failure the watch recovers from by itself, or, with code `mcp_event_subscription_ended`, its
+   * end.
+   */
+  onError?: (error: Error) => void;
+}
+
+/** A running watch. */
+export interface McpEventWatch {
+  readonly event: string;
+  readonly delivery: "push" | "poll";
+  /** Stops it, after the `onEvent` in progress, and keeps the stored position. */
+  close(): Promise<void>;
+}
+
+/**
+ * Keeps the positions of `watch` in one JSON file. For one process: several need a store of their
+ * own over a database.
+ */
+export function createFileMcpEventCursors(path: string): McpEventCursorStore {
+  return fileCursors(path);
+}
+
 /** One event subscription the server granted. */
 export interface McpEventSubscriptionGrant {
   name: string;
@@ -117,21 +178,6 @@ function trimTrailingSlashes(value: string): string {
   return value.slice(0, end);
 }
 
-function rpcError(method: string, error: { code?: unknown; message?: unknown; data?: unknown }) {
-  const reason =
-    typeof error.data === "object" && error.data !== null
-      ? (error.data as { reason?: unknown }).reason
-      : undefined;
-  const detail = [
-    typeof error.message === "string" ? error.message : "error",
-    typeof error.code === "number" ? `code ${error.code}` : undefined,
-    typeof reason === "string" ? `reason ${reason}` : undefined,
-  ]
-    .filter((part) => part !== undefined)
-    .join(", ");
-  return new NetworkError(`MCP ${method} failed: ${detail}`, { code: "mcp_http_error" });
-}
-
 /** Milliseconds until a grant should be renewed, or `undefined` for one that never expires. */
 function refreshDelay(refreshBefore: string | undefined, now: number): number | undefined {
   if (refreshBefore === undefined) return undefined;
@@ -152,19 +198,34 @@ interface Registry {
   readonly timers: Set<NodeJS.Timeout>;
 }
 
-/** The names `events/list` gives with webhook delivery. */
-async function webhookEvents(rpc: Rpc): Promise<string[]> {
-  const result = (await rpc("events/list", {})) as { events?: unknown } | undefined;
-  const events = Array.isArray(result?.events) ? result.events : [];
-  return events
-    .filter(
-      (event): event is { name: string; delivery?: unknown } =>
-        typeof event === "object" &&
-        event !== null &&
-        typeof (event as { name?: unknown }).name === "string",
-    )
-    .filter((event) => !Array.isArray(event.delivery) || event.delivery.includes("webhook"))
-    .map((event) => event.name);
+interface ListedEvent {
+  readonly name: string;
+  readonly delivery?: unknown;
+}
+
+/** Every event of `events/list`, page by page. */
+async function listEvents(rpc: Rpc): Promise<ListedEvent[]> {
+  const listed: ListedEvent[] = [];
+  let cursor: unknown;
+  do {
+    const result = (await rpc("events/list", cursor === undefined ? {} : { cursor })) as
+      | { events?: unknown; nextCursor?: unknown }
+      | undefined;
+    const events = Array.isArray(result?.events) ? (result.events as unknown[]) : [];
+    listed.push(
+      ...events.filter(
+        (event): event is ListedEvent =>
+          typeof (event as { name?: unknown } | null)?.name === "string",
+      ),
+    );
+    cursor = result?.nextCursor;
+  } while (typeof cursor === "string");
+  return listed;
+}
+
+/** Whether the event says it has `mode`; one that says nothing is taken to have webhook only. */
+function offers({ delivery }: ListedEvent, mode: "webhook" | "push" | "poll"): boolean {
+  return Array.isArray(delivery) ? delivery.includes(mode) : mode === "webhook";
 }
 
 /** Where and how each name of one `subscribe` call is subscribed. */
@@ -239,25 +300,46 @@ export class McpEventSubscriber {
   private readonly options: McpEventSubscriberOptions;
   private readonly client: McpClient;
   private readonly registry: Registry = { callbacks: new Map(), timers: new Set() };
+  private readonly headers = new EventHeaders();
+  private readonly feeds = new Set<EventFeed>();
+  private readonly cursors = memoryCursors();
   private httpServer: Server | undefined;
   private origin = "";
-  private ready = false;
+  private connected = false;
 
   constructor(options: McpEventSubscriberOptions) {
     this.options = options;
-    this.client = createMcpClient(options.name ?? "mcp-events", options.server, options.fetch);
+    this.client = createMcpClient(
+      this.name,
+      options.server,
+      this.headers.on(options.fetch ?? fetch),
+    );
   }
 
-  private async rpc(method: string, params: Record<string, unknown>): Promise<unknown> {
+  private get name(): string {
+    return this.options.name ?? "mcp-events";
+  }
+
+  private readonly rpc = async (
+    method: string,
+    params: Record<string, unknown>,
+  ): Promise<unknown> => {
     const message = (await this.client.call?.(method, params)) as
       | { result?: unknown; error?: { code?: unknown; message?: unknown; data?: unknown } }
       | undefined;
-    if (message?.error !== undefined) throw rpcError(method, message.error);
+    if (message?.error !== undefined) throw eventRefusal(method, message.error);
+    if (method === "events/list") this.headers.learn(message?.result);
     return message?.result;
+  };
+
+  private async connect(): Promise<void> {
+    if (this.connected) return;
+    await this.client.initialize();
+    this.connected = true;
   }
 
   private async start(): Promise<void> {
-    if (this.ready) return;
+    if (this.httpServer !== undefined) return this.connect();
     const server = createServer((req, res) => this.receive(req, res));
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
@@ -266,8 +348,7 @@ export class McpEventSubscriber {
     this.httpServer = server;
     const { port } = server.address() as AddressInfo;
     this.origin = trimTrailingSlashes(this.options.callbackOrigin ?? `http://127.0.0.1:${port}`);
-    await this.client.initialize();
-    this.ready = true;
+    await this.connect();
   }
 
   private receive(req: IncomingMessage, res: ServerResponse): void {
@@ -276,8 +357,11 @@ export class McpEventSubscriber {
 
   async subscribe(options: McpEventSubscribeOptions): Promise<McpEventSubscription> {
     await this.start();
-    const rpc: Rpc = (method, params) => this.rpc(method, params);
-    const names = options.events ?? (await webhookEvents(rpc));
+    const { rpc } = this;
+    const listed = await listEvents(rpc);
+    const names =
+      options.events ??
+      listed.filter((event) => offers(event, "webhook")).map((event) => event.name);
     const args = options.arguments ?? {};
     const token = randomBytes(16).toString("hex");
     const url = `${this.origin}/mcp-events/${token}`;
@@ -325,14 +409,75 @@ export class McpEventSubscriber {
     };
   }
 
+  /**
+   * Follows one event by push or poll. Resolves once the server took the subscription, and rejects
+   * when it refuses it or offers neither mode (`mcp_event_delivery_unsupported`).
+   */
+  async watch(options: McpEventWatchOptions): Promise<McpEventWatch> {
+    await this.connect();
+    const { event, arguments: args = {}, cursors = this.cursors, minPollMs = 1_000 } = options;
+    const delivery = await this.deliveryOf(event, options.delivery);
+    const feed = new EventFeed(
+      { request: this.rpc, stream: this.stream },
+      {
+        ...options,
+        serverName: this.name,
+        name: event,
+        args,
+        cursors,
+        cursorKey: cursorKey(this.name, event, args),
+        minPollMs,
+      },
+    );
+    this.feeds.add(feed);
+    const close = async (): Promise<void> => {
+      this.feeds.delete(feed);
+      await feed.close();
+    };
+    try {
+      await feed.start(delivery);
+    } catch (error) {
+      await close();
+      throw error;
+    }
+    return { event, delivery, close };
+  }
+
+  private async deliveryOf(
+    event: string,
+    asked: "push" | "poll" | undefined,
+  ): Promise<"push" | "poll"> {
+    const listed = (await listEvents(this.rpc)).find(({ name }) => name === event);
+    const modes = asked === undefined ? (["push", "poll"] as const) : [asked];
+    const mode = modes.find((each) => listed !== undefined && offers(listed, each));
+    if (mode !== undefined) return mode;
+    const what =
+      listed === undefined
+        ? `lists no event ${event}`
+        : `does not offer ${modes.join(" or ")} delivery of ${event}`;
+    throw new ConfigurationError(`MCP ${this.name} ${what}`, {
+      code: "mcp_event_delivery_unsupported",
+    });
+  }
+
+  private readonly stream: EventFeedConnection["stream"] = async (method, ...rest) => {
+    try {
+      await this.client.openStream?.(method, ...rest);
+    } catch (error) {
+      throw error instanceof ProtocolError ? eventRefusal(method, error) : error;
+    }
+  };
+
   async close(): Promise<void> {
+    await Promise.all([...this.feeds].map((feed) => feed.close()));
+    this.feeds.clear();
     const { callbacks, timers } = this.registry;
     callbacks.clear();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     const server = this.httpServer;
     this.httpServer = undefined;
-    this.ready = false;
+    this.connected = false;
     await this.client.close();
     if (server !== undefined) {
       await new Promise<void>((resolve) => {

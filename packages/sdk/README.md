@@ -1322,6 +1322,26 @@ A server of revision `2026-07-28` may answer a tool call with a task, for work t
 - Cancelling the run or closing the client sends `tasks/cancel`. The server decides whether the work stops.
 - With `mcpLifecycle: "session"` the client outlives the run, so cancelling one run does not cancel its task. Closing the client does.
 
+### Skills from an MCP server
+
+A server can publish skills (the `io.modelcontextprotocol/skills` extension). `mcpSkills(connection)` reads them as inline skills, which an agent lists and reads like its own:
+
+```ts
+import { Agent } from "loopzero-sdk";
+import { connectMcpServer, mcpSkills } from "loopzero-sdk/mcp";
+
+const connection = await connectMcpServer("team", { url: "https://mcp.example.com/mcp" });
+const agent = await Agent.create({
+  model: { id: "openai/gpt-4o-mini" },
+  skills: { inline: await mcpSkills(connection, { names: ["release", "triage"] }) },
+});
+await connection.close();
+```
+
+- Their text reaches the system prompt, so nothing is loaded unless you call this. Use it with servers you would take instructions from, and name the skills you want.
+- Each `SKILL.md` and the text files in its `references/` are checked against the digest the server lists. A skill that fails the check, or whose frontmatter is invalid, is left out with a line on stderr. Scripts and other files are not read.
+- The skills are a copy taken at the call. A server without the extension gives an empty list.
+
 ### MCP notifications as triggers
 
 A server can push notifications: a subscribed resource changed, its tool, prompt or resource list changed, a log record, progress on a request. `mcpNotifications(connection)` returns the notification side of a connection made by `connectMcpServer`, and its `watchNotifications` hands them to you as typed events, narrowed by `kind`. A connection that `connectMcpServer` did not create throws `mcp_notifications_unavailable`.
@@ -1351,7 +1371,35 @@ const route = await routeMcpNotificationsToAgent(inbox, {
 - A listener that throws is reported on the diagnostics channel and the other listeners still run. The client answers a server `ping` with an empty result.
 - `routeMcpNotificationsToAgent` runs one turn per notification, one at a time in arrival order. By default it routes the four change kinds and uses `describeMcpNotification` as the message. A failed turn goes to `onError` (default: diagnostics) and routing continues. `stop()` stops listening; `idle()` waits for the queued turns.
 
-Server events with webhook delivery (the MCP Events extension, SEP-3415, also used by ChatGPT) are a separate entry point, `loopzero-sdk/mcp-events`:
+Server events (the MCP Events extension, SEP-3415, also used by ChatGPT) are a separate entry point, `loopzero-sdk/mcp-events`. `watch` follows one event by push or poll, with no public address needed:
+
+```ts
+import { createFileMcpEventCursors, createMcpEventSubscriber } from "loopzero-sdk/mcp-events";
+
+const events = createMcpEventSubscriber({
+  name: "inbox",
+  server: { type: "http", url: "https://mail.example.com/mcp" },
+});
+const watch = await events.watch({
+  event: "email.received",
+  arguments: { from: "*@example.com" },
+  cursors: createFileMcpEventCursors(".loopzero/event-cursors.json"),
+  onEvent: async ({ eventId, data }) => handleMail(eventId, data),
+  onError: (error) => console.error(error),
+});
+// later
+await watch.close();
+await events.close();
+```
+
+- Push is used when the event offers it, else poll. Set `delivery` to choose. An event with neither rejects with `mcp_event_delivery_unsupported`.
+- The position is stored after `onEvent` returns, under the subscriber's `name`, the event and its arguments. A restart continues there, and may repeat the event it stopped in, so recognise one by `eventId`. Without `cursors` the position lives in memory.
+- An event that `onEvent` rejects three times goes to `onError` with code `mcp_event_not_handled`, and the watch moves on.
+- A failed poll, a stream that ends and a stream with no heartbeat are tried again from the same position, with a growing wait of up to a minute. `onGap` runs when the server could not resume and skipped events. `maxAgeMs` limits how far back it goes.
+- The server ends a watch by refusing the event, for example when access was taken back: `onError` gets `mcp_event_subscription_ended`.
+- `createFileMcpEventCursors` serves one process. For several, pass an object with `get` and `set` over your database.
+
+`subscribe` takes webhook deliveries instead:
 
 ```ts
 import { createMcpEventSubscriber } from "loopzero-sdk/mcp-events";
@@ -1374,7 +1422,7 @@ await events.close();
 - Each delivery is checked against its Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`), with five minutes of clock skew allowed. A bad signature gets `401`, and a retried `webhook-id` is answered `200` without calling `onEvent` again.
 - A subscription is renewed before the `refreshBefore` the server granted. A failed renewal goes to `onError` and is retried until the grant runs out.
 - A server that follows the extension accepts only HTTPS callbacks on public addresses, so `callbackOrigin` has to be a public HTTPS origin that reaches the receiver (`host` and `port` pick where it listens).
-- Poll and push delivery and replay cursors are not supported.
+- Webhook delivery does not store a position. Events sent while the receiver is down depend on the server's own retries.
 
 ## Reading the managed settings document
 

@@ -6,6 +6,7 @@
  *
  * @packageDocumentation
  */
+import type { InlineSkill } from "./create-skill.js";
 import { ConfigurationError, NetworkError } from "./errors.js";
 import {
   createMcpClient,
@@ -262,6 +263,10 @@ class Connection implements McpConnection, McpServerNotifications {
     }
   }
 
+  async skills(names?: readonly string[]): Promise<InlineSkill[]> {
+    return (await this.client.readSkills?.(names)) ?? [];
+  }
+
   close(): Promise<void> {
     return this.client.close();
   }
@@ -298,4 +303,31 @@ export function mcpNotifications(connection: McpConnection): McpServerNotificati
     );
   }
   return connection;
+}
+
+/** Options of {@link mcpSkills}. */
+export interface McpSkillsOptions {
+  /** Read only the skills of these names. Absent: every skill the server publishes. */
+  readonly names?: readonly string[];
+}
+
+/**
+ * The skills an MCP server publishes (the `io.modelcontextprotocol/skills` extension), ready for
+ * `skills: { inline }` of an agent. Each `SKILL.md` and the text files in its `references/` are read
+ * now and checked against the digest the server listed; its other files are not read. A skill that
+ * fails the check is left out with a line on stderr. A server without the extension gives none.
+ *
+ * Their text reaches the system prompt, so pass only a server you would take instructions from.
+ */
+export async function mcpSkills(
+  connection: McpConnection,
+  options: McpSkillsOptions = {},
+): Promise<InlineSkill[]> {
+  if (!(connection instanceof Connection)) {
+    throw new ConfigurationError(
+      "mcpSkills: this connection was not created by connectMcpServer, so its skills cannot be read",
+      { code: "mcp_skills_unavailable" },
+    );
+  }
+  return connection.skills(options.names);
 }
