@@ -59,6 +59,49 @@ const mailer = createOpenAIAgentTool({
 Pass `runner` to choose the model provider or the tracing of the OpenAI Agents SDK, which is on by default
 there.
 
+## Claude Code and Codex on this machine
+
+`loopzero-agent-adapters/cli` runs the `claude` and `codex` commands already installed and logged in on the
+machine. It needs neither of the SDKs above and takes no key: each tool uses the login its user gave it.
+
+```ts
+import { runClaudeCode, runCodex } from "loopzero-agent-adapters/cli";
+
+const env = { PATH: process.env.PATH!, HOME: process.env.HOME! };
+
+await runClaudeCode({
+  prompt: "Fix the broken example in docs/memory.md.",
+  cwd: "/srv/repo",
+  env,
+  allowedTools: ["Read", "Grep", "Edit"],
+});
+
+const review = await runCodex({
+  prompt: "Compare docs/memory.md with the code. Is every claim true?",
+  cwd: "/srv/repo",
+  env,
+  schema: {
+    type: "object",
+    properties: { approved: { type: "boolean" }, reason: { type: "string" } },
+    required: ["approved", "reason"],
+    additionalProperties: false,
+  },
+});
+console.log(review.output); // { approved: true, reason: "..." }
+```
+
+- The process gets only the `env` you pass.
+- Nobody is there to answer a permission question. Claude is refused any tool outside `allowedTools` that
+  would ask, and the commands Codex runs are read-only unless you pass `sandbox: "workspace-write"`.
+- The sandbox of Codex needs Linux user namespaces, which a container usually lacks. There, pass
+  `sandbox: "danger-full-access"` and let the container be the limit.
+- The settings and MCP servers of the checkout are not loaded in Claude Code, nor is the `config.toml` of the
+  user in Codex.
+- A run is stopped, with every process it started, when `signal` aborts or after `timeoutMs` (30 minutes).
+- A run that gives no answer rejects with a `CliAgentError`. Its `code` is `cli_agent_not_started`,
+  `cli_agent_failed`, `cli_agent_timed_out` or `cli_agent_invalid_output`.
+- `output` is parsed and not checked against `schema`. Check it before you act on it.
+
 ## Permissions
 
 `onPermissionRequest` is required, and creating the tool without it throws a `ConfigurationError`. One that
@@ -85,4 +128,5 @@ the last 1,000 conversations:
 
 The Claude half was run with the real Claude Code process against a local stand-in for the Messages API. The
 OpenAI half is tested with the real SDK over a model that answers from a list. Neither has been tried with a
-paid model.
+paid model. `runClaudeCode` was run with Claude Code 2.1.345 and a real model. `runCodex` is tested with a
+stand-in for the command.

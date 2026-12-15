@@ -26,6 +26,16 @@
         "default": "./dist/claude.cjs"
       }
     },
+    "./cli": {
+      "import": {
+        "types": "./dist/cli.d.ts",
+        "default": "./dist/cli.js"
+      },
+      "require": {
+        "types": "./dist/cli.d.cts",
+        "default": "./dist/cli.cjs"
+      }
+    },
     "./openai": {
       "import": {
         "types": "./dist/openai.d.ts",
