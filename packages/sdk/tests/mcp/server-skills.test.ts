@@ -3,6 +3,7 @@ import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Agent } from "../../src/agent.js";
 import { connectMcpServer, type McpConnection, mcpSkills } from "../../src/mcp.js";
+import { createTempWorkspace } from "../helpers/temp-workspace.js";
 
 const FILES = {
   "release/SKILL.md":
@@ -77,10 +78,12 @@ describe("the skills of an MCP server", () => {
 
   it("are offered by an agent like its own", async () => {
     const inline = await mcpSkills(await connected(FILES));
+    const { cwd, cleanup } = await createTempWorkspace();
+    cleanups.push(cleanup);
     const agent = await Agent.create({
       apiKey: `sk-${"x".repeat(20)}`,
       model: { id: "openai/gpt-4o-mini" },
-      local: { cwd: process.cwd(), settingSources: [] },
+      local: { cwd, settingSources: [] },
       skills: { inline },
     });
     cleanups.push(async () => agent.close());

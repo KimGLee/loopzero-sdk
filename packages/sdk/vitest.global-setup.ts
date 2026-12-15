@@ -24,26 +24,32 @@
  *
  * The check is a DELTA against the baseline taken at setup, not an absolute zero: the tree may
  * legitimately hold a `registry.json`, and demanding a pristine directory would make the gate fire
- * on a state no test created.
+ * on a state no test created. An entry written again counts as well: comparing names alone let a test
+ * that rewrote an existing `registry.json` pass on a used checkout and fail on a fresh one, in CI.
  */
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const WATCHED = [".loopzero/agents", ".loopzero/memory/sessions"] as const;
 
-async function snapshot(): Promise<Map<string, Set<string>>> {
-  const out = new Map<string, Set<string>>();
+/** The entries of each watched directory, with when each was last written. */
+async function snapshot(): Promise<Map<string, Map<string, number>>> {
+  const out = new Map<string, Map<string, number>>();
   for (const rel of WATCHED) {
     try {
-      out.set(rel, new Set(await readdir(resolve(rel))));
+      const entries = new Map<string, number>();
+      for (const name of await readdir(resolve(rel))) {
+        entries.set(name, (await stat(resolve(rel, name))).mtimeMs);
+      }
+      out.set(rel, entries);
     } catch {
-      out.set(rel, new Set()); // absent is the clean state, not an error
+      out.set(rel, new Map()); // absent is the clean state, not an error
     }
   }
   return out;
 }
 
-let baseline: Map<string, Set<string>>;
+let baseline: Map<string, Map<string, number>>;
 
 export async function setup(): Promise<void> {
   baseline = await snapshot();
@@ -51,14 +57,14 @@ export async function setup(): Promise<void> {
 
 export async function teardown(): Promise<void> {
   const after = await snapshot();
-  const added: string[] = [];
+  const written: string[] = [];
   for (const rel of WATCHED) {
-    const before = baseline.get(rel) ?? new Set<string>();
-    for (const name of after.get(rel) ?? new Set<string>()) {
-      if (!before.has(name)) added.push(`${rel}/${name}`);
+    const before = baseline.get(rel);
+    for (const [name, writtenAt] of after.get(rel) ?? []) {
+      if (before?.get(name) !== writtenAt) written.push(`${rel}/${name}`);
     }
   }
-  if (added.length === 0) return;
+  if (written.length === 0) return;
 
   // MEASURED 2026-09-01: a teardown that only THROWS does not fail the run. vitest catches it,
   // prints "error during close", and exits 0 — so the first version of this gate reported 82 stray
@@ -66,10 +72,10 @@ export async function teardown(): Promise<void> {
   // one layer up, and it is why the exit code is set explicitly rather than trusted to the throw.
   process.exitCode = 1;
 
-  const shown = added.slice(0, 10).join("\n  ");
+  const shown = written.slice(0, 10).join("\n  ");
   throw new Error(
-    `The suite wrote ${String(added.length)} new entries into the package working tree:\n  ${shown}` +
-      (added.length > 10 ? `\n  … and ${String(added.length - 10)} more` : "") +
+    `The suite wrote ${String(written.length)} entries into the package working tree:\n  ${shown}` +
+      (written.length > 10 ? `\n  … and ${String(written.length - 10)} more` : "") +
       "\n\nA test that creates an agent or enables memory without a temp cwd persists real session " +
       "state into packages/sdk/.loopzero/. It is invisible — .gitignore hides it from git status, " +
       "from diffs and from CI — which is how 540 MB accumulated before anyone measured it. Pass " +
