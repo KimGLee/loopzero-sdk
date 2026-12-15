@@ -54,7 +54,7 @@
     "loopzero-sdk": "workspace:*",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12"
   },
   "optionalDependencies": {
     "node-pty": "^1.1.0"

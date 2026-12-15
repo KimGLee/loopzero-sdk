@@ -556,16 +556,17 @@
     "@opentelemetry/sdk-logs": "^0.223.2",
     "@opentelemetry/sdk-metrics": "^2.12.1",
     "@opentelemetry/sdk-trace-base": "^2.12.1",
-    "loopzero-sdk-budget": "workspace:*",
     "@types/better-sqlite3": "^7.6.13",
     "@types/proper-lockfile": "^4.1.4",
     "@types/ws": "^8.18.0",
     "better-sqlite3": "^12.10.0",
     "fast-check": "^4.8.0",
+    "loopzero-sdk-budget": "workspace:*",
     "proper-lockfile": "^4.1.2",
     "sqlite-vec": "^0.1.9",
     "typedoc": "^0.28.19",
     "typescript": "^5.8.0",
+    "vitest": "^4.1.12",
     "ws": "^8.23.1"
   }
 }

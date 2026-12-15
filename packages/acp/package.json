@@ -67,7 +67,7 @@
     "loopzero-sdk": "workspace:*",
     "tsup": "^8.5.0",
     "typescript": "^5.8.0",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12"
   },
   "bin": {
     "loopzero-acp": "./bin/loopzero-acp.mjs"
