@@ -10,7 +10,7 @@
  * Internal module, not part of the public API.
  */
 
-import type { DatasetEntry, EvalRowResult } from "../../types/eval.js";
+import type { DatasetEntry, EvalRowResult, EvalScoreFailure } from "../../types/eval.js";
 
 /** Reserved metadata key: the original dataset-row index a trial belongs to. */
 export const TRIAL_INDEX_KEY = "__evalRowIndex";
@@ -109,6 +109,21 @@ function collapseGroup(index: number, group: EvalRowResult[], trials: number): E
   };
 }
 
+/** The dataset row a result belongs to: its own index, unless it is one trial of several. */
+function datasetIndexOf(row: EvalRowResult): number {
+  const tagged = row.metadata?.[TRIAL_INDEX_KEY];
+  return typeof tagged === "number" ? tagged : row.index;
+}
+
+/** Every score in `rows` that is there because the scorer threw. */
+export function scoreFailuresOf(rows: readonly EvalRowResult[]): EvalScoreFailure[] {
+  return rows.flatMap((row) =>
+    row.scores.flatMap(({ name, error }) =>
+      error === undefined ? [] : [{ index: datasetIndexOf(row), scorer: name, error }],
+    ),
+  );
+}
+
 /** Group per-trial rows by their original entry index and collapse each group. */
 export function collapseTrials(
   rows: ReadonlyArray<EvalRowResult>,
@@ -116,9 +131,7 @@ export function collapseTrials(
 ): EvalRowResult[] {
   const groups = new Map<number, EvalRowResult[]>();
   for (const row of rows) {
-    const meta = row.metadata as Record<string, unknown> | undefined;
-    const origIdx =
-      typeof meta?.[TRIAL_INDEX_KEY] === "number" ? (meta[TRIAL_INDEX_KEY] as number) : row.index;
+    const origIdx = datasetIndexOf(row);
     const arr = groups.get(origIdx) ?? [];
     arr.push(row);
     groups.set(origIdx, arr);

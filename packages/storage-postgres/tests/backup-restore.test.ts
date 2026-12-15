@@ -6,12 +6,14 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { MemoryContext, RunUsageRecord, SessionRecord } from "loopzero-sdk";
+import type { MemoryContext, RunUsageRecord, SDKAgent, SessionRecord } from "loopzero-sdk";
+import { runExperiment, saveDataset } from "loopzero-sdk/eval";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
   backupPostgresStore,
   PostgresBackupFormatError,
+  PostgresEvalStore,
   PostgresMemory,
   PostgresSchemaTooNewError,
   PostgresSessionStore,
@@ -70,6 +72,14 @@ async function fill(schemaName: string) {
   await memory.write("my car is red", ALICE);
   await memory.write("coffee at nine", ALICE);
   await usage.appendUsage(USAGE);
+  const evals = new PostgresEvalStore({ connectionString: PG_URL, schemaName });
+  await saveDataset(evals, "qa", [{ input: "a" }]);
+  await runExperiment({
+    ...EXPERIMENT,
+    store: evals,
+    agent: { agentId: "a", send: async () => ANSWERED } as unknown as SDKAgent,
+  });
+  await evals.dispose();
   await tasks.insert({
     id: "task-b",
     kind: "cron",
@@ -79,6 +89,14 @@ async function fill(schemaName: string) {
   });
   for (const s of [sessions, memory, usage, tasks]) await s.dispose();
 }
+
+const ANSWERED = { wait: async () => ({ status: "finished", result: "yes" }) };
+const EXPERIMENT = {
+  id: "e-b",
+  name: "nightly",
+  dataset: { name: "qa" },
+  scorers: [() => ({ score: 1 })],
+};
 
 describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
   it("restores every family into a fresh schema, readable through the stores", async () => {
@@ -105,6 +123,9 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
       memory_embeddings: 2,
       usage_records: 1,
       tasks: 1,
+      eval_datasets: 1,
+      eval_experiments: 1,
+      eval_rows: 1,
     });
     expect(restored.rows).toEqual(written.rows);
     const sessions = new PostgresSessionStore({ connectionString: PG_URL, schemaName: target });
@@ -115,6 +136,7 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
     });
     const usage = new PostgresUsageStore({ connectionString: PG_URL, schemaName: target });
     const tasks = new PostgresTaskStore({ connectionString: PG_URL, schemaName: target });
+    const evals = new PostgresEvalStore({ connectionString: PG_URL, schemaName: target });
     try {
       expect((await sessions.readRecords("agent-b")).map((r) => JSON.stringify(r))).toEqual([
         JSON.stringify(RECORD),
@@ -127,6 +149,8 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
       ]);
       expect(await usage.list()).toEqual([USAGE]);
       expect((await tasks.get("task-b"))?.finishedAt).toBe(9);
+      expect(await evals.listExperiments()).toMatchObject([{ id: "e-b", datasetVersion: 1 }]);
+      expect(await evals.listRows("e-b")).toMatchObject([{ input: "a", output: "yes" }]);
       // Sequences moved past the restored rows: a new append lands after them.
       await sessions.appendRecords("agent-b", [{ ...RECORD, uuid: "u-3", parentUuid: "u-2" }]);
       expect((await sessions.readRecords("agent-b")).map((r) => r.uuid)).toEqual([
@@ -135,7 +159,7 @@ describe.skipIf(NO_PG)("backupPostgresStore and restorePostgresStore", () => {
         "u-3",
       ]);
     } finally {
-      for (const s of [sessions, memory, usage, tasks]) await s.dispose();
+      for (const s of [sessions, memory, usage, tasks, evals]) await s.dispose();
     }
   });
 

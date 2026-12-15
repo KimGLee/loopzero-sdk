@@ -41,7 +41,7 @@ import {
 } from "./row-attempt.js";
 import { acquireSingleFlight, releaseSingleFlight } from "./single-flight.js";
 import { startEvalRunSpan } from "./telemetry.js";
-import { collapseTrials, expandForTrials } from "./trials.js";
+import { collapseTrials, expandForTrials, scoreFailuresOf } from "./trials.js";
 
 /**
  * EC-4: every hook invocation is wrapped here. User code throwing in
@@ -81,7 +81,16 @@ function normalizeScorers(input: ReadonlyArray<Scorer | NamedScorer>): Normalize
  */
 interface RowSink {
   isResumed(entry: DatasetEntry, index: number): boolean;
-  finalize(row: EvalRowResult): EvalRowResult;
+  finalize(row: EvalRowResult): Promise<EvalRowResult>;
+  /** Each row has to be out before the run ends, so the rows cannot go through one batch. */
+  readonly durable: boolean;
+}
+
+/** Where an experiment keeps its rows. A row it cannot save ends the run. */
+export interface RowJournal {
+  readonly runId: string;
+  has(index: number): boolean;
+  save(row: EvalRowResult): Promise<void>;
 }
 
 /**
@@ -125,38 +134,41 @@ function appendRowSafely(path: string, row: EvalRowResult): void {
 function makeRowSink(
   persist: EvalPersistOptions | undefined,
   classify: ((row: EvalRowResult) => string) | undefined,
+  journal: RowJournal | undefined,
 ): RowSink {
   const doneKeys = persist !== undefined ? computeDoneKeys(persist) : new Set<string>();
   return {
+    durable: persist !== undefined || journal !== undefined,
     isResumed(entry, index) {
+      if (journal?.has(index) === true) return true;
       if (persist === undefined || doneKeys.size === 0) return false;
       return doneKeys.has(persist.key(probeRow(entry, index)));
     },
-    finalize(row) {
+    async finalize(row) {
       const outcome = classify?.(row);
       const finalRow = outcome !== undefined ? { ...row, outcome } : row;
       if (persist !== undefined) appendRowSafely(persist.path, finalRow);
+      await journal?.save(finalRow);
       return finalRow;
     },
   };
 }
+
+type RowScore = EvalRowResult["scores"][number];
 
 async function applyScorer(
   scorer: NormalizedScorer,
   output: string,
   expected: unknown,
   context: ScoreContext,
-): Promise<{ name: string; score: number; reason?: string }> {
+): Promise<RowScore> {
   let raw: Score;
   try {
     const result = scorer.score(output, expected, context);
     raw = result instanceof Promise ? await result : result;
   } catch (err) {
-    return {
-      name: scorer.name,
-      score: 0,
-      reason: `scorer_threw: ${err instanceof Error ? err.message : String(err)}`,
-    };
+    const error = err instanceof Error ? err.message : String(err);
+    return { name: scorer.name, score: 0, reason: `scorer_threw: ${error}`, error };
   }
   const clamped = clampScore(raw);
   return clamped.reason === undefined
@@ -167,7 +179,7 @@ async function applyScorer(
 function rowFromBatchResult(
   entry: DatasetEntry,
   batchResult: BatchResult,
-  scorerResults: ReadonlyArray<{ name: string; score: number; reason?: string }>,
+  scorerResults: readonly RowScore[],
   index: number,
 ): EvalRowResult {
   const meanScore =
@@ -252,7 +264,7 @@ async function runManualSlot(
   const entry = entries[idx];
   if (entry === undefined) return;
   if (sink.isResumed(entry, idx)) return; // M6-1: already persisted successfully
-  const row = sink.finalize(await runOneEntry(ctx, spec, entry, idx));
+  const row = await sink.finalize(await runOneEntry(ctx, spec, entry, idx));
   rows[idx] = row;
   onRow(row, idx);
 }
@@ -272,7 +284,12 @@ async function runRowsManually(ctx: EvalRunContext, spec: AgentSpec): Promise<Ev
       if (signal?.aborted === true) return;
       const idx = state.cursor;
       state.cursor += 1;
-      await runManualSlot(ctx, spec, idx, rows);
+      try {
+        await runManualSlot(ctx, spec, idx, rows);
+      } catch (err) {
+        state.cursor = entries.length; // no worker starts a row nobody can keep
+        throw err;
+      }
     }
   };
 
@@ -308,7 +325,7 @@ async function runOneEntry(
   const t0 = Date.now();
   const { output, errorMsg, toolCalls, conversation } = await executeAgent(spec, entry, ctx.policy);
   const durationMs = Date.now() - t0;
-  const scoreEntries: Array<{ name: string; score: number; reason?: string }> = [];
+  const scoreEntries: RowScore[] = [];
   if (errorMsg === undefined) {
     const context = contextFor(entry, toolCalls, conversation);
     for (const scorer of scorers) {
@@ -341,8 +358,8 @@ async function scoreBatchOutput(
   entry: DatasetEntry,
   scorers: ReadonlyArray<NormalizedScorer>,
   collectors: ReadonlyMap<string, Promise<ScoredToolCall[]>>,
-): Promise<Array<{ name: string; score: number; reason?: string }>> {
-  const scoreEntries: Array<{ name: string; score: number; reason?: string }> = [];
+): Promise<RowScore[]> {
+  const scoreEntries: RowScore[] = [];
   if (br?.ok !== true) return scoreEntries;
   const output = br.result?.result ?? "";
   const toolCalls = (await collectors.get(br.result.id)) ?? [];
@@ -411,7 +428,7 @@ async function runRowsViaBatch(
     const br = batchResults[i];
     if (slot === undefined || br === undefined) continue;
     const scoreEntries = await scoreBatchOutput(br, slot.entry, scorers, collectors);
-    const row = sink.finalize(rowFromBatchResult(slot.entry, br, scoreEntries, slot.index));
+    const row = await sink.finalize(rowFromBatchResult(slot.entry, br, scoreEntries, slot.index));
     rows.push(row);
     onRow(row, slot.index);
   }
@@ -421,7 +438,7 @@ async function runRowsViaBatch(
 /**
  * Pick the strategy: an Agent instance or factory cannot go through `Agent.batch` (which needs
  * `AgentOptions` to create fresh agents), and neither can a row policy or a row of several messages,
- * which the batch cannot apply; they take the hand-rolled bounded loop. Everything else about the
+ * which the batch cannot apply, nor rows to save as they end, which it returns together; they take the hand-rolled bounded loop. Everything else about the
  * run is the context.
  */
 function runRows(ctx: EvalRunContext, agent: EvalOptions["agent"]): Promise<EvalRowResult[]> {
@@ -429,7 +446,7 @@ function runRows(ctx: EvalRunContext, agent: EvalOptions["agent"]): Promise<Eval
     return runRowsManually(ctx, agent as AgentSpec);
   }
   const agentOptions = makeAgentForBatch(agent, ctx.entries);
-  return hasRowPolicy(ctx.policy) || ctx.entries.some(hasFollowUps)
+  return ctx.sink.durable || hasRowPolicy(ctx.policy) || ctx.entries.some(hasFollowUps)
     ? runRowsManually(ctx, ownedFactoryFor(agentOptions))
     : runRowsViaBatch(ctx, agentOptions);
 }
@@ -437,9 +454,12 @@ function runRows(ctx: EvalRunContext, agent: EvalOptions["agent"]): Promise<Eval
 export async function runEval(
   options: EvalOptions,
   runOpts: EvalRunOptions | undefined,
+  journal?: RowJournal,
 ): Promise<EvalRun> {
-  acquireSingleFlight(options.name);
-  const id = randomUUID();
+  const id = journal?.runId ?? randomUUID();
+  // Two experiments may share a name: their ids tell them apart.
+  const flight = journal === undefined ? options.name : `experiment ${id}`;
+  acquireSingleFlight(flight);
   const startedAt = Date.now();
   const entries = await materializeDataset(options.dataset);
   const materialized: DatasetEntry[] = entries.map((e) => ({ ...e }));
@@ -464,7 +484,7 @@ export async function runEval(
       safeHook(() => hooks?.afterRow?.(row, i));
     };
     // M6-1: durable per-row persist + resume + classify (no-op when unset).
-    const sink = makeRowSink(runOpts?.persist, runOpts?.classify);
+    const sink = makeRowSink(runOpts?.persist, runOpts?.classify, journal);
 
     const policy: RowPolicy = {
       timeoutMs: options.itemTimeoutMs,
@@ -493,6 +513,7 @@ export async function runEval(
       durationMs: endedAt - startedAt,
       aggregate,
       rows: finalRows,
+      scoreFailures: scoreFailuresOf(rows),
       ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
     };
     safeHook(() => hooks?.afterRun?.(run));
@@ -504,6 +525,6 @@ export async function runEval(
     return run;
   } finally {
     span.end();
-    releaseSingleFlight(options.name);
+    releaseSingleFlight(flight);
   }
 }

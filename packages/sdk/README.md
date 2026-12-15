@@ -1040,6 +1040,42 @@ that `aggregate.tokensInTotal` does not count.
   [0, 1]. **1 judge call per row.**
 - A judge reply that is not the expected JSON scores 0 with reason `judge_unparseable`.
 
+### Dataset versions and experiments
+
+`runExperiment` is an eval that a store remembers: which version of the dataset it ran on, which version
+of each scorer graded it, and every row as it ends.
+
+```ts
+import { FileEvalStore, runExperiment, saveDataset, Scorers } from "loopzero-sdk/eval";
+
+const store = new FileEvalStore(".evals");
+await saveDataset(store, "support", [{ input: "How do I reset my password?", expected: "the login page" }]);
+
+const run = await runExperiment({
+  id: "nightly-42",
+  name: "nightly",
+  store,
+  dataset: { name: "support", version: 1 }, // without `version`, the latest
+  scorers: [Scorers.containsExpected()],
+  agent: { /* AgentOptions */ },
+});
+```
+
+- `saveDataset` gives the entries the next version number, or returns the latest version when nothing
+  changed. Old versions stay, so an experiment can run again on the rows it had.
+- The same `id` continues an experiment, in this process or in another one that reaches the store. Rows
+  already stored are kept; the missing ones and those that ended in error run. In a queue worker, use the
+  job's id: a job delivered again goes on from where it stopped. `run.complete` says whether every row is in.
+- An experiment continues only with the dataset, trials and scorers it started with; anything else throws
+  `experiment_mismatch`. A scorer counts as changed when its code or, for `Scorers.*`, its options change.
+  Set `version` on a scorer that also depends on something outside its own code.
+- `InMemoryEvalStore` keeps everything in the process, `FileEvalStore` in a directory, and
+  `PostgresEvalStore` from `loopzero-storage-postgres` in a database.
+- Two processes running the same id at once cost twice the calls, and the first answer to each row stands.
+
+A scorer that throws counts as 0. `run.scoreFailures` lists each of those with its row and error, on every
+eval, so a judge that was down does not read as a bad agent.
+
 ### Evals in a vitest suite
 
 `loopzero-sdk/eval/vitest` has matchers that fail a test below a limit:

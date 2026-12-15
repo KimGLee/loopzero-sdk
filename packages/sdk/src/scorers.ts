@@ -14,6 +14,7 @@
  */
 
 import type { ZodType, z } from "zod";
+import { rememberOptions } from "./internal/eval/scorer-version.js";
 
 import { openRouterMemoryEmbeddingProviderAdapter } from "./internal/memory/adapters/openrouter-embedding.js";
 import type { EmbeddingRuntime } from "./internal/memory/embedding-adapter.js";
@@ -602,6 +603,8 @@ export const Scorers = {
     );
   },
 };
+
+rememberOptions(Scorers);
 
 /**
  * A pass/fail check over the run's tool calls: `failure` returns the reason a run fails, or

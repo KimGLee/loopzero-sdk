@@ -95,6 +95,20 @@ const matches = await store.query("docs", { vector: question, limit: 5, filter: 
 - `backupPostgresStore` leaves these tables out. Embed the documents again, or back them up with
   `pg_dump`.
 
+## Datasets and experiments
+
+`PostgresEvalStore` keeps what [`runExperiment`](../sdk/README.md) records: the versions of a dataset,
+each experiment and its rows. Any process on the same database continues an experiment by its id.
+
+```ts
+import { runExperiment, saveDataset } from "loopzero-sdk/eval";
+import { PostgresEvalStore } from "loopzero-storage-postgres";
+
+const store = new PostgresEvalStore({ connectionString: process.env.DATABASE_URL });
+await saveDataset(store, "support", [{ input: "How do I reset my password?" }]);
+await runExperiment({ id: "nightly-42", name: "nightly", store, dataset: { name: "support" }, scorers, agent });
+```
+
 ## Memory search index
 
 `PostgresMemoryIndexStore` keeps the SDK's memory index, the one behind `memory_search` and
@@ -168,9 +182,8 @@ Every store takes `connectionString` or `pool` (a `pg.Pool` you own; the store n
 did not open) and `schemaName` (default `loopzero`). Stores of different families can share one
 schema and one pool.
 
-Each family (sessions, memory, memory vectors, memory index, memory index vectors, usage, tasks)
-has its own migration ledger in the
-schema, applied on first use under an advisory lock. A database migrated by a newer release fails
+Each family (sessions, memory, memory vectors, memory index, memory index vectors, usage, tasks, workflows,
+vectors, evals) has its own migration ledger in the schema, applied on first use under an advisory lock. A database migrated by a newer release fails
 with `PostgresSchemaTooNewError`, and a migration recorded under a different name fails with
 `PostgresSchemaDriftError`; both carry the `family`.
 

@@ -13,7 +13,7 @@
  * (getloopscale/loopzero-sdk#283 records the same trap on a declaration).
  */
 
-import type { ZodType } from "zod";
+import { type ZodType, z } from "zod";
 
 import type { ModelSelection } from "../../types/agent.js";
 import type { Score } from "../../types/eval.js";
@@ -162,4 +162,18 @@ export async function judgeJson<T>(
   const parsed = schema.safeParse(extractJson(judgement.text));
   if (!parsed.success) return { ok: false, score: { score: 0, reason: "judge_unparseable" } };
   return { ok: true, value: parsed.data };
+}
+
+const scoreSchema = z.object({ score: z.number().finite(), reason: z.string().optional() });
+
+/** One call to a judge that replies `{ score, reason? }`, with the score held to [0, 1]. */
+export async function judgeScore(
+  prompt: string,
+  options: LlmJudgeTransportOptions,
+): Promise<Score> {
+  const judged = await judgeJson(prompt, options, scoreSchema);
+  if (!judged.ok) return judged.score;
+  const score = Math.max(0, Math.min(1, judged.value.score));
+  const reason = judged.value.reason;
+  return reason === undefined ? { score } : { score, reason };
 }

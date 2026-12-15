@@ -1,16 +1,12 @@
 /** Judged trajectory scorer: one call rates whether the ordered tool calls were a reasonable path. */
 
-import { z } from "zod";
-
 import type { Score, ScoreContext } from "../../types/eval.js";
-import { judgeJson, type LlmJudgeTransportOptions } from "./llm-judge.js";
+import { judgeScore, type LlmJudgeTransportOptions } from "./llm-judge.js";
 
 export interface JudgedTrajectoryOptions extends LlmJudgeTransportOptions {
   /** What the run was supposed to achieve. Defaults to the row's input. */
   readonly goal?: string;
 }
-
-const replySchema = z.object({ score: z.number().finite(), reason: z.string().optional() });
 
 function describeCalls(context: ScoreContext | undefined): string[] {
   const calls = context?.toolCalls ?? [];
@@ -45,14 +41,10 @@ function trajectoryPrompt(
   ].join("\n");
 }
 
-export async function scoreJudgedTrajectory(
+export function scoreJudgedTrajectory(
   options: JudgedTrajectoryOptions,
   output: string,
   context: ScoreContext | undefined,
 ): Promise<Score> {
-  const judged = await judgeJson(trajectoryPrompt(options, output, context), options, replySchema);
-  if (!judged.ok) return judged.score;
-  const score = Math.max(0, Math.min(1, judged.value.score));
-  const reason = judged.value.reason;
-  return reason === undefined ? { score } : { score, reason };
+  return judgeScore(trajectoryPrompt(options, output, context), options);
 }

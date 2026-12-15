@@ -22,6 +22,7 @@ export {
   PostgresDeliveryLedger,
   type PostgresDeliveryLedgerOptions,
 } from "./postgres-delivery-ledger.js";
+export { PostgresEvalStore, type PostgresEvalStoreOptions } from "./postgres-eval-store.js";
 export {
   type ImportedMemoryFact,
   POSTGRES_MEMORY_ADAPTER_ID,

@@ -5,8 +5,8 @@ declare const sdkAgent: SDKAgent;
 declare const run: Run;
 
 // Compile-time: the full types satisfy the narrow ones with no cast.
-export const agentFromSdk = (): AgentLike => sdkAgent;
-export const runFromSdk = (): RunLike => run;
+const agentFromSdk = (): AgentLike => sdkAgent;
+const runFromSdk = (): RunLike => run;
 
 // Compile-time: a minimal fake (agentId + send only) is an AgentLike.
 const fakeRun: RunLike = {
@@ -21,13 +21,15 @@ const fakeAgent: AgentLike = {
 };
 
 // Compile-time: a "completed" status is not a RunStatus.
-export const badRun: RunLike = {
+const badRun: RunLike = {
   status: "finished",
   stream: async function* () {},
   // @ts-expect-error "completed" is not a RunResult status
   wait: async () => ({ id: "r2", status: "completed" }),
   cancel: async () => {},
 };
+
+void [agentFromSdk, runFromSdk, badRun];
 
 describe("AgentLike / RunLike", () => {
   it("a minimal fake agent works through the narrow port", async () => {

@@ -1,4 +1,5 @@
 import {
+  EVAL_TRACK,
   MEMORY_TRACK,
   MEMORY_VECTOR_TRACK,
   TASK_TRACK,
@@ -116,6 +117,26 @@ export const BACKUP_FAMILIES: readonly BackupFamily[] = [
         columns: ["seq", "run_id", "entry"],
         key: ["seq"],
         serial: "seq",
+      },
+    ],
+  },
+  {
+    track: EVAL_TRACK,
+    tables: [
+      {
+        name: "eval_datasets",
+        columns: ["dataset", "version", "record"],
+        key: ["dataset", "version"],
+      },
+      {
+        name: "eval_experiments",
+        columns: ["experiment_id", "name", "dataset", "started_at", "record"],
+        key: ["experiment_id"],
+      },
+      {
+        name: "eval_rows",
+        columns: ["experiment_id", "row_index", "failed", "record"],
+        key: ["experiment_id", "row_index"],
       },
     ],
   },

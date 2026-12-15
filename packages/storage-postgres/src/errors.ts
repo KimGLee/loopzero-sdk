@@ -86,7 +86,9 @@ export type PostgresStorageOperation =
   | "writeWorkflow"
   | "readWorkflow"
   | "writeVectors"
-  | "searchVectors";
+  | "searchVectors"
+  | "writeEval"
+  | "readEval";
 
 /**
  * A query against PostgreSQL failed: the server is unreachable, the credentials were refused, or

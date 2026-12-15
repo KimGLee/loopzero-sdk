@@ -140,8 +140,11 @@ export class Eval {
 export { assertEval, EvalThresholdError } from "./internal/eval/assert.js";
 // M6-4: capture an agent's code change as a gradeable artifact (git diff + reverse apply-check).
 export { captureArtifact } from "./internal/eval/code-runner.js";
+export { FileEvalStore, InMemoryEvalStore } from "./internal/eval/eval-stores.js";
+export { runExperiment, saveDataset } from "./internal/eval/experiment.js";
 export { EvalAlreadyRunningError } from "./internal/eval/single-flight.js";
 // M6-5: generic JSONL dataset loader (schema delegated to the caller's `map`, ADR D3).
 export { JsonlParseError, loadJsonl } from "./internal/persistence/jsonl.js";
 export { Scorers } from "./scorers.js";
 export type * from "./types/eval.js";
+export type * from "./types/experiment.js";

@@ -204,3 +204,24 @@ export const VECTOR_TRACK: MigrationTrack = {
     },
   ],
 };
+
+/**
+ * Evals (`EvalStore`): dataset versions, experiments and their rows. The records are JSON text, so
+ * they read back as they were written; the columns beside them are what a query selects on.
+ */
+export const EVAL_TRACK: MigrationTrack = {
+  family: "evals",
+  ledgerTable: "eval_schema_migrations",
+  migrations: [
+    {
+      version: 1,
+      name: "eval_experiments",
+      statements: (s) => [
+        `CREATE TABLE ${s}.eval_datasets (dataset TEXT NOT NULL, version INTEGER NOT NULL, record TEXT NOT NULL, PRIMARY KEY (dataset, version))`,
+        `CREATE TABLE ${s}.eval_experiments (experiment_id TEXT PRIMARY KEY, name TEXT NOT NULL, dataset TEXT NOT NULL, started_at BIGINT NOT NULL, record TEXT NOT NULL)`,
+        `CREATE INDEX eval_experiments_latest ON ${s}.eval_experiments (started_at DESC)`,
+        `CREATE TABLE ${s}.eval_rows (experiment_id TEXT NOT NULL REFERENCES ${s}.eval_experiments (experiment_id) ON DELETE CASCADE, row_index INTEGER NOT NULL, failed BOOLEAN NOT NULL, record TEXT NOT NULL, PRIMARY KEY (experiment_id, row_index))`,
+      ],
+    },
+  ],
+};

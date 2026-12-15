@@ -2136,6 +2136,10 @@
         "tier": "stable",
         "declaration": "interface DatasetEntry {\n    readonly input: string;\n    readonly followUps?: readonly string[];\n    readonly expected?: unknown;\n    readonly metadata?: Record<string, unknown>;\n}"
       },
+      "DatasetVersion": {
+        "tier": "stable",
+        "declaration": "interface DatasetVersion {\n    readonly dataset: string;\n    readonly version: number;\n    readonly entries: readonly DatasetEntry[];\n    readonly createdAt: number;\n}"
+      },
       "Eval": {
         "tier": "stable",
         "declaration": "declare class Eval {\n    private readonly options;\n    private constructor();\n    static create(options: EvalOptions): Eval;\n    run(runOpts?: EvalRunOptions): Promise<EvalRun>;\n}"
@@ -2166,15 +2170,23 @@
       },
       "EvalRowResult": {
         "tier": "stable",
-        "declaration": "interface EvalRowResult {\n    readonly index: number;\n    readonly input: string;\n    readonly output: string;\n    readonly followUps?: readonly string[];\n    readonly conversation?: readonly ConversationMessage[];\n    readonly expected?: unknown;\n    readonly scores: ReadonlyArray<{\n        readonly name: string;\n        readonly reason?: string;\n        readonly score: number;\n    }>;\n    readonly meanScore: number;\n    readonly durationMs: number;\n    readonly tokensIn?: number;\n    readonly tokensOut?: number;\n    readonly error?: string;\n    readonly metadata?: Record<string, unknown>;\n    readonly outcome?: string;\n    readonly trialCount?: number;\n    readonly artifact?: {\n        readonly applies: boolean;\n        readonly diff: string;\n    };\n}"
+        "declaration": "interface EvalRowResult {\n    readonly index: number;\n    readonly input: string;\n    readonly output: string;\n    readonly followUps?: readonly string[];\n    readonly conversation?: readonly ConversationMessage[];\n    readonly expected?: unknown;\n    readonly scores: ReadonlyArray<{\n        readonly error?: string;\n        readonly name: string;\n        readonly reason?: string;\n        readonly score: number;\n    }>;\n    readonly meanScore: number;\n    readonly durationMs: number;\n    readonly tokensIn?: number;\n    readonly tokensOut?: number;\n    readonly error?: string;\n    readonly metadata?: Record<string, unknown>;\n    readonly outcome?: string;\n    readonly trialCount?: number;\n    readonly artifact?: {\n        readonly applies: boolean;\n        readonly diff: string;\n    };\n}"
       },
       "EvalRun": {
         "tier": "stable",
-        "declaration": "interface EvalRun {\n    readonly id: string;\n    readonly name: string;\n    readonly startedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n    readonly aggregate: EvalAggregate;\n    readonly rows: ReadonlyArray<EvalRowResult>;\n    readonly metadata?: Record<string, unknown>;\n}"
+        "declaration": "interface EvalRun {\n    readonly id: string;\n    readonly name: string;\n    readonly startedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n    readonly aggregate: EvalAggregate;\n    readonly rows: ReadonlyArray<EvalRowResult>;\n    readonly scoreFailures?: readonly EvalScoreFailure[];\n    readonly metadata?: Record<string, unknown>;\n}"
       },
       "EvalRunOptions": {
         "tier": "stable",
         "declaration": "interface EvalRunOptions {\n    readonly signal?: AbortSignal;\n    readonly persist?: EvalPersistOptions;\n    readonly classify?: (row: EvalRowResult) => string;\n}"
+      },
+      "EvalScoreFailure": {
+        "tier": "stable",
+        "declaration": "interface EvalScoreFailure {\n    readonly index: number;\n    readonly scorer: string;\n    readonly error: string;\n}"
+      },
+      "EvalStore": {
+        "tier": "stable",
+        "declaration": "interface EvalStore {\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: {\n        readonly aggregate: EvalAggregate;\n        readonly endedAt: number;\n    }): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
       },
       "EvalThresholdError": {
         "tier": "stable",
@@ -2188,13 +2200,37 @@
         "tier": "stable",
         "declaration": "interface EvalThresholds {\n    readonly minMeanScore?: number;\n    readonly minPassRatio?: number;\n    readonly maxErrorRatio?: number;\n    readonly perScorer?: Readonly<Record<string, number>>;\n}"
       },
+      "ExperimentOptions": {
+        "tier": "stable",
+        "declaration": "interface ExperimentOptions extends Omit<EvalOptions, \"dataset\">, Pick<EvalRunOptions, \"classify\" | \"signal\"> {\n    readonly store: EvalStore;\n    readonly dataset: {\n        readonly name: string;\n        readonly version?: number;\n    };\n    readonly id?: string;\n}"
+      },
+      "ExperimentQuery": {
+        "tier": "stable",
+        "declaration": "interface ExperimentQuery {\n    readonly name?: string;\n    readonly dataset?: string;\n    readonly limit?: number;\n}"
+      },
+      "ExperimentRecord": {
+        "tier": "stable",
+        "declaration": "interface ExperimentRecord {\n    readonly id: string;\n    readonly name: string;\n    readonly dataset: string;\n    readonly datasetVersion: number;\n    readonly scorers: ReadonlyArray<{\n        readonly name: string;\n        readonly version: string;\n    }>;\n    readonly trials: number;\n    readonly metadata?: Record<string, unknown>;\n    readonly startedAt: number;\n    readonly endedAt?: number;\n    readonly aggregate?: EvalAggregate;\n}"
+      },
+      "ExperimentRun": {
+        "tier": "stable",
+        "declaration": "interface ExperimentRun extends EvalRun {\n    readonly dataset: {\n        readonly name: string;\n        readonly version: number;\n    };\n    readonly scorers: ExperimentRecord[\"scorers\"];\n    readonly complete: boolean;\n}"
+      },
+      "FileEvalStore": {
+        "tier": "stable",
+        "declaration": "declare class FileEvalStore implements EvalStore {\n    private readonly dir;\n    constructor(dir: string);\n    private datasetDir;\n    private experimentDir;\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: Required<Pick<ExperimentRecord, \"aggregate\" | \"endedAt\">>): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
+      },
+      "InMemoryEvalStore": {
+        "tier": "stable",
+        "declaration": "declare class InMemoryEvalStore implements EvalStore {\n    private readonly datasets;\n    private readonly experiments;\n    private readonly rows;\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: Required<Pick<ExperimentRecord, \"aggregate\" | \"endedAt\">>): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
+      },
       "JsonlParseError": {
         "tier": "stable",
         "declaration": "declare class JsonlParseError extends LoopZeroAgentError {\n    readonly line: number;\n    readonly name = \"JsonlParseError\";\n    constructor(message: string, line: number);\n}"
       },
       "NamedScorer": {
         "tier": "stable",
-        "declaration": "interface NamedScorer {\n    readonly name: string;\n    readonly score: Scorer;\n}"
+        "declaration": "interface NamedScorer {\n    readonly name: string;\n    readonly score: Scorer;\n    readonly version?: string;\n}"
       },
       "PerScorerStats": {
         "tier": "stable",
@@ -2235,6 +2271,14 @@
       "loadJsonl": {
         "tier": "stable",
         "declaration": "declare function loadJsonl<T = Record<string, unknown>>(path: string, opts?: {\n    map?: (raw: Record<string, unknown>, lineNumber: number) => T;\n    tolerateTrailingPartialLine?: boolean;\n}): T[];"
+      },
+      "runExperiment": {
+        "tier": "stable",
+        "declaration": "declare function runExperiment(options: ExperimentOptions): Promise<ExperimentRun>;"
+      },
+      "saveDataset": {
+        "tier": "stable",
+        "declaration": "declare function saveDataset(store: EvalStore, dataset: string, entries: readonly DatasetEntry[]): Promise<DatasetVersion>;"
       }
     },
     "./eval#require": {
@@ -2250,6 +2294,10 @@
         "tier": "stable",
         "declaration": "interface DatasetEntry {\n    readonly input: string;\n    readonly followUps?: readonly string[];\n    readonly expected?: unknown;\n    readonly metadata?: Record<string, unknown>;\n}"
       },
+      "DatasetVersion": {
+        "tier": "stable",
+        "declaration": "interface DatasetVersion {\n    readonly dataset: string;\n    readonly version: number;\n    readonly entries: readonly DatasetEntry[];\n    readonly createdAt: number;\n}"
+      },
       "Eval": {
         "tier": "stable",
         "declaration": "declare class Eval {\n    private readonly options;\n    private constructor();\n    static create(options: EvalOptions): Eval;\n    run(runOpts?: EvalRunOptions): Promise<EvalRun>;\n}"
@@ -2280,15 +2328,23 @@
       },
       "EvalRowResult": {
         "tier": "stable",
-        "declaration": "interface EvalRowResult {\n    readonly index: number;\n    readonly input: string;\n    readonly output: string;\n    readonly followUps?: readonly string[];\n    readonly conversation?: readonly ConversationMessage[];\n    readonly expected?: unknown;\n    readonly scores: ReadonlyArray<{\n        readonly name: string;\n        readonly reason?: string;\n        readonly score: number;\n    }>;\n    readonly meanScore: number;\n    readonly durationMs: number;\n    readonly tokensIn?: number;\n    readonly tokensOut?: number;\n    readonly error?: string;\n    readonly metadata?: Record<string, unknown>;\n    readonly outcome?: string;\n    readonly trialCount?: number;\n    readonly artifact?: {\n        readonly applies: boolean;\n        readonly diff: string;\n    };\n}"
+        "declaration": "interface EvalRowResult {\n    readonly index: number;\n    readonly input: string;\n    readonly output: string;\n    readonly followUps?: readonly string[];\n    readonly conversation?: readonly ConversationMessage[];\n    readonly expected?: unknown;\n    readonly scores: ReadonlyArray<{\n        readonly error?: string;\n        readonly name: string;\n        readonly reason?: string;\n        readonly score: number;\n    }>;\n    readonly meanScore: number;\n    readonly durationMs: number;\n    readonly tokensIn?: number;\n    readonly tokensOut?: number;\n    readonly error?: string;\n    readonly metadata?: Record<string, unknown>;\n    readonly outcome?: string;\n    readonly trialCount?: number;\n    readonly artifact?: {\n        readonly applies: boolean;\n        readonly diff: string;\n    };\n}"
       },
       "EvalRun": {
         "tier": "stable",
-        "declaration": "interface EvalRun {\n    readonly id: string;\n    readonly name: string;\n    readonly startedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n    readonly aggregate: EvalAggregate;\n    readonly rows: ReadonlyArray<EvalRowResult>;\n    readonly metadata?: Record<string, unknown>;\n}"
+        "declaration": "interface EvalRun {\n    readonly id: string;\n    readonly name: string;\n    readonly startedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n    readonly aggregate: EvalAggregate;\n    readonly rows: ReadonlyArray<EvalRowResult>;\n    readonly scoreFailures?: readonly EvalScoreFailure[];\n    readonly metadata?: Record<string, unknown>;\n}"
       },
       "EvalRunOptions": {
         "tier": "stable",
         "declaration": "interface EvalRunOptions {\n    readonly signal?: AbortSignal;\n    readonly persist?: EvalPersistOptions;\n    readonly classify?: (row: EvalRowResult) => string;\n}"
+      },
+      "EvalScoreFailure": {
+        "tier": "stable",
+        "declaration": "interface EvalScoreFailure {\n    readonly index: number;\n    readonly scorer: string;\n    readonly error: string;\n}"
+      },
+      "EvalStore": {
+        "tier": "stable",
+        "declaration": "interface EvalStore {\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: {\n        readonly aggregate: EvalAggregate;\n        readonly endedAt: number;\n    }): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
       },
       "EvalThresholdError": {
         "tier": "stable",
@@ -2302,13 +2358,37 @@
         "tier": "stable",
         "declaration": "interface EvalThresholds {\n    readonly minMeanScore?: number;\n    readonly minPassRatio?: number;\n    readonly maxErrorRatio?: number;\n    readonly perScorer?: Readonly<Record<string, number>>;\n}"
       },
+      "ExperimentOptions": {
+        "tier": "stable",
+        "declaration": "interface ExperimentOptions extends Omit<EvalOptions, \"dataset\">, Pick<EvalRunOptions, \"classify\" | \"signal\"> {\n    readonly store: EvalStore;\n    readonly dataset: {\n        readonly name: string;\n        readonly version?: number;\n    };\n    readonly id?: string;\n}"
+      },
+      "ExperimentQuery": {
+        "tier": "stable",
+        "declaration": "interface ExperimentQuery {\n    readonly name?: string;\n    readonly dataset?: string;\n    readonly limit?: number;\n}"
+      },
+      "ExperimentRecord": {
+        "tier": "stable",
+        "declaration": "interface ExperimentRecord {\n    readonly id: string;\n    readonly name: string;\n    readonly dataset: string;\n    readonly datasetVersion: number;\n    readonly scorers: ReadonlyArray<{\n        readonly name: string;\n        readonly version: string;\n    }>;\n    readonly trials: number;\n    readonly metadata?: Record<string, unknown>;\n    readonly startedAt: number;\n    readonly endedAt?: number;\n    readonly aggregate?: EvalAggregate;\n}"
+      },
+      "ExperimentRun": {
+        "tier": "stable",
+        "declaration": "interface ExperimentRun extends EvalRun {\n    readonly dataset: {\n        readonly name: string;\n        readonly version: number;\n    };\n    readonly scorers: ExperimentRecord[\"scorers\"];\n    readonly complete: boolean;\n}"
+      },
+      "FileEvalStore": {
+        "tier": "stable",
+        "declaration": "declare class FileEvalStore implements EvalStore {\n    private readonly dir;\n    constructor(dir: string);\n    private datasetDir;\n    private experimentDir;\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: Required<Pick<ExperimentRecord, \"aggregate\" | \"endedAt\">>): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
+      },
+      "InMemoryEvalStore": {
+        "tier": "stable",
+        "declaration": "declare class InMemoryEvalStore implements EvalStore {\n    private readonly datasets;\n    private readonly experiments;\n    private readonly rows;\n    createDatasetVersion(version: DatasetVersion): Promise<boolean>;\n    getDatasetVersion(dataset: string, version?: number): Promise<DatasetVersion | undefined>;\n    createExperiment(experiment: ExperimentRecord): Promise<ExperimentRecord>;\n    getExperiment(id: string): Promise<ExperimentRecord | undefined>;\n    listExperiments(query?: ExperimentQuery): Promise<ExperimentRecord[]>;\n    finishExperiment(id: string, end: Required<Pick<ExperimentRecord, \"aggregate\" | \"endedAt\">>): Promise<void>;\n    saveRow(experimentId: string, row: EvalRowResult): Promise<void>;\n    listRows(experimentId: string): Promise<EvalRowResult[]>;\n}"
+      },
       "JsonlParseError": {
         "tier": "stable",
         "declaration": "declare class JsonlParseError extends LoopZeroAgentError {\n    readonly line: number;\n    readonly name = \"JsonlParseError\";\n    constructor(message: string, line: number);\n}"
       },
       "NamedScorer": {
         "tier": "stable",
-        "declaration": "interface NamedScorer {\n    readonly name: string;\n    readonly score: Scorer;\n}"
+        "declaration": "interface NamedScorer {\n    readonly name: string;\n    readonly score: Scorer;\n    readonly version?: string;\n}"
       },
       "PerScorerStats": {
         "tier": "stable",
@@ -2349,6 +2429,14 @@
       "loadJsonl": {
         "tier": "stable",
         "declaration": "declare function loadJsonl<T = Record<string, unknown>>(path: string, opts?: {\n    map?: (raw: Record<string, unknown>, lineNumber: number) => T;\n    tolerateTrailingPartialLine?: boolean;\n}): T[];"
+      },
+      "runExperiment": {
+        "tier": "stable",
+        "declaration": "declare function runExperiment(options: ExperimentOptions): Promise<ExperimentRun>;"
+      },
+      "saveDataset": {
+        "tier": "stable",
+        "declaration": "declare function saveDataset(store: EvalStore, dataset: string, entries: readonly DatasetEntry[]): Promise<DatasetVersion>;"
       }
     },
     "./filesystem#import": {

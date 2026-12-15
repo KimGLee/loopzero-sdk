@@ -9,7 +9,8 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Agent } from "../../src/agent.js";
 import { Eval } from "../../src/eval.js";
 import type { SDKAgent } from "../../src/types/agent.js";
 
@@ -58,6 +59,33 @@ describe("Eval.run persist (M6-1)", () => {
     }).run({ persist: { path, key: (r) => r.input } });
 
     // When send(N) fires, finalize(N-1) has already appended → file holds N-1 lines.
+    expect(linesAtSend).toEqual([0, 1, 2]);
+  });
+
+  it("saves each row as it ends when the agent is plain options too", async () => {
+    const path = join(dir, "options.jsonl");
+    const linesAtSend: number[] = [];
+    const create = vi.spyOn(Agent, "create").mockImplementation(async () =>
+      Object.assign(
+        fakeAgent(
+          (i) => i,
+          () =>
+            linesAtSend.push(
+              existsSync(path) ? readFileSync(path, "utf8").split("\n").length - 1 : 0,
+            ),
+        ),
+        { dispose: async () => undefined },
+      ),
+    );
+    await Eval.create({
+      name: "options",
+      dataset: [{ input: "a" }, { input: "b" }, { input: "c" }],
+      scorers: [() => ({ score: 1 })],
+      agent: { apiKey: "k", model: { id: "m" } },
+      concurrency: 1,
+    }).run({ persist: { path, key: (r) => r.input } });
+    create.mockRestore();
+
     expect(linesAtSend).toEqual([0, 1, 2]);
   });
 

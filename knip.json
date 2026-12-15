@@ -9,10 +9,16 @@
       "project": ["e2e/**/*.ts", "tools/**/*.mjs"]
     },
     "packages/sdk": {
-      "entry": ["src/agent.ts", "tests/**/*.test.ts", "tests/helpers/**/*.ts"],
+      "entry": [
+        "src/agent.ts",
+        "tests/**/*.test.ts",
+        "tests/helpers/**/*.ts",
+        "tests/eval/fixtures/vitest-reporter/*.ts"
+      ],
       "project": ["src/**/*.ts", "tests/**/*.ts"],
       "ignoreDependencies": [
         "jsonrepair",
+        "vitest",
         "@opentelemetry/exporter-metrics-otlp-http",
         "@opentelemetry/exporter-prometheus",
         "@opentelemetry/exporter-trace-otlp-http",

@@ -86,6 +86,12 @@ export type Scorer = (
 export interface NamedScorer {
   readonly name: string;
   readonly score: Scorer;
+  /**
+   * What `runExperiment` records to tell an edited scorer from the old one. Default: a hash of the
+   * code and, for `Scorers.*`, of their options. Set it on a scorer whose result also depends on
+   * something outside its own code, such as a prompt in a variable.
+   */
+  readonly version?: string;
 }
 
 /** Lifecycle hooks. Each fires inside a `safeHook` wrapper (EC-4); a throw never aborts the run. */
@@ -165,6 +171,8 @@ export interface EvalRowResult {
     readonly name: string;
     readonly score: number;
     readonly reason?: string;
+    /** Why the scorer threw. Its `score` is 0 then. */
+    readonly error?: string;
   }>;
   readonly meanScore: number;
   readonly durationMs: number;
@@ -247,6 +255,14 @@ export interface EvalAggregate {
   readonly tokensOutTotal: number;
 }
 
+/** One time a scorer threw. */
+export interface EvalScoreFailure {
+  /** The dataset row. */
+  readonly index: number;
+  readonly scorer: string;
+  readonly error: string;
+}
+
 /** Final run result — plain serializable JSON (D209). */
 export interface EvalRun {
   readonly id: string;
@@ -256,6 +272,11 @@ export interface EvalRun {
   readonly durationMs: number;
   readonly aggregate: EvalAggregate;
   readonly rows: ReadonlyArray<EvalRowResult>;
+  /**
+   * Every time a scorer threw. The scores count those as 0, so a low mean with entries here may be
+   * the scorer's fault. The runner always sets it.
+   */
+  readonly scoreFailures?: readonly EvalScoreFailure[];
   readonly metadata?: Record<string, unknown>;
 }
 
