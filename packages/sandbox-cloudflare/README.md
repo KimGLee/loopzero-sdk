@@ -70,9 +70,9 @@ The file tools work on this computer's disk, not the sandbox's: have the agent u
 
 ## Coming back to a sandbox
 
-Keep `sandbox.sandboxId` and pass it as `sandboxId` next time. It has to be running: a container that went idle and stopped has lost its disk. When the sandbox no longer exists,
-a new one is created without the old files; with `reattach: "required"` the call throws
-`SandboxReattachError` and creates nothing.
+Keep `sandbox.sandboxId` and pass it as `sandboxId` next time. It has to be running: a container that went
+idle and stopped has lost its disk. When the sandbox no longer exists, a new one is created without the old
+files; with `reattach: "required"` the call throws `SandboxReattachError` and creates nothing.
 
 `dispose()` destroys the sandbox and everything in it. To come back later, do not call it.
 
