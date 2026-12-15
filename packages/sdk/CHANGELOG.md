@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+### Minor Changes
+
+- [`b497c19`](https://github.com/getloopscale/loopzero-sdk/commit/b497c1971b41840d56e75b63e758da51921135cf) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - An HTTP MCP server's `auth.oauth` no longer needs `authorizationEndpoint` and `tokenEndpoint`: left out, they are discovered from the server, from the `resource_metadata` its 401 names (RFC 9728) or the well-known paths, then from the authorization server's metadata (RFC 8414). The `resource` indicator (RFC 8707) goes with the authorization and token requests, taken from discovery or from the new `auth.oauth.resource`. An `https://` `CLIENT_ID` is used as a Client ID Metadata Document, and refused with `ConfigurationError` code `oauth_client_metadata_unsupported` when the authorization server does not advertise support. A discovery that finds nothing fails with code `oauth_discovery_failed`, naming every URL it tried ([#37](https://github.com/getloopscale/loopzero-sdk/issues/37)).
+
+- [`f7b3a8e`](https://github.com/getloopscale/loopzero-sdk/commit/f7b3a8e2982c3be3c9da30fbc442bb6c80f5153c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A sandbox backend can report its life: `sandboxId`, and optional `start`, `restart` and `reset` that resolve `{ outcome: "created" | "connected", sandboxId }`. `E2BSandbox.connect({ e2b, apiKey, sandboxId, reattach })` creates or reattaches an e2b sandbox through the `Sandbox` class you pass in; with `reattach: "required"` a missing sandbox throws `SandboxReattachError` instead of being replaced. `createRestartSandboxTool` in `loopzero-sdk-tools` restarts the sandbox and falls back to `reset` when the old one is gone ([#36](https://github.com/getloopscale/loopzero-sdk/issues/36)).
+
+- [`3537a3e`](https://github.com/getloopscale/loopzero-sdk/commit/3537a3ed76dabbb4580ce58902f3dcf1bf4d9812) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Fork and own sessions in any `SessionStore` ([#35](https://github.com/getloopscale/loopzero-sdk/issues/35)). `SessionStore.forkRecords(source, target, options?)` copies a session, or the part `beforeRecordIndex`, `sinceLastCompaction` or `filter: { since, until, recordIds }` selects, into a target that has no records; a kept record whose parent was left out is linked to its nearest kept ancestor, the source is never written, and a target with records is refused with `SessionForkError` (`session_fork_target_exists`). `selectForkedRecords` is the rule every store applies. `readOwner` and `writeOwner` keep a session's owner beside its records: `local.sessionOwnerId` records it on a new session and refuses a session another owner holds (`SessionOwnerError`, `session_owner_mismatch`), and `transferSession(store, id, ownerId, { policy })` moves it only when the policy allows, refusing a call with no policy. The file, SQLite, in-memory and PostgreSQL stores implement all three; PostgreSQL adds the `session_owners` table in schema version 2, which backups now carry. `forkTranscript` is unchanged.
+
 ## 0.6.0
 
 ### Minor Changes
