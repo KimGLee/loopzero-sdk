@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.8.0
+
+### Minor Changes
+
+- [`6f2cf9d`](https://github.com/getloopscale/loopzero-sdk/commit/6f2cf9d02979be8f18de47bd5f0c5a5958a443e6) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Evaluate conversations of several messages. A dataset row takes `followUps`, the user messages sent after `input` to the same agent, and scorers read the whole exchange in `context.conversation`. `Scorers.judgedConversation({ criteria })` has a judge score it. Rows with one message run as before.
+
+- [`ef1c187`](https://github.com/getloopscale/loopzero-sdk/commit/ef1c187953d3380233d2f30806510f019dc7ea68) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Datasets have versions and experiments can continue in another process ([#49](https://github.com/getloopscale/loopzero-sdk/issues/49)). `saveDataset` keeps each version of a dataset, and `runExperiment` in `loopzero-sdk/eval` records the version it ran on, the version of each scorer and every row as it ends; the same `id` runs only what is missing. `FileEvalStore` and `InMemoryEvalStore` ship with the SDK, and `loopzero-storage-postgres` adds `PostgresEvalStore`, which its backups include. `EvalRun.scoreFailures` lists the scorers that threw.
+
+- [`92c93b9`](https://github.com/getloopscale/loopzero-sdk/commit/92c93b92712166e3328ffb165eb94ec95d56cbef) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A base for sandboxes that run on a provider's machines ([#52](https://github.com/getloopscale/loopzero-sdk/issues/52)). `HostedSandbox.connect(driver, options)`, in `loopzero-sdk/sandbox`, creates a sandbox or comes back to one by id, over a driver of a few calls. `loopzero-sdk/testing` exports `hostedSandboxConformanceCases`, the cases every driver has to pass, and `createFakeSandboxHost`, which runs them on local directories.
+
+- [`b4d015d`](https://github.com/getloopscale/loopzero-sdk/commit/b4d015d22dc98f10bf3e926fbf2ff706dd2c4333) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The MCP client connects to servers that speak revision `2026-07-28`, over stdio and over Streamable HTTP, with tools, resources, prompts, elicitation, notifications and log levels ([#41](https://github.com/getloopscale/loopzero-sdk/issues/41)). It asks each server which revision it speaks and goes on with `initialize` for one of 2025. `protocolVersion` accepts `"2026-07-28"`, and pinning an older revision skips the question. The protocol is now handled by `@modelcontextprotocol/client` 2.x.
+  
+  What changes for a server of 2025:
+  
+  - It gets a `server/discover` request first, unless the revision is pinned. One that exits on it is started again without it.
+  - It gets `notifications/initialized` after the handshake, which the client used to leave out.
+  - An error it answers to `initialize` or `tools/list` rejects with `NetworkError` code `mcp_rpc_error`. It used to be read as a server with no tools.
+  - An HTTP reply must carry the `id` of its request and a JSON or event stream content type.
+
+- [`1b7fb5c`](https://github.com/getloopscale/loopzero-sdk/commit/1b7fb5c5d1e8366e25983427402fac38cd884d73) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A tool call that an MCP server of revision `2026-07-28` turns into a task resolves to the result of the task ([#42](https://github.com/getloopscale/loopzero-sdk/issues/42)). The client polls at the interval the server suggests, asks the user through `onMcpElicitation` when the task needs input, and sends `tasks/cancel` when the run is cancelled or the client closes. New `NetworkError` codes: `mcp_task_aborted`, `mcp_task_expired` and `mcp_task_input_unsupported`.
+
+- [`f2842c8`](https://github.com/getloopscale/loopzero-sdk/commit/f2842c88636959e5d25ab73704e35346410f2aef) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `createMcpEventSubscriber(...).watch()` follows an MCP event by push or poll and continues from a stored position after a restart ([#44](https://github.com/getloopscale/loopzero-sdk/issues/44)). `createFileMcpEventCursors` keeps the positions in a file. `server` also takes a stdio server. Requests of the Events extension now carry the `Mcp-Name` and `Mcp-Param-*` headers that revision `2026-07-28` asks for, webhook subscriptions included.
+
+- [`f2842c8`](https://github.com/getloopscale/loopzero-sdk/commit/f2842c88636959e5d25ab73704e35346410f2aef) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `mcpSkills(connection)` from `loopzero-sdk/mcp` reads the skills an MCP server publishes through the Skills extension, checks each file against its digest, and returns them for `skills: { inline }` of an agent ([#43](https://github.com/getloopscale/loopzero-sdk/issues/43)).
+
+- [`5170eda`](https://github.com/getloopscale/loopzero-sdk/commit/5170eda91f46c7da1b6d9e589a63ad38bbd315bb) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The oldest supported Node is 22.19. It was 22.12, and libraries these packages work with, `@vercel/sandbox` 5 among them, no longer load there.
+
+- [`896be4f`](https://github.com/getloopscale/loopzero-sdk/commit/896be4fe864afc6424b87f562487f3e7035b9a1c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A processor of `inputProcessors` can have `processRequest`, which reads and replaces the messages of each model call, adds a system block with its own cache mark, and can call a model through the run's provider ([#45](https://github.com/getloopscale/loopzero-sdk/issues/45)). The stored transcript is not changed.
+
+- [`896be4f`](https://github.com/getloopscale/loopzero-sdk/commit/896be4fe864afc6424b87f562487f3e7035b9a1c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Retrieval for agents, in the new package `loopzero-rag` ([#46](https://github.com/getloopscale/loopzero-sdk/issues/46)). `chunk` splits text, markdown at its headings and source code between declarations. `VectorStore`, a contract in `loopzero-sdk`, has stores in memory, on LanceDB (`loopzero-rag/lancedb`) and on pgvector (`PostgresVectorStore` in `loopzero-storage-postgres`), all with metadata filters. `rerank` reorders matches with your scorer, `extractMetadata` and `modelExtractor` describe passages, and `PassageGraph` reaches passages that look nothing like the question through the ones that do.
+
+- [`6f2cf9d`](https://github.com/getloopscale/loopzero-sdk/commit/6f2cf9d02979be8f18de47bd5f0c5a5958a443e6) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Score retrieval and summaries, and check evals from vitest. `Scorers.contextRecall` and `Scorers.contextPrecision` judge what retrieval returned against a reference answer, and `Scorers.summarization` takes the lower of faithfulness and coverage. The new entry `loopzero-sdk/eval/vitest` has the matchers `toMeetEvalThresholds` and `toScoreAtLeast`, and an `EvalReporter` that prints every score they saw.
+
+- [`569bee0`](https://github.com/getloopscale/loopzero-sdk/commit/569bee026352e12898343dcbe9824200c26e83a2) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A workflow run with `durability: "step"` can be taken over by another worker after a deploy or a crash ([#39](https://github.com/getloopscale/loopzero-sdk/issues/39)). `workflow.recover()` continues the runs whose worker died, from the step after the last checkpoint, and leaves failed and cancelled runs alone. On a store with leases (`backend: "memory"` and `PostgresWorkflowSnapshotStore`, which adds the `workflow_leases` table in schema version 2) one worker at a time holds a run, for `persistence.leaseMs` renewed while it goes on, and a write from a worker that lost the run is refused: that run ends as `failed` with `WorkflowLeaseLostError`. `WorkflowSnapshotStore.leases` is optional, so a store you wrote keeps working with the per-process lock.
+  
+  With `durability: "step"`, on every backend, a run is now stored before its first step, so its input has to be JSON, and `listRuns()` reports it with `currentStepId: ""` until that step completes. Resuming a suspended run keeps its snapshot until the next checkpoint instead of deleting it first.
+
+- [`578446c`](https://github.com/getloopscale/loopzero-sdk/commit/578446cfd603520d75c366f10992c57d3f0443fe) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A workflow runs on Temporal and on Inngest with the runs the default engine returns, suspend and resume included ([#40](https://github.com/getloopscale/loopzero-sdk/issues/40)). `loopzero-workflow-temporal` and `loopzero-workflow-inngest` are new packages; each takes a committed workflow and gives back `run` and `resume`. Both are built on `startWorkflowCursor` and `advanceWorkflow`, new in `loopzero-sdk/workflow`, which run one top-level step at a time and return a JSON cursor, for any other engine that keeps the run itself.
+
+### Patch Changes
+
+- [`ef1c187`](https://github.com/getloopscale/loopzero-sdk/commit/ef1c187953d3380233d2f30806510f019dc7ea68) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `eval.run({ persist })` saves each row as it ends when `agent` is plain options too ([#49](https://github.com/getloopscale/loopzero-sdk/issues/49)). Those rows used to reach the file together, after the last one, so a run that crashed had nothing to resume from.
+
+- [`d03f0b7`](https://github.com/getloopscale/loopzero-sdk/commit/d03f0b72e21d0f2cf938b45a80cb8a4ec7b74ea2) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Aborting a goal over a custom agent pauses the loop instead of throwing `run.cancel is not a function` outside of it. `GoalLoopAgent` declares the optional `cancel` that the loop calls ([#54](https://github.com/getloopscale/loopzero-sdk/issues/54)).
+
 ## 0.7.1
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+### Minor Changes
+
+- [`5170eda`](https://github.com/getloopscale/loopzero-sdk/commit/5170eda91f46c7da1b6d9e589a63ad38bbd315bb) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The oldest supported Node is 22.19. It was 22.12, and libraries these packages work with, `@vercel/sandbox` 5 among them, no longer load there.
+
+- [`36795b1`](https://github.com/getloopscale/loopzero-sdk/commit/36795b111c50653f386e7918ebe43857106d345d) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A realtime voice and three speech providers in `loopzero-sdk-tools/voice` ([#50](https://github.com/getloopscale/loopzero-sdk/issues/50)). `createOpenAiRealtimeVoice` holds a spoken conversation with one of OpenAI's realtime models over a WebSocket and runs the same tools an agent has when the model calls them. `createElevenLabsSpeechSynthesizer`, `createAzureSpeechSynthesizer` and `createGoogleSpeechSynthesizer` plug into `createTextToSpeechTool` like the OpenAI-compatible one. `VoiceProviderFailure.operation` can now be `"realtime"`.
+
 ## 0.4.0
 
 ### Minor Changes
