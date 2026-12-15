@@ -47,4 +47,11 @@ describe("take", () => {
     expect(await take(log, asRun("i2"), () => fresh)).toBeUndefined();
     expect(await take(log, asResume("i3"), () => fresh)).toBeUndefined();
   });
+
+  it("does not start a run its caller cancelled before Inngest got to it", async () => {
+    const log = logOf({ type: "ended", request: "i1" } as unknown as LogEntry);
+
+    expect(await take(log, asRun("i1"), () => fresh)).toBeUndefined();
+    expect(await log.read()).toHaveLength(1);
+  });
 });

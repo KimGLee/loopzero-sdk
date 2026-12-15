@@ -115,6 +115,7 @@ const unrepeated = Workflow.create<string, string>({ name: "unrepeated" })
 
 let devServer: ChildProcess;
 let app: Server;
+let client: Inngest;
 let engine: ReturnType<typeof workflows>;
 
 function workflows(client: Inngest, store: RunLogStore) {
@@ -130,7 +131,7 @@ function workflows(client: Inngest, store: RunLogStore) {
 beforeAll(async () => {
   const ports = await Promise.all(Array.from({ length: 5 }, freePort));
   const [appPort, port, gateway, gatewayGrpc, executorGrpc] = ports.map(String);
-  const client = new Inngest({ id: "test", isDev: true, baseUrl: `http://127.0.0.1:${port}` });
+  client = new Inngest({ id: "test", isDev: true, baseUrl: `http://127.0.0.1:${port}` });
   engine = workflows(client, historyStore());
   app = createServer({ client, functions: Object.values(engine).map((w) => w.fn) });
   app.listen(Number(appPort), "127.0.0.1");
@@ -241,14 +242,27 @@ describe("a workflow on Inngest", { timeout: 60_000 }, () => {
     expect(longSteps).not.toHaveBeenCalledWith("second");
   });
 
-  it("starts no step of a run cancelled before Inngest took it", async () => {
-    longSteps.mockClear();
-
+  it("sends nothing to Inngest for a run whose signal is already aborted", async () => {
+    const send = vi.spyOn(client, "send");
     const run = await engine.long.run("x", { signal: AbortSignal.abort() });
 
     expect(run.status).toBe("cancelled");
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
-    expect(longSteps).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    send.mockRestore();
+  });
+
+  it("ends a suspended run without continuing it when the resume is already aborted", async () => {
+    const { id: runId } = await engine.publishing.run("post");
+    const run = await engine.publishing.resume({
+      runId,
+      payload: { decision: "approved" },
+      signal: AbortSignal.abort(),
+    });
+
+    expect(run.status).toBe("cancelled");
+    await expect(engine.publishing.resume({ runId })).rejects.toThrow(
+      WorkflowSnapshotNotFoundError,
+    );
   });
 
   it("ends the run as failed when Inngest gives up on a step", async () => {

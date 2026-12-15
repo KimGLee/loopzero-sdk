@@ -82,18 +82,19 @@ export function onInngest<TInput, TOutput, TClient extends InngestClient>(
   const { name } = workflow.describe();
   const events = eventNames(name);
 
+  const cancelled = (runId: string, startedAt: number): WorkflowRun => ({
+    id: runId,
+    name,
+    status: "cancelled",
+    startedAt,
+    endedAt: Date.now(),
+    stepResults: [],
+    error: { name: "AbortError", message: "the Inngest run was cancelled" },
+  });
+
   /** Record that the run ended, and tell Inngest to stop it. */
   const cancel = async (runId: string, request: string, startedAt: number): Promise<Answer> => {
-    const run: WorkflowRun = {
-      id: runId,
-      name,
-      status: "cancelled",
-      startedAt,
-      endedAt: Date.now(),
-      stepResults: [],
-      error: { name: "AbortError", message: "the Inngest run was cancelled" },
-    };
-    const answer: Answer = { type: "ended", request, run };
+    const answer: Answer = { type: "ended", request, run: cancelled(runId, startedAt) };
     // In this order a run Inngest has yet to take finds the answer and does not start.
     await runLog(store, name, runId).append(answer);
     await client.send({ name: events.cancel, data: { runId } });
@@ -107,6 +108,8 @@ export function onInngest<TInput, TOutput, TClient extends InngestClient>(
   ): Promise<Answer> => {
     const request = randomUUID();
     const startedAt = Date.now();
+    // Sent anyway, Inngest could run a step before the cancellation reached it.
+    if (signal?.aborted === true) return cancel(data.runId, request, startedAt);
     await client.send({ name: event, data: { ...data, request } });
     const answer = await waitForAnswer(runLog(store, name, data.runId), request, signal);
     return answer ?? cancel(data.runId, request, startedAt);
@@ -120,6 +123,10 @@ export function onInngest<TInput, TOutput, TClient extends InngestClient>(
     }) as unknown as ReturnType<TClient["createFunction"]>,
     async run(input, runOptions = {}) {
       const runId = runOptions.runId ?? randomUUID();
+      // The id may belong to a run in progress, which this call must not end.
+      if (runOptions.signal?.aborted === true) {
+        return cancelled(runId, Date.now()) as WorkflowRun<TOutput>;
+      }
       const answer = await ask(events.run, { runId, input }, runOptions.signal);
       if ("run" in answer) return answer.run as WorkflowRun<TOutput>;
       if (answer.type === "gave-up") throw gaveUp(runId, answer.message);
