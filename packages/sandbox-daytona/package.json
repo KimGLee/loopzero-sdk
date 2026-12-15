@@ -1,0 +1,61 @@
+{
+  "name": "loopzero-sandbox-daytona",
+  "version": "0.0.0",
+  "description": "Run a loopzero-sdk agent's commands in a Daytona sandbox, and come back to it by id.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
+  "bugs": "https://github.com/getloopscale/loopzero-sdk/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/getloopscale/loopzero-sdk.git",
+    "directory": "packages/sandbox-daytona"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsup && node ../../tools/declaration-emit/emit.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "node ../../tools/check-publish-no-workspace.mjs ."
+  },
+  "publishConfig": {
+    "provenance": true,
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@daytona/sdk": "^2.13.0",
+    "loopzero-sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@daytona/sdk": "^2.13.0",
+    "loopzero-sdk": "workspace:*",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.0",
+    "vitest": "^4.1.12"
+  }
+}

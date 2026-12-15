@@ -6,11 +6,7 @@
  * @public
  */
 
-import {
-  SandboxNotAvailableError,
-  SandboxReattachError,
-  type SandboxStartResult,
-} from "./types.js";
+import type { HostedLifecycleDriver } from "./hosted-sandbox.js";
 
 /** The slice of `sandbox.pty` (e2b 2.63.0) that `E2BSandbox.openTerminal` uses. */
 export interface E2BPty {
@@ -78,59 +74,20 @@ function isGone(e: unknown): boolean {
   return e instanceof Error && GONE.has(e.name);
 }
 
-/** Creates, finds and replaces the e2b sandbox one {@link E2BSandbox} drives. */
-export class E2BLifecycle {
-  constructor(private readonly options: E2BConnectOptions) {}
-
-  async create(): Promise<E2BSandboxInstance> {
-    const { e2b, apiKey, template } = this.options;
-    return template === undefined
-      ? await e2b.create({ apiKey })
-      : await e2b.create(template, { apiKey });
-  }
-
-  /** Reattaches to `sandboxId`, or returns `undefined` when e2b says it is gone. */
-  async find(sandboxId: string): Promise<E2BSandboxInstance | undefined> {
-    try {
-      return await this.options.e2b.connect(sandboxId, { apiKey: this.options.apiKey });
-    } catch (e) {
-      if (isGone(e)) return undefined;
-      throw e;
-    }
-  }
-
-  /** The first sandbox: reattached when asked and found, else created or refused. */
-  async open(): Promise<{ instance: E2BSandboxInstance; start: SandboxStartResult }> {
-    const wanted = this.options.sandboxId;
-    if (wanted !== undefined) {
-      const found = await this.find(wanted);
-      if (found !== undefined) {
-        return { instance: found, start: { outcome: "connected", sandboxId: found.sandboxId } };
-      }
-      if (this.options.reattach === "required") {
-        throw new SandboxReattachError(wanted, "e2b has no sandbox with that id");
-      }
-    }
-    const created = await this.create();
-    return { instance: created, start: { outcome: "created", sandboxId: created.sandboxId } };
-  }
-
-  /** The same sandbox again, or {@link SandboxNotAvailableError} when it is gone. */
-  async restart(sandboxId: string): Promise<E2BSandboxInstance> {
-    const found = await this.find(sandboxId);
-    if (found === undefined) {
-      throw new SandboxNotAvailableError(`e2b sandbox is not available: ${sandboxId} not found`);
-    }
-    return found;
-  }
-
-  /** Kills `current` (a sandbox already gone is fine) and creates a new one. */
-  async replace(current: E2BSandboxHandle): Promise<E2BSandboxInstance> {
-    try {
-      await current.kill();
-    } catch (e) {
-      if (!isGone(e)) throw e;
-    }
-    return await this.create();
-  }
+/** How the shared lifecycle creates, finds and replaces an e2b sandbox. */
+export function e2bLifecycleDriver(
+  options: Pick<E2BConnectOptions, "e2b" | "apiKey" | "template">,
+): HostedLifecycleDriver<E2BSandboxInstance> {
+  const { e2b, apiKey, template } = options;
+  return {
+    provider: "e2b",
+    create: () =>
+      template === undefined ? e2b.create({ apiKey }) : e2b.create(template, { apiKey }),
+    find: (sandboxId) => e2b.connect(sandboxId, { apiKey }),
+    idOf: (instance) => instance.sandboxId,
+    destroy: async (instance) => {
+      await instance.kill();
+    },
+    isGone,
+  };
 }

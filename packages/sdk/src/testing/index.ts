@@ -10,6 +10,16 @@ export type {
 } from "./fake-model-server.js";
 export { startFakeModelServer } from "./fake-model-server.js";
 export {
+  createFakeSandboxHost,
+  type FakeSandboxHost,
+  type FakeSandboxResult,
+} from "./fake-sandbox-host.js";
+export {
+  type HostedSandboxConformanceCase,
+  type HostedSandboxFactory,
+  hostedSandboxConformanceCases,
+} from "./sandbox-conformance.js";
+export {
   type ScriptedModelServer,
   type ScriptedStep,
   startScriptedModelServer,

@@ -20,11 +20,12 @@ import { posix } from "node:path";
 
 import {
   type E2BConnectOptions,
-  E2BLifecycle,
   type E2BPty,
   type E2BSandboxHandle,
   type E2BSandboxInstance,
+  e2bLifecycleDriver,
 } from "./e2b-lifecycle.js";
+import { HostedLifecycle } from "./hosted-sandbox.js";
 
 export type { E2BPty, E2BSandboxHandle } from "./e2b-lifecycle.js";
 
@@ -37,6 +38,7 @@ import {
   type SandboxConfig,
   type SandboxNetworkPolicy,
   SandboxNotAvailableError,
+  type SandboxStartResult,
   type SandboxTerminal,
   type SandboxTerminalOptions,
 } from "./types.js";
@@ -78,10 +80,10 @@ export class E2BSandbox extends SandboxBackend {
     options: E2BConnectOptions & Omit<E2BSandboxConfig, "sandbox">,
   ): Promise<E2BSandbox> {
     const { e2b, apiKey, sandboxId, reattach, template, ...config } = options;
-    const lifecycle = new E2BLifecycle({ e2b, apiKey, sandboxId, reattach, template });
-    const opened = await lifecycle.open();
-    const backend = new E2BSandbox({ ...config, sandbox: opened.instance });
-    backend.attachLifecycle(lifecycle, opened.instance, opened.start);
+    const driver = e2bLifecycleDriver({ e2b, apiKey, template });
+    const lifecycle = await HostedLifecycle.open(driver, { sandboxId, reattach });
+    const backend = new E2BSandbox({ ...config, sandbox: lifecycle.current });
+    backend.attachLifecycle(lifecycle);
     return backend;
   }
 
@@ -89,26 +91,17 @@ export class E2BSandbox extends SandboxBackend {
     return this.#sandboxId;
   }
 
-  private attachLifecycle(
-    lifecycle: E2BLifecycle,
-    first: E2BSandboxInstance,
-    started: { outcome: "created" | "connected"; sandboxId: string },
-  ): void {
-    this.#sandboxId = first.sandboxId;
-    const use = (instance: E2BSandboxInstance) => {
-      this.sandbox = instance;
-      this.#sandboxId = instance.sandboxId;
-      return instance.sandboxId;
+  private attachLifecycle(lifecycle: HostedLifecycle<E2BSandboxInstance>): void {
+    const follow = async (change: Promise<SandboxStartResult>): Promise<SandboxStartResult> => {
+      const result = await change;
+      this.sandbox = lifecycle.current;
+      this.#sandboxId = lifecycle.sandboxId;
+      return result;
     };
-    this.start = async () => started;
-    this.restart = async () => ({
-      outcome: "connected",
-      sandboxId: use(await lifecycle.restart(this.#sandboxId ?? first.sandboxId)),
-    });
-    this.reset = async () => ({
-      outcome: "created",
-      sandboxId: use(await lifecycle.replace(this.sandbox)),
-    });
+    this.#sandboxId = lifecycle.sandboxId;
+    this.start = async () => lifecycle.started;
+    this.restart = () => follow(lifecycle.restart());
+    this.reset = () => follow(lifecycle.reset());
   }
 
   constructor(config: E2BSandboxConfig) {
