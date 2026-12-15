@@ -147,7 +147,7 @@ describe("createClaudeAgentTool", () => {
       }
       return { result: "ok" };
     });
-    const options = { allowDangerouslySkipPermissions: true } as ClaudeAgentToolOptions["options"];
+    const options = { allowDangerouslySkipPermissions: true as never };
     const tool = create({ query: claude.query, onPermissionRequest: ask, options });
     await tool.handler({ prompt: "x" }, { threadId: "ana" });
 

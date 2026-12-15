@@ -4074,6 +4074,26 @@
         "tier": "stable",
         "declaration": "interface ExecuteResult {\n    stdout: string;\n    stderr: string;\n    exitCode: number;\n    timedOut: boolean;\n}"
       },
+      "HostedCommandOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedCommandOptions {\n    readonly cwd: string;\n    readonly env: Readonly<Record<string, string>>;\n    readonly timeoutMs: number;\n}"
+      },
+      "HostedCommandResult": {
+        "tier": "stable",
+        "declaration": "interface HostedCommandResult {\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly exitCode: number;\n    readonly timedOut?: boolean;\n}"
+      },
+      "HostedSandbox": {
+        "tier": "stable",
+        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
+      },
+      "HostedSandboxDriver": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
+      },
+      "HostedSandboxOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxOptions extends SandboxConfig {\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    envs?: Record<string, string>;\n    networkPolicy?: SandboxNetworkPolicy;\n}"
+      },
       "InteractiveWrapOptions": {
         "tier": "stable",
         "declaration": "interface InteractiveWrapOptions {\n    mode: SandboxMode;\n    network?: boolean;\n    denyReadPaths?: readonly string[];\n    detect?: () => BwrapDetection;\n    warn?: (message: string) => void;\n}"
@@ -4337,6 +4357,26 @@
       "ExecuteResult": {
         "tier": "stable",
         "declaration": "interface ExecuteResult {\n    stdout: string;\n    stderr: string;\n    exitCode: number;\n    timedOut: boolean;\n}"
+      },
+      "HostedCommandOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedCommandOptions {\n    readonly cwd: string;\n    readonly env: Readonly<Record<string, string>>;\n    readonly timeoutMs: number;\n}"
+      },
+      "HostedCommandResult": {
+        "tier": "stable",
+        "declaration": "interface HostedCommandResult {\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly exitCode: number;\n    readonly timedOut?: boolean;\n}"
+      },
+      "HostedSandbox": {
+        "tier": "stable",
+        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
+      },
+      "HostedSandboxDriver": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
+      },
+      "HostedSandboxOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxOptions extends SandboxConfig {\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    envs?: Record<string, string>;\n    networkPolicy?: SandboxNetworkPolicy;\n}"
       },
       "InteractiveWrapOptions": {
         "tier": "stable",
@@ -5150,6 +5190,22 @@
         "tier": "stable",
         "declaration": "interface FakeModelServerOptions {\n    wire?: \"ollama\" | \"openai\";\n    reply?: ((request: FakeModelRequest) => string) | string;\n    host?: string;\n}"
       },
+      "FakeSandboxHost": {
+        "tier": "stable",
+        "declaration": "interface FakeSandboxHost {\n    create(): Promise<string>;\n    has(sandboxId: string): boolean;\n    run(sandboxId: string, command: string, options: {\n        readonly cwd: string;\n        readonly env?: Readonly<Record<string, string>>;\n        readonly timeoutMs?: number;\n    }): Promise<FakeSandboxResult>;\n    write(sandboxId: string, path: string, content: Uint8Array): Promise<void>;\n    destroy(sandboxId: string): Promise<void>;\n}"
+      },
+      "FakeSandboxResult": {
+        "tier": "stable",
+        "declaration": "interface FakeSandboxResult {\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly exitCode: number;\n}"
+      },
+      "HostedSandboxConformanceCase": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxConformanceCase {\n    readonly name: string;\n    run(): Promise<void>;\n}"
+      },
+      "HostedSandboxFactory": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxFactory {\n    connect(options?: Pick<HostedSandboxOptions, \"envs\" | \"reattach\" | \"sandboxId\" | \"timeoutMs\">): Promise<SandboxBackend>;\n    expire(sandboxId: string): Promise<void>;\n}"
+      },
       "ScriptedModelServer": {
         "tier": "stable",
         "declaration": "interface ScriptedModelServer extends FakeModelServer {\n    assertConsumed(): void;\n}"
@@ -5173,6 +5229,14 @@
       "UnexpectedModelCallError": {
         "tier": "stable",
         "declaration": "declare class UnexpectedModelCallError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly code: \"unexpected_model_call\";\n    readonly callIndex: number;\n    constructor(callIndex: number, stepCount: number);\n}"
+      },
+      "createFakeSandboxHost": {
+        "tier": "stable",
+        "declaration": "declare function createFakeSandboxHost(): FakeSandboxHost;"
+      },
+      "hostedSandboxConformanceCases": {
+        "tier": "stable",
+        "declaration": "declare function hostedSandboxConformanceCases(factory: HostedSandboxFactory): HostedSandboxConformanceCase[];"
       },
       "sessionStoreConformanceCases": {
         "tier": "stable",
@@ -5200,6 +5264,22 @@
         "tier": "stable",
         "declaration": "interface FakeModelServerOptions {\n    wire?: \"ollama\" | \"openai\";\n    reply?: ((request: FakeModelRequest) => string) | string;\n    host?: string;\n}"
       },
+      "FakeSandboxHost": {
+        "tier": "stable",
+        "declaration": "interface FakeSandboxHost {\n    create(): Promise<string>;\n    has(sandboxId: string): boolean;\n    run(sandboxId: string, command: string, options: {\n        readonly cwd: string;\n        readonly env?: Readonly<Record<string, string>>;\n        readonly timeoutMs?: number;\n    }): Promise<FakeSandboxResult>;\n    write(sandboxId: string, path: string, content: Uint8Array): Promise<void>;\n    destroy(sandboxId: string): Promise<void>;\n}"
+      },
+      "FakeSandboxResult": {
+        "tier": "stable",
+        "declaration": "interface FakeSandboxResult {\n    readonly stdout: string;\n    readonly stderr: string;\n    readonly exitCode: number;\n}"
+      },
+      "HostedSandboxConformanceCase": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxConformanceCase {\n    readonly name: string;\n    run(): Promise<void>;\n}"
+      },
+      "HostedSandboxFactory": {
+        "tier": "stable",
+        "declaration": "interface HostedSandboxFactory {\n    connect(options?: Pick<HostedSandboxOptions, \"envs\" | \"reattach\" | \"sandboxId\" | \"timeoutMs\">): Promise<SandboxBackend>;\n    expire(sandboxId: string): Promise<void>;\n}"
+      },
       "ScriptedModelServer": {
         "tier": "stable",
         "declaration": "interface ScriptedModelServer extends FakeModelServer {\n    assertConsumed(): void;\n}"
@@ -5223,6 +5303,14 @@
       "UnexpectedModelCallError": {
         "tier": "stable",
         "declaration": "declare class UnexpectedModelCallError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly code: \"unexpected_model_call\";\n    readonly callIndex: number;\n    constructor(callIndex: number, stepCount: number);\n}"
+      },
+      "createFakeSandboxHost": {
+        "tier": "stable",
+        "declaration": "declare function createFakeSandboxHost(): FakeSandboxHost;"
+      },
+      "hostedSandboxConformanceCases": {
+        "tier": "stable",
+        "declaration": "declare function hostedSandboxConformanceCases(factory: HostedSandboxFactory): HostedSandboxConformanceCase[];"
       },
       "sessionStoreConformanceCases": {
         "tier": "stable",

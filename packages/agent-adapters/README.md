@@ -11,6 +11,13 @@ npm install loopzero-agent-adapters loopzero-sdk @openai/agents
 
 Install the SDK you use. The other one is not needed.
 
+With npm, `loopzero-memory-mem0` and the Claude Agent SDK ask for different versions of `@anthropic-ai/sdk`.
+To have both in one project, add this to its `package.json`:
+
+```json
+{ "overrides": { "mem0ai": { "@anthropic-ai/sdk": ">=0.93.0" } } }
+```
+
 ## Claude
 
 ```ts

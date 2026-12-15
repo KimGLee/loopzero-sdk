@@ -1,23 +1,13 @@
 import { createFakeSandboxHost, hostedSandboxConformanceCases } from "loopzero-sdk/testing";
-import {
-  type App,
-  type ContainerProcess,
-  type Image,
-  NotFoundError,
-  type Sandbox,
-  type SandboxExecParams,
-} from "modal";
+import { type ContainerProcess, NotFoundError, type Sandbox, type SandboxExecParams } from "modal";
 import { describe, expect, it } from "vitest";
-import { connectModalSandbox, type ModalSandboxOptions } from "../src/index.js";
+import { connectModalSandbox } from "../src/index.js";
 
 type UsedSandbox = Pick<Sandbox, "sandboxId" | "poll"> & {
   exec(command: string[], params?: SandboxExecParams): Promise<ContainerProcess<string>>;
   terminate(): Promise<void>;
   readonly filesystem: Pick<Sandbox["filesystem"], "writeBytes">;
 };
-
-const app = { appId: "ap-1" } as App;
-const image = { imageId: "im-1" } as Image;
 
 async function* deadlineAfter(text: string): AsyncGenerator<string> {
   yield text;
@@ -31,7 +21,6 @@ async function* deadlineAfter(text: string): AsyncGenerator<string> {
  */
 function fakeModal() {
   const host = createFakeSandboxHost();
-  const created: unknown[] = [];
   const handle = (sandboxId: string): Sandbox => {
     const assertRunning = (): void => {
       if (!host.has(sandboxId)) throw new Error("Sandbox has already shut down");
@@ -72,47 +61,30 @@ function fakeModal() {
     };
     return sandbox as unknown as Sandbox;
   };
-  const sandboxes: ModalSandboxOptions["sandboxes"] = {
-    async create(...args) {
-      created.push(args);
-      return handle(await host.create());
-    },
-    async fromId(sandboxId) {
+  return {
+    host,
+    create: async () => handle(await host.create()),
+    async fromId(sandboxId: string) {
       if (!sandboxId.startsWith("sbx-")) throw new NotFoundError(`Sandbox ${sandboxId} not found`);
       return handle(sandboxId);
     },
   };
-  return { sandboxes, host, created };
 }
 
 describe("modal sandbox", () => {
-  const { sandboxes, host } = fakeModal();
+  const { host, ...modal } = fakeModal();
   const cases = hostedSandboxConformanceCases({
-    connect: (options) => connectModalSandbox({ sandboxes, app, image, ...options }),
+    connect: (options) => connectModalSandbox({ ...modal, ...options }),
     expire: (id) => host.destroy(id),
   });
   for (const { name, run } of cases) it(name, run);
 
   it("keeps what a command printed before its limit", async () => {
-    const sandbox = await connectModalSandbox({ sandboxes, app, image });
+    const sandbox = await connectModalSandbox(modal);
 
     const ran = await sandbox.execute("echo started; sleep 20", { timeoutMs: 500 });
     await sandbox.dispose();
 
     expect(ran).toEqual({ stdout: "started\n", stderr: "", exitCode: 124, timedOut: true });
-  });
-
-  it("creates with the app, image and options it is given", async () => {
-    const modal = fakeModal();
-    const create = { timeoutMs: 3_600_000, blockNetwork: true };
-    const sandbox = await connectModalSandbox({
-      sandboxes: modal.sandboxes,
-      app,
-      image,
-      create,
-    });
-
-    expect(modal.created).toEqual([[app, image, create]]);
-    await sandbox.dispose();
   });
 });

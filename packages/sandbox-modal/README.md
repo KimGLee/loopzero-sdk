@@ -15,11 +15,11 @@ import { createShellTool } from "loopzero-sdk-tools";
 
 const modal = new ModalClient();
 const app = await modal.apps.fromName("agents", { createIfMissing: true });
+const image = modal.images.fromRegistry("node:24");
+
 const sandbox = await connectModalSandbox({
-  sandboxes: modal.sandboxes,
-  app,
-  image: modal.images.fromRegistry("node:24"),
-  create: { timeoutMs: 60 * 60_000 },
+  create: () => modal.sandboxes.create(app, image, { timeoutMs: 60 * 60_000 }),
+  fromId: (id) => modal.sandboxes.fromId(id),
 });
 
 const agent = await Agent.create({
@@ -28,7 +28,7 @@ const agent = await Agent.create({
 });
 ```
 
-`create` takes the options of `sandboxes.create`. Modal ends a sandbox after 5 minutes unless `timeoutMs`
+`create` is yours, with any option `modal` takes. Modal ends a sandbox after 5 minutes unless `timeoutMs`
 says otherwise, whether or not a command is running.
 
 `projectRoot` is a path inside the sandbox. `createGitDiffTool` and `createGitStatusTool` take `sandbox` too.
@@ -36,9 +36,9 @@ The file tools work on this computer's disk, not the sandbox's: have the agent u
 
 ## Coming back to a sandbox
 
-Keep `sandbox.sandboxId` and pass it as `sandboxId` next time. It has to be running: Modal does not start an ended sandbox again. When the sandbox no longer exists,
-a new one is created without the old files; with `reattach: "required"` the call throws
-`SandboxReattachError` and creates nothing.
+Keep `sandbox.sandboxId` and pass it as `sandboxId` next time. It has to be running: Modal does not start an
+ended sandbox again. When the sandbox no longer exists, a new one is created without the old files; with
+`reattach: "required"` the call throws `SandboxReattachError` and creates nothing.
 
 `dispose()` destroys the sandbox and everything in it. To come back later, do not call it.
 

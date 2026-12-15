@@ -12,5 +12,5 @@ export default defineConfig({
   outDir: "dist",
   target: "node22",
   platform: "node",
-  external: ["modal", /^loopzero-/],
+  external: [/^loopzero-/],
 });

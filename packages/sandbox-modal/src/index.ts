@@ -5,26 +5,35 @@ import {
   type HostedSandboxDriver,
   type HostedSandboxOptions,
 } from "loopzero-sdk/sandbox";
-import {
-  type App,
-  type ContainerProcess,
-  type Image,
-  NotFoundError,
-  type Sandbox,
-  type SandboxCreateParams,
-  type SandboxService,
-} from "modal";
+
+/** What this package uses of a running command of `modal`. */
+export interface ModalProcess {
+  readonly stdout: AsyncIterable<string>;
+  readonly stderr: AsyncIterable<string>;
+  wait(): Promise<number>;
+}
+
+/** What this package uses of the `Sandbox` of `modal`. */
+export interface ModalSandbox {
+  readonly sandboxId: string;
+  readonly filesystem: { writeBytes(data: Uint8Array, path: string): Promise<void> };
+  poll(): Promise<number | null>;
+  exec(
+    command: string[],
+    params: { workdir: string; env: Record<string, string>; timeoutMs: number },
+  ): Promise<ModalProcess>;
+  terminate(): Promise<void>;
+}
 
 /** Options of {@link connectModalSandbox}. */
 export interface ModalSandboxOptions extends HostedSandboxOptions {
-  /** `new ModalClient().sandboxes`. */
-  readonly sandboxes: Pick<SandboxService, "create" | "fromId">;
-  /** The app a new sandbox belongs to, from `client.apps.fromName`. */
-  readonly app: App;
-  /** The image of a new sandbox, from `client.images`. */
-  readonly image: Image;
-  /** The other options of `sandboxes.create`. Modal ends a sandbox after 5 minutes unless `timeoutMs` says otherwise. */
-  readonly create?: SandboxCreateParams;
+  /**
+   * A new sandbox: `() => modal.sandboxes.create(app, image, { timeoutMs })`. Modal ends a sandbox
+   * after 5 minutes unless `timeoutMs` says otherwise.
+   */
+  readonly create: () => Promise<ModalSandbox>;
+  /** One that exists: `(id) => modal.sandboxes.fromId(id)`. */
+  readonly fromId: (sandboxId: string) => Promise<ModalSandbox>;
 }
 
 /** A sandbox that has ended still answers `fromId`, so this is how the driver says it is gone. */
@@ -36,7 +45,7 @@ function isDeadline(error: unknown): boolean {
 }
 
 /** Everything a stream sends, keeping what arrived before the command's limit. */
-async function textOf(stream: ContainerProcess<string>["stdout"]): Promise<string> {
+async function textOf(stream: AsyncIterable<string>): Promise<string> {
   let text = "";
   try {
     for await (const chunk of stream) text += chunk;
@@ -46,9 +55,7 @@ async function textOf(stream: ContainerProcess<string>["stdout"]): Promise<strin
   return text;
 }
 
-async function exitOf(
-  process: ContainerProcess<string>,
-): Promise<{ exitCode: number; timedOut?: true }> {
+async function exitOf(process: ModalProcess): Promise<{ exitCode: number; timedOut?: true }> {
   try {
     return { exitCode: await process.wait() };
   } catch (error) {
@@ -57,16 +64,15 @@ async function exitOf(
   }
 }
 
-function driverFor(options: ModalSandboxOptions): HostedSandboxDriver<Sandbox> {
-  const { sandboxes, app, image, create } = options;
-  const assertRunning = async (sandbox: Sandbox): Promise<void> => {
+function driverFor({ create, fromId }: ModalSandboxOptions): HostedSandboxDriver<ModalSandbox> {
+  const assertRunning = async (sandbox: ModalSandbox): Promise<void> => {
     if ((await sandbox.poll()) !== null) throw new SandboxEnded(sandbox.sandboxId);
   };
   return {
     provider: "modal",
-    create: () => sandboxes.create(app, image, create),
+    create,
     async find(sandboxId) {
-      const sandbox = await sandboxes.fromId(sandboxId);
+      const sandbox = await fromId(sandboxId);
       await assertRunning(sandbox);
       return sandbox;
     },
@@ -91,7 +97,8 @@ function driverFor(options: ModalSandboxOptions): HostedSandboxDriver<Sandbox> {
     },
     write: (sandbox, path, content) => sandbox.filesystem.writeBytes(content, path),
     destroy: (sandbox) => sandbox.terminate(),
-    isGone: (error) => error instanceof NotFoundError || error instanceof SandboxEnded,
+    isGone: (error) =>
+      error instanceof SandboxEnded || (error instanceof Error && error.name === "NotFoundError"),
   };
 }
 
@@ -99,6 +106,8 @@ function driverFor(options: ModalSandboxOptions): HostedSandboxDriver<Sandbox> {
  * Creates a Modal Sandbox, or reattaches to `sandboxId` while it runs. Pass the result wherever a
  * `SandboxBackend` goes.
  */
-export function connectModalSandbox(options: ModalSandboxOptions): Promise<HostedSandbox<Sandbox>> {
+export function connectModalSandbox(
+  options: ModalSandboxOptions,
+): Promise<HostedSandbox<ModalSandbox>> {
   return HostedSandbox.connect(driverFor(options), options);
 }

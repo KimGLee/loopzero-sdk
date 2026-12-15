@@ -206,7 +206,13 @@ function installConsumer(work, packages, nodeTypesVersion) {
   }
   const install = join(work, "consumer");
   mkdirSync(install);
-  writeFileSync(join(install, "package.json"), JSON.stringify({ name: "consumer", private: true }));
+  // mem0ai 3 asks for @anthropic-ai/sdk 0.40 as an optional peer and the Claude Agent SDK for 0.93 or
+  // later, so npm installs the two together only when told which one wins. Any other conflict fails.
+  const overrides = { mem0ai: { "@anthropic-ai/sdk": ">=0.93.0" } };
+  writeFileSync(
+    join(install, "package.json"),
+    JSON.stringify({ name: "consumer", private: true, overrides }),
+  );
   const specs = [
     ...readdirSync(tarballs).map((file) => join(tarballs, file)),
     `@types/node@${nodeTypesVersion}`,

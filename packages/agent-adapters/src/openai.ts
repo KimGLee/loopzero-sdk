@@ -14,24 +14,54 @@ import { assertPermissionHandler, decide, type PermissionHandler } from "./permi
 
 export type { PermissionAnswer, PermissionHandler, PermissionRequest } from "./permission.js";
 
+// The shapes below are the SDK's own, written out: naming its types here would make every consumer
+// compile them, and they need a browser's.
+
+/** An `Agent` of `@openai/agents`. */
+export interface OpenAIAgent {
+  readonly name: string;
+  readonly instructions: unknown;
+  readonly tools: readonly unknown[];
+}
+
+/** A `Runner` of `@openai/agents`. */
+export interface OpenAIRunner {
+  // biome-ignore lint/suspicious/noExplicitAny: the SDK overloads `run` over its own types
+  run(agent: any, input: any, options?: any): Promise<any>;
+}
+
+/** A `Session` of `@openai/agents`. */
+export interface OpenAISession {
+  getSessionId(): Promise<string>;
+  // biome-ignore lint/suspicious/noExplicitAny: an item is whatever the SDK stored
+  getItems(limit?: number): Promise<any[]>;
+  // biome-ignore lint/suspicious/noExplicitAny: as above
+  addItems(items: any[]): Promise<void>;
+  // biome-ignore lint/suspicious/noExplicitAny: as above
+  popItem(): Promise<any>;
+  clearSession(): Promise<void>;
+}
+
 /** Options of {@link createOpenAIAgentTool}. */
 export interface OpenAIAgentToolOptions {
   readonly name: string;
   readonly description: string;
   /** The agent. Its model uses `OPENAI_API_KEY` unless the runner says otherwise. */
-  // biome-ignore lint/suspicious/noExplicitAny: the SDK's own `run` is generic over Agent<any, any>
-  readonly agent: Agent<any, any>;
+  readonly agent: OpenAIAgent;
   /** Decides on each tool of the agent declared with `needsApproval`. The others run without asking. */
   readonly onPermissionRequest: PermissionHandler;
   /** Runs the agent. Pass one to choose the model provider or the tracing. */
-  readonly runner?: Runner;
+  readonly runner?: OpenAIRunner;
   readonly maxTurns?: number;
   /**
    * `false` starts over on every call. Omitted, a conversation is kept in memory; pass a function that
    * opens a session of your own to keep it elsewhere.
    */
-  readonly session?: false | ((threadId: string) => Session | Promise<Session>);
+  readonly session?: false | ((threadId: string) => OpenAISession | Promise<OpenAISession>);
 }
+
+// biome-ignore lint/suspicious/noExplicitAny: the SDK's own `run` is generic over Agent<any, any>
+type AnyAgent = Agent<any, any>;
 
 function argumentsOf(json: string | undefined): unknown {
   if (json === undefined) return undefined;
@@ -64,14 +94,16 @@ function sessionsOf({ session }: OpenAIAgentToolOptions) {
  * session.
  */
 export function createOpenAIAgentTool(config: OpenAIAgentToolOptions): CustomTool {
-  const { agent, onPermissionRequest, maxTurns, runner = new Runner() } = config;
+  const { onPermissionRequest, maxTurns } = config;
+  const agent = config.agent as AnyAgent;
+  const runner = (config.runner ?? new Runner()) as Runner;
   assertPermissionHandler(onPermissionRequest, config.name);
   const open = sessionsOf(config);
   const limits = maxTurns === undefined ? {} : { maxTurns };
 
   const settle = async (
     item: RunToolApprovalItem,
-    state: RunResult<undefined, OpenAIAgentToolOptions["agent"]>["state"],
+    state: RunResult<undefined, AnyAgent>["state"],
     { threadId, signal }: SubagentCall,
   ): Promise<void> => {
     const toolName = item.name ?? "unknown";

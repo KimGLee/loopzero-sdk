@@ -19,18 +19,34 @@ export interface ClaudeSessionIds {
   delete(threadId: string): Promise<void> | void;
 }
 
-/** The options of the Claude Agent SDK, less those this tool decides. */
-export type ClaudeAgentOptions = Omit<
-  Options,
-  | "abortController"
-  | "allowDangerouslySkipPermissions"
-  | "canUseTool"
-  | "continue"
-  | "forkSession"
-  | "persistSession"
-  | "resume"
-  | "sessionId"
->;
+/**
+ * The `Options` of `@anthropic-ai/claude-agent-sdk`. The usual ones are spelled out and any other
+ * passes through as it is, except the ones this tool decides.
+ */
+export interface ClaudeAgentOptions {
+  readonly cwd?: string;
+  readonly model?: string;
+  readonly systemPrompt?: unknown;
+  /** Tools Claude uses without asking. */
+  readonly allowedTools?: string[];
+  readonly disallowedTools?: string[];
+  readonly mcpServers?: Readonly<Record<string, unknown>>;
+  readonly permissionMode?: string;
+  readonly maxTurns?: number;
+  readonly maxBudgetUsd?: number;
+  readonly settingSources?: ("user" | "project" | "local")[];
+  /** The environment of the Claude Code process. Omitted, this process's own. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly abortController?: never;
+  readonly allowDangerouslySkipPermissions?: never;
+  readonly canUseTool?: never;
+  readonly continue?: never;
+  readonly forkSession?: never;
+  readonly persistSession?: never;
+  readonly resume?: never;
+  readonly sessionId?: never;
+  readonly [option: string]: unknown;
+}
 
 /** Options of {@link createClaudeAgentTool}. */
 export interface ClaudeAgentToolOptions {
@@ -54,7 +70,8 @@ export interface ClaudeAgentToolOptions {
    */
   readonly resume?: false | ClaudeSessionIds;
   /** Replaces the `query` of the Claude Agent SDK. */
-  readonly query?: typeof claudeQuery;
+  // biome-ignore lint/suspicious/noExplicitAny: naming the SDK's types here would make every consumer compile them
+  readonly query?: (params: any) => AsyncIterable<unknown>;
 }
 
 /** Set when Claude Code reaches its models through a cloud account instead of an API key. */
@@ -98,7 +115,8 @@ function isMissingSession(error: unknown): boolean {
  * conversation of your agent, each call continues the same Claude session.
  */
 export function createClaudeAgentTool(config: ClaudeAgentToolOptions): CustomTool {
-  const { onPermissionRequest, options, query = claudeQuery, resume } = config;
+  const { onPermissionRequest, options, resume } = config;
+  const query = (config.query ?? claudeQuery) as typeof claudeQuery;
   assertPermissionHandler(onPermissionRequest, config.name);
   const env = environmentOf(config);
   const sessions: ClaudeSessionIds | undefined =
@@ -111,7 +129,7 @@ export function createClaudeAgentTool(config: ClaudeAgentToolOptions): CustomToo
     else call.signal?.addEventListener("abort", abort, { once: true });
     return {
       settingSources: [],
-      ...options,
+      ...(options as Options | undefined),
       // After the caller's own, so JavaScript cannot switch the questions off either.
       allowDangerouslySkipPermissions: false,
       persistSession: sessions !== undefined,
