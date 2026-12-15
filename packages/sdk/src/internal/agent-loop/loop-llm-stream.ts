@@ -97,8 +97,7 @@ export function buildLoopSystem(
   systemPrompt?: string,
   additions?: string,
   modelId?: string,
-  currentTime?: string,
-  added: readonly LlmSystemBlock[] = [],
+  { added = [], currentTime }: { added?: readonly LlmSystemBlock[]; currentTime?: string } = {},
 ): string | LlmSystemBlock[] | undefined {
   if (!isAnthropicFamilyModel(modelId) || systemPrompt === undefined || systemPrompt.length === 0) {
     const texts = [
@@ -211,8 +210,12 @@ export async function streamLlmTurn(
           withUntrustedOutputNotice(inputs.systemPrompt, inputs.toolResultGuard),
           ctx.memorySystemPromptAdditions,
           inputs.model.id,
-          inputs.currentTime === undefined ? undefined : renderCurrentTime(inputs.currentTime),
-          request.systemBlocks,
+          {
+            added: request.systemBlocks,
+            ...(inputs.currentTime !== undefined && {
+              currentTime: renderCurrentTime(inputs.currentTime),
+            }),
+          },
         );
         return effective !== undefined ? { system: effective } : {};
       })(),

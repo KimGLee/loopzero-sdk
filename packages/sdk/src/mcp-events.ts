@@ -44,6 +44,7 @@ import {
   receiveMcpEvent,
 } from "./internal/mcp/event-receiver.js";
 import { createMcpEventSecret } from "./internal/mcp/event-signatures.js";
+import { boundFetch } from "./internal/runtime-fetch.js";
 import type { McpServerConfig } from "./types/mcp.js";
 
 export {
@@ -312,7 +313,7 @@ export class McpEventSubscriber {
     this.client = createMcpClient(
       this.name,
       options.server,
-      this.headers.on(options.fetch ?? fetch),
+      this.headers.on(boundFetch(options.fetch)),
     );
   }
 
