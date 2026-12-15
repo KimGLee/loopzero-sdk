@@ -12,7 +12,7 @@ export const SUPPORTED_MCP_PROTOCOL_VERSIONS = [
 ] as const;
 export type McpProtocolVersion = (typeof SUPPORTED_MCP_PROTOCOL_VERSIONS)[number];
 
-const MODERN: McpProtocolVersion = "2026-07-28";
+export const MODERN: McpProtocolVersion = "2026-07-28";
 
 export function isSupportedVersion(value: unknown): value is McpProtocolVersion {
   return (SUPPORTED_MCP_PROTOCOL_VERSIONS as readonly unknown[]).includes(value);

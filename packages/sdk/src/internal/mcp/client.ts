@@ -11,7 +11,7 @@
  */
 
 import {
-  Client,
+  type Client,
   type ElicitResult,
   type JSONRPCMessage,
   ProtocolError,
@@ -20,9 +20,7 @@ import {
   SdkHttpError,
   type StreamableHTTPClientTransport,
   type Transport,
-  UnsupportedProtocolVersionError,
 } from "@modelcontextprotocol/client";
-import { z } from "zod";
 import { ConfigurationError, NetworkError } from "../../errors.js";
 import type {
   McpHttpServerConfig,
@@ -30,6 +28,13 @@ import type {
   McpServerConfig,
   McpStdioServerConfig,
 } from "../../types/mcp.js";
+import {
+  closedError,
+  isRevisionRefusal,
+  processError,
+  revisionError,
+  rpcError,
+} from "./client-errors.js";
 import { type McpClientHooks, runElicitation, supportsElicitation } from "./elicitation.js";
 import { DEFAULT_MCP_TIMEOUT_MS, handshakeAwareTimeout } from "./handshake-timeout.js";
 import { SharedNotificationStream } from "./notification-stream.js";
@@ -43,6 +48,7 @@ import {
   DEFAULT_CLIENT_INFO,
   isSupportedVersion,
   type McpProtocolVersion,
+  MODERN,
   negotiationFor,
   SUPPORTED_MCP_PROTOCOL_VERSIONS,
 } from "./protocol-version.js";
@@ -54,6 +60,7 @@ import {
   reconnectDelay,
 } from "./rpc-helpers.js";
 import { ProcessLink, ServerLink } from "./server-link.js";
+import { ANY_RESULT, TASKS_EXTENSION, TaskAwareClient } from "./server-tasks.js";
 import { ServerSubscriptions } from "./subscriptions.js";
 import { withToolFilter } from "./tool-filter.js";
 import { httpStatusError, httpTransport, ServerProcess } from "./transports.js";
@@ -110,8 +117,6 @@ function isStdio(config: McpServerConfig): config is McpStdioServerConfig {
 /** Reconnect attempts after a drop, before the typed error (#59). */
 const MAX_RECONNECT_ATTEMPTS = 2;
 
-const ANY_RESULT = z.looseObject({});
-
 /** Where the revision of 2026 keeps the log level, which the older ones set once per session. */
 const LOG_LEVEL_KEY = "io.modelcontextprotocol/logLevel";
 
@@ -119,7 +124,7 @@ const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
 abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements McpClient {
   /** The live connection. Undefined before `initialize()`, after `close()` and after a drop. */
-  protected live: { client: Client; link: TLink } | undefined;
+  protected live: { client: TaskAwareClient; link: TLink } | undefined;
   /** The connection being made, for a `close()` that does not wait for it. */
   private opening: TLink | undefined;
   /** Listeners of server notifications; they survive a reconnect and are cleared by `close()`. */
@@ -164,12 +169,29 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
     this.serverCapabilities = undefined;
     this.serverInfo = undefined;
     const pinned = this.config.protocolVersion;
-    const client = new Client(this.config.clientInfo ?? DEFAULT_CLIENT_INFO, {
-      ...negotiationFor(pinned, timeoutMs, this.legacyServer),
-      capabilities: this.offersElicitation(pinned) ? { elicitation: {} } : {},
-      logger: silent,
-    });
-    if (this.offersElicitation(pinned)) this.answerElicitations(client);
+    const asks = this.offersElicitation(pinned);
+    const client = new TaskAwareClient(
+      this.config.clientInfo ?? DEFAULT_CLIENT_INFO,
+      {
+        ...negotiationFor(pinned, timeoutMs, this.legacyServer),
+        capabilities: {
+          ...(asks ? { elicitation: {} } : {}),
+          ...(this.mayBeModern(pinned) ? { extensions: { [TASKS_EXTENSION]: {} } } : {}),
+        },
+        logger: silent,
+      },
+      {
+        serverName: this.name,
+        signal: () => this.abandoned(),
+        ...(asks ? { elicit: this.elicit } : {}),
+      },
+    );
+    // The values were checked against the form the server sent, and the client checks them again.
+    if (asks) {
+      client.setRequestHandler("elicitation/create", async ({ params }) => {
+        return (await this.elicit(params, this.abandoned())) as ElicitResult;
+      });
+    }
     const closing = this.closing.signal;
     const link = this.openLink();
     this.opening = link;
@@ -178,7 +200,7 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
       closing.throwIfAborted();
     } catch (error) {
       await link.close();
-      if (closing.aborted) throw this.closedError(error);
+      if (closing.aborted) throw closedError(this.name, error);
       if (this.mayBeLegacy(error, pinned)) {
         this.legacyServer = true;
         return this.connect(timeoutMs);
@@ -189,7 +211,7 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
   }
 
   /** Make `client` the live connection, and keep only what the server itself said about it. */
-  private adopt(client: Client, link: TLink): void {
+  private adopt(client: TaskAwareClient, link: TLink): void {
     this.opening = undefined;
     this.live = { client, link };
     this.legacyServer = client.getProtocolEra() === "legacy";
@@ -216,55 +238,39 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
     return onElicitation !== undefined && (pinned === undefined || supportsElicitation(pinned));
   }
 
-  private answerElicitations(client: Client): void {
-    const handler = this.hooks.onElicitation;
-    if (handler === undefined) return;
-    client.setRequestHandler("elicitation/create", async (request) => {
-      const closed = this.closing.signal;
-      const { signal } = this.hooks;
-      const answer = await runElicitation(
-        this.name,
-        handler,
-        request.params,
-        signal === undefined ? closed : AbortSignal.any([signal, closed]),
-      );
-      // The values were checked against the form the server sent, and the client checks them again.
-      return answer as ElicitResult;
-    });
+  /** A pinned 2025 revision, and a server known to speak one, has no extensions. */
+  private mayBeModern(pinned: McpProtocolVersion | undefined): boolean {
+    return pinned === undefined ? !this.legacyServer : pinned === MODERN;
   }
+
+  /** Aborts when the client closes or the run it belongs to is cancelled. */
+  private abandoned(): AbortSignal {
+    const { signal } = this.hooks;
+    const closed = this.closing.signal;
+    return signal === undefined ? closed : AbortSignal.any([signal, closed]);
+  }
+
+  private readonly elicit = async (params: unknown, signal: AbortSignal): Promise<unknown> => {
+    const handler = this.hooks.onElicitation;
+    if (handler === undefined) return { action: "cancel" };
+    return runElicitation(this.name, handler, params as Record<string, unknown>, signal);
+  };
 
   /** The listeners hear every notification, also the ones the official client keeps to itself. */
   protected readonly hear = (message: unknown): void => {
     this.notifications.deliver(this.name, message);
   };
 
-  private rpcError(error: ProtocolError): NetworkError {
-    return new NetworkError(`MCP ${this.name} returned an error: ${error.message}`, {
-      code: "mcp_rpc_error",
-      cause: error,
-    });
-  }
-
-  private closedError(cause: unknown): NetworkError {
-    return new NetworkError(`MCP ${this.name} closed`, { code: "mcp_closed", cause });
-  }
-
   private handshakeError(
     error: unknown,
     pinned: McpProtocolVersion | undefined,
     timeoutMs: number,
   ): unknown {
-    const refused =
-      (error instanceof SdkError && error.code === SdkErrorCode.EraNegotiationFailed) ||
-      error instanceof UnsupportedProtocolVersionError ||
-      (error instanceof Error && error.message.startsWith("Server's protocol version is not"));
-    if (error instanceof ProtocolError && !refused) return this.rpcError(error);
-    if (!refused) return this.connectionError(error, timeoutMs);
-    const offered = pinned ?? SUPPORTED_MCP_PROTOCOL_VERSIONS.join(", ");
-    return new NetworkError(
-      `MCP ${this.name} does not speak a protocol version this client offered (${offered}): ${(error as Error).message}`,
-      { code: "mcp_protocol_unsupported", cause: error },
-    );
+    if (isRevisionRefusal(error)) {
+      return revisionError(this.name, pinned ?? SUPPORTED_MCP_PROTOCOL_VERSIONS.join(", "), error);
+    }
+    if (error instanceof ProtocolError) return rpcError(this.name, error);
+    return this.connectionError(error, timeoutMs);
   }
 
   /** Run `send` on the live connection, with its failures as this SDK's errors. */
@@ -277,7 +283,7 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
     } catch (error) {
       // The server answered, with a refusal: the connection is fine.
       if (error instanceof ProtocolError) throw error;
-      if (closing.aborted) throw this.closedError(error);
+      if (closing.aborted) throw closedError(this.name, error);
       throw this.connectionError(error, timeout);
     }
   }
@@ -313,7 +319,7 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
         : await this.send("tools/list", {});
       return (tools as McpTool[] | undefined) ?? [];
     } catch (error) {
-      throw error instanceof ProtocolError ? this.rpcError(error) : error;
+      throw error instanceof ProtocolError ? rpcError(this.name, error) : error;
     }
   }
 
@@ -388,6 +394,8 @@ abstract class BaseMcpClient<TLink extends ServerLink<Transport>> implements Mcp
     const { live, opening } = this;
     this.live = undefined;
     this.opening = undefined;
+    // Their cancellation goes out on the connection that closes next.
+    await live?.client.tasksLetGo();
     await Promise.all([live?.client.close(), opening?.close()]);
   }
 }
@@ -397,18 +405,19 @@ class StdioMcpClient extends BaseMcpClient<ProcessLink<ServerProcess>> {
   private dropped = false;
   /** One reconnect shared by every request that finds the server gone. */
   private reconnecting: Promise<void> | undefined;
-  private lastFailure: "crashed" | "overflow" | undefined;
+  /** The process wrote a message over the size limit. */
+  private overflowed = false;
 
   constructor(name: string, config: McpStdioServerConfig, hooks: McpClientHooks) {
     super(name, config, hooks);
   }
 
   protected openLink(): ProcessLink<ServerProcess> {
-    this.lastFailure = undefined;
+    this.overflowed = false;
     const process = new ServerProcess(this.config as McpStdioServerConfig);
     const link = new ProcessLink(process, this.hear);
     link.onerror = (error) => {
-      if (error.message.includes("maximum size")) this.lastFailure = "overflow";
+      if (error.message.includes("maximum size")) this.overflowed = true;
     };
     return link;
   }
@@ -479,32 +488,11 @@ class StdioMcpClient extends BaseMcpClient<ProcessLink<ServerProcess>> {
   }
 
   protected connectionError(error: unknown, timeoutMs: number): unknown {
-    if (isSpawnError(error)) {
-      return new NetworkError(`MCP ${this.name} process could not be started: ${error.message}`, {
-        code: "mcp_crashed",
-        cause: error,
-      });
-    }
-    if (!(error instanceof SdkError)) return error;
-    if (error.code === SdkErrorCode.RequestTimeout) {
+    if (error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout) {
       this.giveUpOnServer();
       return mcpTimeoutError(this.name, timeoutMs);
     }
-    if (this.lastFailure === "overflow") {
-      return new NetworkError(`MCP ${this.name} exceeded stdout buffer limit`, {
-        code: "mcp_buffer_overflow",
-      });
-    }
-    const gone = [
-      SdkErrorCode.ConnectionClosed,
-      SdkErrorCode.NotConnected,
-      SdkErrorCode.SendFailed,
-    ];
-    if (!gone.includes(error.code)) return error;
-    return new NetworkError(`MCP ${this.name} disconnected`, {
-      code: "mcp_disconnected",
-      cause: error,
-    });
+    return processError(this.name, error, this.overflowed);
   }
 
   override async close(): Promise<void> {
@@ -520,12 +508,6 @@ class StdioMcpClient extends BaseMcpClient<ProcessLink<ServerProcess>> {
     this.dropped = true;
     live.link.inner.kill();
   }
-}
-
-function isSpawnError(error: unknown): error is NodeJS.ErrnoException {
-  return (
-    error instanceof Error && (error as NodeJS.ErrnoException).syscall?.startsWith("spawn") === true
-  );
 }
 
 class HttpMcpClient extends BaseMcpClient<ServerLink<StreamableHTTPClientTransport>> {

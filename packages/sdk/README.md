@@ -1313,6 +1313,15 @@ const agent = await Agent.create({
 - A handler that throws answers `cancel`. An `accept` whose content lacks a required key or has a primitive of the wrong type also answers `cancel`. Both are reported on the diagnostics channel; the second as `ConfigurationError` code `mcp_elicitation_invalid`.
 - URL-mode elicitation and sampling are not supported.
 
+### Tool calls that become tasks
+
+A server of revision `2026-07-28` may answer a tool call with a task, for work that takes longer than a request should (the `io.modelcontextprotocol/tasks` extension). The client declares the extension and follows the task, so the model sees a tool call that took longer. There is nothing to turn on.
+
+- The client polls at the interval the server suggests, or once a second. `requestTimeoutMs` applies to each poll, and the task may take as long as its `ttlMs` allows. A task that outlives it fails the call with code `mcp_task_expired`. Two polls in a row may fail to get through; the third fails the call.
+- A task that needs input calls `onMcpElicitation`, once per question. One that asks for anything else is cancelled, and the call fails with `mcp_task_input_unsupported`.
+- Cancelling the run or closing the client sends `tasks/cancel`. The server decides whether the work stops.
+- With `mcpLifecycle: "session"` the client outlives the run, so cancelling one run does not cancel its task. Closing the client does.
+
 ### MCP notifications as triggers
 
 A server can push notifications: a subscribed resource changed, its tool, prompt or resource list changed, a log record, progress on a request. `mcpNotifications(connection)` returns the notification side of a connection made by `connectMcpServer`, and its `watchNotifications` hands them to you as typed events, narrowed by `kind`. A connection that `connectMcpServer` did not create throws `mcp_notifications_unavailable`.
