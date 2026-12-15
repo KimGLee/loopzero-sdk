@@ -317,7 +317,8 @@ export interface WorkflowSnapshot {
   readonly _schemaVersion: 1 | 2 | 3;
   /**
    * v3 — `"suspended"` (a step called `suspend()`) or `"running"` (a `durability: "step"` checkpoint;
-   * `currentStepId` is the last COMPLETED step). Absent on v1/v2 and read as `"suspended"`.
+   * `currentStepId` is the last COMPLETED step, `""` before the first one). Absent on v1/v2 and read as
+   * `"suspended"`.
    */
   readonly status?: "suspended" | "running";
   readonly runId: string;
@@ -397,13 +398,23 @@ export interface WorkflowPersistenceOptions {
   /** Required for `backend: "store"`; `Workflow.create()` rejects the options without it. */
   readonly store?: WorkflowSnapshotStore;
   /**
-   * `"suspend"` (default) writes a snapshot only when a step suspends. `"step"` also checkpoints after
-   * every completed top-level step (not children of `parallel`, `branch` or `foreach`) and deletes the
-   * checkpoint when the run completes; a failed or cancelled run keeps its last checkpoint so
-   * `Workflow.resume({ runId })` can continue it. With `backend: "memory"` it is allowed but does not
-   * survive a process restart. The run lock stays per process.
+   * `"suspend"` (default) writes a snapshot only when a step suspends. `"step"` also checkpoints before
+   * the first step and after every completed top-level step (not children of `parallel`, `branch` or
+   * `foreach`), so the run's input has to be JSON, and deletes the checkpoint when the run completes; a
+   * failed or cancelled run keeps its last checkpoint so `Workflow.resume({ runId })` can continue it.
+   * With `backend: "memory"` it is allowed but does not survive a process restart.
+   *
+   * On a store with `leases`, one worker at a time holds a `"step"` run, whatever process it is in,
+   * and `Workflow.recover()` continues the runs whose worker died. Otherwise (`backend: "json"`) the
+   * run lock stays per process.
    */
   readonly durability?: "suspend" | "step";
+  /**
+   * How long a worker holds a `durability: "step"` run without renewing it, in milliseconds. It is
+   * renewed three times as often while the run goes on, so this is how long another worker waits to
+   * take over from one that died. Default 30000.
+   */
+  readonly leaseMs?: number;
   /**
    * With `durability: "step"`: keep every checkpoint of a run (one per completed top-level step)
    * instead of only the latest, so `Workflow.history()` can list them and `Workflow.rerunFrom()` can
@@ -454,7 +465,41 @@ export interface WorkflowSnapshotStore {
   appendHistory(entry: WorkflowHistoryEntry): Promise<void>;
   /** The run's checkpoints, oldest first; empty when none. */
   history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;
+  /** Present when the store can hold a run for one worker at a time. */
+  readonly leases?: WorkflowRunLeases;
 }
+
+/**
+ * One holder per run, across every process that shares the store. A lease belongs to the `token` that
+ * claimed it until it ends; measure its end on one clock, the database's where there is one. A write
+ * with a token that does not hold the run, because its lease ended or another worker took it, changes
+ * nothing and answers `false`. Every call is atomic. @public
+ */
+export interface WorkflowRunLeases {
+  /** Hold the run for `leaseMs`; `false` while another token's lease has not ended. */
+  claim(runId: string, token: string, leaseMs: number): Promise<boolean>;
+  /** Hold it for `leaseMs` more from now. */
+  renew(runId: string, token: string, leaseMs: number): Promise<boolean>;
+  /** Give the run up. Nothing happens when `token` does not hold it. */
+  release(runId: string, token: string): Promise<void>;
+  /** `WorkflowSnapshotStore.save`, only while `token` holds the run. */
+  save(snapshot: WorkflowSnapshot, token: string): Promise<boolean>;
+  /** `WorkflowSnapshotStore.delete`, only while `token` holds the run. */
+  delete(runId: string, token: string): Promise<boolean>;
+  /** Which of `runIds` have a lease that ended without being released: their worker died. */
+  expired(runIds: ReadonlyArray<string>): Promise<ReadonlyArray<string>>;
+}
+
+/** Arguments for `Workflow.recover()`. @public */
+export interface WorkflowRecoverOptions {
+  /** Aborts the run being continued and starts no other. */
+  readonly signal?: AbortSignal;
+}
+
+/** One abandoned run `Workflow.recover()` took over: how it ended, or why it could not continue. @public */
+export type WorkflowRecovery<TOutput = unknown> =
+  | { readonly runId: string; readonly run: WorkflowRun<TOutput> }
+  | { readonly runId: string; readonly error: Error };
 
 /** One checkpoint of a run, as listed by `Workflow.history()`. @public */
 export interface WorkflowCheckpoint {

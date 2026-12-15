@@ -1078,7 +1078,18 @@ Workflow.create({ name: "checkout" })
 
 ## Crash recovery: `durability: "step"` and `listRuns()`
 
-By default a workflow writes a snapshot only when a step calls `suspend()`. Set `persistence: { backend: "json", dir, durability: "step" }` and the run is also checkpointed after every completed top-level step (not the children of `parallel`, `branch` or `foreach`). A completed run deletes its checkpoint; a failed or cancelled run keeps it. After a crash, `Workflow.resume({ workflow, runId })` continues from the step after the last checkpoint, and `workflow.listRuns()` returns `{ runId, status: "suspended" | "running", currentStepId, updatedAt }` for the snapshots the store holds for that workflow name. `durability: "step"` with `backend: "memory"` is allowed (useful in tests) but does not survive a restart. A crash between a step's side effect and its checkpoint can repeat that step. The run lock is still per process: it does not stop a second process from resuming the same run.
+By default a workflow writes a snapshot only when a step calls `suspend()`. Set `persistence: { backend: "json", dir, durability: "step" }` and the run is also checkpointed before its first step and after every completed top-level step (not the children of `parallel`, `branch` or `foreach`), so its input has to be JSON. A completed run deletes its checkpoint; a failed or cancelled run keeps it. After a crash, `Workflow.resume({ workflow, runId })` continues from the step after the last checkpoint, and `workflow.listRuns()` returns `{ runId, status: "suspended" | "running", currentStepId, updatedAt }` for the snapshots the store holds for that workflow name. `durability: "step"` with `backend: "memory"` is allowed (useful in tests) but does not survive a restart. A crash between a step's side effect and its checkpoint can repeat that step, so give the side effect an idempotency key such as `ctx.runId` with the step id.
+
+### Several workers: run leases and `recover()`
+
+On a store with leases, `backend: "memory"` and `PostgresWorkflowSnapshotStore` from `loopzero-storage-postgres`, one worker at a time holds a `durability: "step"` run. Starting or resuming a run another worker holds throws `WorkflowAlreadyRunningError`. The worker renews its lease while the run goes on; if it stops for longer than `persistence.leaseMs` (default 30000), another worker may take the run, and whatever the first one still tries to write is refused. Its run then ends as `failed` with a `WorkflowLeaseLostError`, `ctx.signal` aborts, and no step is compensated.
+
+```ts
+const recovered = await workflow.recover(); // at boot, and again on a timer
+// [{ runId, run }] for each run continued, { runId, error } for one this workflow cannot continue
+```
+
+`recover()` continues the runs whose worker died, one after another, and any number of workers may call it at once. Runs that failed or were cancelled are left alone: continue those with `Workflow.resume()`. With `backend: "json"`, or a store of your own without `leases`, the run lock is per process and `recover()` throws `ConfigurationError` (`workflow_recover_unsupported`).
 
 ## Time travel: `keepHistory`, `history()` and `rerunFrom()`
 

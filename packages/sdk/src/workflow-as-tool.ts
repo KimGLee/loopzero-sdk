@@ -176,7 +176,7 @@ export function workflowResumeTool<TI = unknown>(
     handler: async (rawInput: Record<string, unknown>): Promise<string> => {
       const { runId, payload } = resumeInputSchema.parse(rawInput);
       // Dynamic import, as `Workflow.resume` does: a static one would close a file cycle through workflow.ts.
-      const { resumeWorkflow } = await import("./internal/workflow/executor.js");
+      const { resumeWorkflow } = await import("./internal/workflow/executor-resume.js");
       const run = await resumeWorkflow({
         runId,
         workflow: workflow as WorkflowResumeOptions["workflow"],

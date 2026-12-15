@@ -60,6 +60,7 @@ export async function rerunWorkflow<TO>(
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
     ...(point.state !== undefined ? { restoredState: point.state } : {}),
     skipInputValidation: stepIdx > 0,
+    completedStepId: steps[stepIdx - 1]?.id ?? "",
   } as InternalRunOpts);
   return { ...run, rerunOf: { runId: opts.runId, stepId: opts.stepId } };
 }

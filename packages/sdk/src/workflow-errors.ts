@@ -146,6 +146,24 @@ export class WorkflowAlreadyRunningError extends LoopZeroAgentError {
 }
 
 /**
+ * The run's worker stopped holding it: its lease ended before it could be renewed, or another worker
+ * took the run over. Reported on `WorkflowRun.error` with `status: "failed"`; nothing more is written
+ * for the run, and no step is compensated, since another worker may be continuing it.
+ */
+export class WorkflowLeaseLostError extends LoopZeroAgentError {
+  override readonly name = "WorkflowLeaseLostError";
+  constructor(public readonly runId: string) {
+    super(
+      `This worker no longer holds workflow run "${runId}"; another one may be continuing it.`,
+      {
+        code: "workflow_lease_lost",
+        isRetryable: false,
+      },
+    );
+  }
+}
+
+/**
  * Thrown by `Workflow.resume()` when no snapshot exists for the given run id.
  *
  * The message suggests configuring persistence, which is the common cause but not the only one. The

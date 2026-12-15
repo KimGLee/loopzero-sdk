@@ -8,26 +8,20 @@
  * Internal module, not part of the public API.
  */
 
-import { z } from "zod";
 import type {
   Step,
   StepContext,
   StepResult,
-  WorkflowApprovalOutcome,
   WorkflowEvent,
   WorkflowOptions,
-  WorkflowResumeOptions,
   WorkflowRun,
   WorkflowRunOptions,
   WorkflowSnapshot,
 } from "../../types/workflow.js";
 import {
   WorkflowInputError,
+  WorkflowLeaseLostError,
   WorkflowOutputError,
-  WorkflowResumePayloadError,
-  WorkflowResumeStepNotFoundError,
-  WorkflowResumeWorkflowMismatchError,
-  WorkflowSnapshotNotFoundError,
   WorkflowStateError,
 } from "../../workflow-errors.js";
 import { combineSignals, makeStepContext, WorkflowSuspendedSentinel } from "./ctx.js";
@@ -40,7 +34,8 @@ import {
   validateWorkflowSchema,
 } from "./executor-helpers.js";
 import { mintRunId } from "./run-id.js";
-import { acquireSingleFlight } from "./single-flight.js";
+import { acquireRunLease, type RunLease } from "./run-lease.js";
+import { type AcquiredFlight, acquireSingleFlight } from "./single-flight.js";
 import { getSnapshotStoreFor } from "./snapshot-store.js";
 import { runAgentStep } from "./step-agent.js";
 import { runBranchStep } from "./step-branch.js";
@@ -66,6 +61,7 @@ async function handleSuspend<T>(
     stepResults: StepResult[];
     acc: unknown;
     options: WorkflowOptions;
+    lease: RunLease;
     startedAt: number;
     stepSpan: ReturnType<typeof startWorkflowStepSpan>;
     /** SE29 — the StepContext, read for its current shared `state`. */
@@ -81,7 +77,7 @@ async function handleSuspend<T>(
       stepResults: ctx.stepResults,
       accumulatedInput: ctx.acc,
       state: ctx.stepCtx.state, // SE29 — capture the shared state at suspend
-      options: ctx.options,
+      lease: ctx.lease,
     });
   } catch (snapErr) {
     ctx.stepSpan.setAttribute("step.status", "failed");
@@ -127,6 +123,7 @@ async function runOneStep<T>(args: {
   acc: unknown;
   ctx: StepContext;
   options: WorkflowOptions;
+  lease: RunLease;
   stepResults: StepResult[];
   runId: string;
   name: string;
@@ -177,10 +174,13 @@ interface LoopParams {
   runId: string;
   startedAt: number;
   signal: AbortSignal;
+  lease: RunLease;
+  /** The top-level step completed before `steps[0]`; `""` at the start of the workflow. */
+  completedStepId: string;
   /** M3 #62 — prior step outputs restored on resume (else resume is lossy). */
-  initialStepResults?: ReadonlyArray<StepResult>;
+  initialStepResults?: ReadonlyArray<StepResult> | undefined;
   /** SE28 — sink for step-level stream events (top-level steps). */
-  onStepEvent?: (event: WorkflowEvent) => void;
+  onStepEvent?: ((event: WorkflowEvent) => void) | undefined;
 }
 
 /** Emit events + branch on one step's outcome. Returns a terminal run, or the new acc. */
@@ -233,6 +233,38 @@ function handleStepOutcome<TO>(
   return { acc: outcome.result.output };
 }
 
+/** `durability: "step"` — store the run before its first step, so a crash there can be recovered. */
+async function checkpointStart<TO>(
+  params: LoopParams,
+  stepResults: StepResult[],
+): Promise<WorkflowRun<TO> | undefined> {
+  const { options, runId, startedAt } = params;
+  if (options.persistence?.durability !== "step" || params.steps.length === 0) return undefined;
+  try {
+    await saveSnapshot({
+      runId,
+      workflowName: options.name,
+      currentStepId: params.completedStepId,
+      stepResults,
+      accumulatedInput: params.input,
+      state: params.ctx.state,
+      lease: params.lease,
+      status: "running",
+    });
+    return undefined;
+  } catch (err) {
+    const error = errToShape(err);
+    return assembleRun<TO>({
+      runId,
+      name: options.name,
+      status: "failed",
+      stepResults,
+      startedAt,
+      error,
+    });
+  }
+}
+
 /** `durability: "step"` — write a v3 "running" snapshot after a completed top-level step. */
 async function checkpointStep<TO>(
   params: LoopParams,
@@ -250,7 +282,7 @@ async function checkpointStep<TO>(
       stepResults,
       accumulatedInput: acc,
       state: params.ctx.state,
-      options,
+      lease: params.lease,
       status: "running",
     });
     if (options.persistence?.keepHistory === true) {
@@ -278,9 +310,9 @@ async function checkpointStep<TO>(
 }
 
 /** A completed run leaves no checkpoint behind. */
-async function clearCheckpoint(options: WorkflowOptions, runId: string): Promise<void> {
+async function clearCheckpoint(options: WorkflowOptions, lease: RunLease): Promise<void> {
   if (options.persistence?.durability !== "step") return;
-  await getSnapshotStoreFor(options).delete(runId);
+  await lease.deleteSnapshot();
 }
 
 /** Terminal path: validate the output schema, clear the checkpoint, assemble the run. */
@@ -302,7 +334,19 @@ async function finishRun<TO>(
       error: errToShape(new WorkflowOutputError(options.name, outputIssues)),
     });
   }
-  await clearCheckpoint(options, runId);
+  try {
+    await clearCheckpoint(options, params.lease);
+  } catch (err) {
+    if (!(err instanceof WorkflowLeaseLostError)) throw err;
+    return assembleRun<TO>({
+      runId,
+      name: options.name,
+      status: "failed",
+      stepResults,
+      startedAt,
+      error: errToShape(err),
+    });
+  }
   onStepEvent?.({ type: "workflow_completed" });
   return assembleRun<TO>({
     runId,
@@ -312,6 +356,14 @@ async function finishRun<TO>(
     stepResults,
     startedAt,
   });
+}
+
+/** A failed step may be undone only while this worker holds the run: another may be continuing it. */
+async function confirmBeforeCompensating(
+  outcome: { kind: "ok"; result: StepResult } | { kind: "terminal" },
+  lease: RunLease,
+): Promise<void> {
+  if (outcome.kind === "ok" && outcome.result.status === "failed") await lease.confirm();
 }
 
 async function runStepsLoop<TO>(params: LoopParams): Promise<WorkflowRun<TO>> {
@@ -329,11 +381,13 @@ async function runStepsLoop<TO>(params: LoopParams): Promise<WorkflowRun<TO>> {
       acc,
       ctx,
       options,
+      lease: params.lease,
       stepResults,
       runId,
       name: options.name,
       startedAt,
     });
+    await confirmBeforeCompensating(outcome, params.lease);
     const handled = await settleStep<TO>(handleStepOutcome<TO>(outcome, step, loop, onStepEvent), {
       outcome,
       step,
@@ -359,12 +413,76 @@ export type InternalRunOpts = WorkflowRunOptions & {
   readonly onStepEvent?: (event: WorkflowEvent) => void;
   /** SE29 — shared state restored from a snapshot on resume. */
   readonly restoredState?: unknown;
+  /** A lease the caller already holds (resume takes it before reading the snapshot). */
+  readonly lease?: RunLease;
+  /** The top-level step completed before the first of `steps`. */
+  readonly completedStepId?: string;
   /** `rerunFrom` — the input is a stored intermediate output, not the workflow's input. */
   readonly skipInputValidation?: boolean;
 };
 
 function validateEntryInput(options: WorkflowOptions, input: unknown, skip: boolean | undefined) {
   return skip === true ? undefined : validateWorkflowSchema(options.inputSchema, input);
+}
+
+/** The process-wide lock and the store's lease of one run; neither stays taken when one is refused. */
+async function takeRun(
+  options: WorkflowOptions,
+  runId: string,
+  held: RunLease | undefined,
+): Promise<{ flight: AcquiredFlight; lease: RunLease }> {
+  const flight = acquireSingleFlight(options.workflowId ?? "wf-anon", runId, options.name);
+  try {
+    return { flight, lease: held ?? (await acquireRunLease(options, runId)) };
+  } catch (err) {
+    flight.release();
+    throw err;
+  }
+}
+
+/** SE27/SE29 — why the run cannot start: its input or its seeded state does not match the schema. */
+function entryError(
+  options: WorkflowOptions,
+  input: unknown,
+  state: unknown,
+  skipInput: boolean | undefined,
+): WorkflowInputError | WorkflowStateError | undefined {
+  const inputIssues = validateEntryInput(options, input, skipInput);
+  if (inputIssues !== undefined) return new WorkflowInputError(options.name, inputIssues);
+  const stateIssues =
+    state !== undefined ? validateWorkflowSchema(options.stateSchema, state) : undefined;
+  if (stateIssues !== undefined) return new WorkflowStateError(options.name, stateIssues);
+  return undefined;
+}
+
+/** Validate what the run starts with, store it, and run its steps. */
+async function runHeld<TO>(
+  base: Omit<LoopParams, "ctx" | "completedStepId">,
+  internal: InternalRunOpts | undefined,
+): Promise<WorkflowRun<TO>> {
+  const { options, runId, startedAt, lease } = base;
+  // SE29 — seed shared state from the resume snapshot (if any) else initialState.
+  const state = internal?.restoredState ?? options.initialState;
+  const invalid = entryError(options, base.input, state, internal?.skipInputValidation);
+  if (invalid !== undefined) {
+    return assembleRun<TO>({
+      runId,
+      name: options.name,
+      status: "failed",
+      stepResults: [],
+      startedAt,
+      error: errToShape(invalid),
+    });
+  }
+  const params: LoopParams = {
+    ...base,
+    ctx: makeStepContext(runId, base.signal, makeStateController(options, state)),
+    completedStepId: internal?.completedStepId ?? "",
+  };
+  const unsaved = await checkpointStart<TO>(params, [...(base.initialStepResults ?? [])]);
+  const run = unsaved ?? (await runStepsLoop<TO>(params));
+  if (!lease.lost) return run;
+  return { ...run, status: "failed", error: errToShape(new WorkflowLeaseLostError(runId)) };
 }
 
 export async function executeWorkflow<TInput, TOutput>(
@@ -374,68 +492,33 @@ export async function executeWorkflow<TInput, TOutput>(
   runOpts?: WorkflowRunOptions,
 ): Promise<WorkflowRun<TOutput>> {
   const runId = runOpts?.runId ?? mintRunId();
-  const workflowId = options.workflowId ?? `wf-anon`;
-  const flight = acquireSingleFlight(workflowId, runId, options.name);
-  const startedAt = Date.now();
-  const signal = combineSignals(runOpts?.signal, flight.signal);
-  const runSpan = startWorkflowRunSpan({ workflowName: options.name, runId });
-
-  if (signal.aborted) {
-    flight.release();
-    runSpan.setAttribute("workflow.status", "cancelled");
-    runSpan.end();
-    return abortRun<TOutput>(options.name, runId, startedAt, [], signal);
-  }
-
   const internal = runOpts as InternalRunOpts | undefined;
-  // SE29 — seed shared state from the resume snapshot (if any) else initialState.
-  const seededState =
-    internal?.restoredState !== undefined ? internal.restoredState : options.initialState;
-  const stateController = makeStateController(options, seededState);
-  const ctx: StepContext = makeStepContext(runId, signal, stateController);
+  const { flight, lease } = await takeRun(options, runId, internal?.lease);
+  const startedAt = Date.now();
+  const signal = combineSignals(runOpts?.signal, flight.signal, lease.signal);
+  const runSpan = startWorkflowRunSpan({ workflowName: options.name, runId });
   try {
-    // SE27 — validate the whole-workflow input BEFORE any step runs (fail-fast).
-    const inputIssues = validateEntryInput(options, input, internal?.skipInputValidation);
-    if (inputIssues !== undefined) {
-      return assembleRun<TOutput>({
-        runId,
-        name: options.name,
-        status: "failed",
-        stepResults: [],
-        startedAt,
-        error: errToShape(new WorkflowInputError(options.name, inputIssues)),
-      });
+    if (signal.aborted) {
+      runSpan.setAttribute("workflow.status", "cancelled");
+      return abortRun<TOutput>(options.name, runId, startedAt, [], signal);
     }
-    // SE29 — validate the seeded state (fail-fast) before any step reads it.
-    const stateIssues =
-      seededState !== undefined
-        ? validateWorkflowSchema(options.stateSchema, seededState)
-        : undefined;
-    if (stateIssues !== undefined) {
-      return assembleRun<TOutput>({
+    return await runHeld<TOutput>(
+      {
+        options,
+        steps,
+        input,
         runId,
-        name: options.name,
-        status: "failed",
-        stepResults: [],
         startedAt,
-        error: errToShape(new WorkflowStateError(options.name, stateIssues)),
-      });
-    }
-    return await runStepsLoop<TOutput>({
-      options,
-      steps,
-      input,
-      ctx,
-      runId,
-      startedAt,
-      signal,
-      ...(internal?.initialStepResults !== undefined
-        ? { initialStepResults: internal.initialStepResults }
-        : {}),
-      ...(internal?.onStepEvent !== undefined ? { onStepEvent: internal.onStepEvent } : {}),
-    });
+        signal,
+        lease,
+        initialStepResults: internal?.initialStepResults,
+        onStepEvent: internal?.onStepEvent,
+      },
+      internal,
+    );
   } finally {
     runSpan.end();
+    await lease.release();
     flight.release();
   }
 }
@@ -483,7 +566,7 @@ interface SnapshotParams {
   accumulatedInput: unknown;
   /** SE29 — shared state captured at suspend. */
   state: unknown;
-  options: WorkflowOptions;
+  lease: RunLease;
   /** Set for a `durability: "step"` checkpoint; omitted for a suspend snapshot. */
   status?: "running";
 }
@@ -501,141 +584,5 @@ async function saveSnapshot(p: SnapshotParams): Promise<void> {
     ...(p.state !== undefined ? { state: p.state } : {}),
     suspendedAt: Date.now(),
   };
-  const store = getSnapshotStoreFor(p.options);
-  await store.save(snapshot);
-}
-
-/* ─── Resume ─── */
-
-function keepsCheckpoint(snapshot: WorkflowSnapshot, options: WorkflowOptions): boolean {
-  return snapshot.status === "running" && options.persistence?.durability === "step";
-}
-
-const ApprovalDecisionSchema = z.object({ approved: z.boolean() });
-
-interface ResumePlan {
-  resumeInput: unknown;
-  remainingSteps: ReadonlyArray<Step>;
-  /** Set when the suspend step is a `decision: "approved"` step: the decision the payload carries. */
-  approval?: WorkflowApprovalOutcome;
-}
-
-/** The decision a payload carries for a `decision: "approved"` step; typed error when it carries none. */
-function readDecision(runId: string, stepId: string, payload: unknown): WorkflowApprovalOutcome {
-  const parsed = ApprovalDecisionSchema.safeParse(payload);
-  if (!parsed.success) {
-    throw new WorkflowResumePayloadError(
-      runId,
-      stepId,
-      "the step takes a decision, so the payload must be { approved: boolean }",
-      { cause: parsed.error },
-    );
-  }
-  return { stepId, approved: parsed.data.approved };
-}
-
-/**
- * Validate the resume payload against the suspend step and pick the resume input and steps. A
- * `decision: "approved"` step treats the payload as a decision: the run continues with the value held
- * before the approval, or ends with it when refused. Otherwise the payload (if any) is the next value.
- */
-function planResume(
-  steps: ReadonlyArray<Step>,
-  stepIdx: number,
-  snapshot: WorkflowSnapshot,
-  payload: unknown,
-): ResumePlan {
-  const suspendStep = steps[stepIdx];
-  const after = steps.slice(stepIdx + 1);
-  if (suspendStep?.kind !== "suspend") {
-    return {
-      resumeInput: payload !== undefined ? payload : snapshot.accumulatedInput,
-      remainingSteps: after,
-    };
-  }
-  if (suspendStep.decision === "approved") {
-    const approval = readDecision(snapshot.runId, suspendStep.id, payload);
-    return {
-      resumeInput: snapshot.accumulatedInput,
-      remainingSteps: approval.approved ? after : [],
-      approval,
-    };
-  }
-  suspendStep.payloadSchema?.parse(payload);
-  return {
-    resumeInput: payload !== undefined ? payload : snapshot.accumulatedInput,
-    remainingSteps: after,
-  };
-}
-
-/** The completed result of a decision step, kept in `stepResults` so every decision of a run stays visible. */
-function decisionResult(approval: WorkflowApprovalOutcome): StepResult {
-  return {
-    stepId: approval.stepId,
-    kind: "suspend",
-    status: "completed",
-    attempts: 1,
-    durationMs: 0,
-    output: { approved: approval.approved },
-  };
-}
-
-export async function resumeWorkflow<TO>(opts: WorkflowResumeOptions): Promise<WorkflowRun<TO>> {
-  // We need access to the workflow's internal options/steps. The public
-  // resume API hands us a `workflow` reference exposing `.run` only — for
-  // v1 we accept the user re-running the same workflow with the snapshot's
-  // accumulated input + payload merged. Full resume-from-step support
-  // would require exposing `__steps` and `__options`; v1 ships a simpler
-  // "re-run from input" semantics gated by snapshot lookup.
-  const wfInternal = opts.workflow as {
-    __options?: WorkflowOptions;
-    __steps?: ReadonlyArray<Step>;
-    run: (input: unknown, runOpts?: WorkflowRunOptions) => Promise<WorkflowRun<TO>>;
-  };
-  const options = wfInternal.__options;
-  const steps = wfInternal.__steps;
-  if (options === undefined || steps === undefined) {
-    throw new Error("Workflow.resume requires an instance from Workflow.create().commit()");
-  }
-  const store = getSnapshotStoreFor(options);
-  const snapshot = await store.load(opts.runId);
-  if (snapshot === undefined) {
-    throw new WorkflowSnapshotNotFoundError(opts.runId);
-  }
-  // Checked before the step lookup and before the delete: a run id from another workflow is refused
-  // and its snapshot stays for the workflow that wrote it.
-  if (snapshot.workflowName !== options.name) {
-    throw new WorkflowResumeWorkflowMismatchError(opts.runId, snapshot.workflowName, options.name);
-  }
-  // EC-8: verify the currentStepId exists in the supplied workflow.
-  const stepIdx = steps.findIndex((s) => s.id === snapshot.currentStepId);
-  if (stepIdx < 0) {
-    throw new WorkflowResumeStepNotFoundError(snapshot.currentStepId, snapshot.workflowName);
-  }
-
-  const { resumeInput, remainingSteps, approval } = planResume(
-    steps,
-    stepIdx,
-    snapshot,
-    opts.payload,
-  );
-
-  // Drop snapshot once we begin (single-shot semantics). A "running" checkpoint under step
-  // durability stays: it is the crash record until the run completes, and a resume of a run that is
-  // live here must not delete it before the single-flight lock rejects the call.
-  if (!keepsCheckpoint(snapshot, options)) await store.delete(opts.runId);
-
-  const run = await executeWorkflow<unknown, TO>(options, remainingSteps, resumeInput, {
-    signal: opts.signal,
-    runId: opts.runId,
-    // M3 #62 — restore prior step outputs so the resumed run is not lossy (internal seam).
-    initialStepResults:
-      approval === undefined
-        ? snapshot.stepResults
-        : [...snapshot.stepResults, decisionResult(approval)],
-    // SE29 — restore shared state (v2 snapshot). A v1 snapshot has no `state` →
-    // executeWorkflow falls back to `options.initialState`.
-    ...(snapshot.state !== undefined ? { restoredState: snapshot.state } : {}),
-  } as InternalRunOpts);
-  return approval === undefined ? run : { ...run, approval };
+  await p.lease.save(snapshot);
 }

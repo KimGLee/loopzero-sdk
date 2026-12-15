@@ -48,6 +48,8 @@ import type {
   WorkflowEvent,
   WorkflowOptions,
   WorkflowPersistenceOptions,
+  WorkflowRecoverOptions,
+  WorkflowRecovery,
   WorkflowRerunOptions,
   WorkflowResumeOptions,
   WorkflowRun,
@@ -111,6 +113,15 @@ function assertKeepHistoryNeedsStepDurability(options: WorkflowOptions): void {
   const p = options.persistence;
   if (p?.keepHistory === true && p.durability !== "step") {
     throw new ConfigurationError('persistence.keepHistory requires persistence.durability: "step"');
+  }
+}
+
+function assertLeaseMs(options: WorkflowOptions): void {
+  const leaseMs = options.persistence?.leaseMs;
+  if (leaseMs !== undefined && (!Number.isInteger(leaseMs) || leaseMs < 1)) {
+    throw new ConfigurationError(
+      `persistence.leaseMs must be a positive integer (got ${String(leaseMs)})`,
+    );
   }
 }
 
@@ -435,6 +446,7 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
     WorkflowOptionsSchema.parse(options);
     DurabilitySchema.parse(options.persistence?.durability);
     assertKeepHistoryNeedsStepDurability(options);
+    assertLeaseMs(options);
     return new WorkflowBuilder<TI, TO>(options);
   }
 
@@ -484,8 +496,9 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
   /**
    * List the snapshots the persistence store holds for this workflow's name: suspended runs and, with
    * `durability: "step"`, runs with a checkpoint. `currentStepId` is the suspending step, or the last
-   * completed step for a `"running"` run. The run lock is still per process, so a `"running"` entry may
-   * belong to a run live in another process.
+   * completed step for a `"running"` run (`""` before the first one). A `"running"` entry may belong to
+   * a run live in another process, to a failed run, or to one whose process died: `recover()` tells
+   * the last kind apart.
    */
   async listRuns(): Promise<
     ReadonlyArray<{
@@ -533,6 +546,25 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
   async rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>> {
     const { rerunWorkflow } = await import("./internal/workflow/executor-rerun.js");
     return rerunWorkflow<TOutput>(this._options, this._steps, opts);
+  }
+
+  /**
+   * Continue every run of this workflow whose worker died: call it at boot, and again on a timer,
+   * since a lease ends only `persistence.leaseMs` after its worker stopped. Runs go one after another,
+   * each from the step after its last checkpoint, and come back as `{ runId, run }`, or
+   * `{ runId, error }` for one this workflow cannot continue (a step that was renamed, say). A run
+   * another worker holds is skipped, so any number of workers may call this at once. A run that
+   * failed or was cancelled is not abandoned: continue it with `Workflow.resume()`.
+   *
+   * A step that was in progress when the worker died runs again, so give its side effects an
+   * idempotency key, such as `ctx.runId` with the step id. Throws `ConfigurationError` (code
+   * `workflow_recover_unsupported`) without `durability: "step"` or on a store without leases.
+   */
+  async recover(
+    opts: WorkflowRecoverOptions = {},
+  ): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>> {
+    const { recoverWorkflow } = await import("./internal/workflow/executor-resume.js");
+    return recoverWorkflow<TOutput>(this, this._options, opts);
   }
 
   /**
@@ -644,7 +676,7 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
   static async resume<TO = unknown, TI = unknown>(
     opts: WorkflowResumeOptions<TI>,
   ): Promise<WorkflowRun<TO>> {
-    const { resumeWorkflow } = await import("./internal/workflow/executor.js");
+    const { resumeWorkflow } = await import("./internal/workflow/executor-resume.js");
     return resumeWorkflow<TO>(opts as WorkflowResumeOptions);
   }
 }
@@ -766,6 +798,7 @@ export {
   WorkflowCompensateNotImplementedError,
   WorkflowDuplicateStepIdError,
   WorkflowInputError,
+  WorkflowLeaseLostError,
   WorkflowMaxIterationsExceededError,
   WorkflowNestedError,
   WorkflowNotSerializableError,

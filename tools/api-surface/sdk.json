@@ -5088,7 +5088,7 @@
       },
       "Workflow": {
         "tier": "stable",
-        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
+        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
       "WorkflowAlreadyRunningError": {
         "tier": "stable",
@@ -5154,6 +5154,10 @@
         "tier": "stable",
         "declaration": "declare class WorkflowInputError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly detail: string;\n    readonly name = \"WorkflowInputError\";\n    constructor(workflowName: string, detail: string);\n}"
       },
+      "WorkflowLeaseLostError": {
+        "tier": "stable",
+        "declaration": "declare class WorkflowLeaseLostError extends LoopZeroAgentError {\n    readonly runId: string;\n    readonly name = \"WorkflowLeaseLostError\";\n    constructor(runId: string);\n}"
+      },
       "WorkflowMaxIterationsExceededError": {
         "tier": "stable",
         "declaration": "declare class WorkflowMaxIterationsExceededError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly maxIterations: number;\n    readonly name = \"WorkflowMaxIterationsExceededError\";\n    constructor(stepId: string, maxIterations: number);\n}"
@@ -5180,11 +5184,19 @@
       },
       "WorkflowPersistenceOptions": {
         "tier": "stable",
-        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
+        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly leaseMs?: number;\n    readonly keepHistory?: boolean;\n}"
       },
       "WorkflowPromptStepDefinition": {
         "tier": "stable",
         "declaration": "interface WorkflowPromptStepDefinition {\n    readonly id: string;\n    readonly prompt: string;\n}"
+      },
+      "WorkflowRecoverOptions": {
+        "tier": "stable",
+        "declaration": "interface WorkflowRecoverOptions {\n    readonly signal?: AbortSignal;\n}"
+      },
+      "WorkflowRecovery": {
+        "tier": "stable",
+        "declaration": "type WorkflowRecovery<TOutput = unknown> = {\n    readonly error: Error;\n    readonly runId: string;\n} | {\n    readonly run: WorkflowRun<TOutput>;\n    readonly runId: string;\n};"
       },
       "WorkflowRerunOptions": {
         "tier": "stable",
@@ -5214,6 +5226,10 @@
         "tier": "stable",
         "declaration": "interface WorkflowRun<TOutput = unknown> {\n    readonly id: string;\n    readonly name: string;\n    readonly status: \"cancelled\" | \"completed\" | \"failed\" | \"running\" | \"suspended\";\n    readonly output?: TOutput;\n    readonly error?: {\n        message: string;\n        name: string;\n    };\n    readonly startedAt: number;\n    readonly endedAt?: number;\n    readonly stepResults: ReadonlyArray<StepResult>;\n    readonly compensation?: ReadonlyArray<CompensationResult>;\n    readonly rerunOf?: {\n        readonly runId: string;\n        readonly stepId: string;\n    };\n    readonly approval?: WorkflowApprovalOutcome;\n}"
       },
+      "WorkflowRunLeases": {
+        "tier": "stable",
+        "declaration": "interface WorkflowRunLeases {\n    claim(runId: string, token: string, leaseMs: number): Promise<boolean>;\n    renew(runId: string, token: string, leaseMs: number): Promise<boolean>;\n    release(runId: string, token: string): Promise<void>;\n    save(snapshot: WorkflowSnapshot, token: string): Promise<boolean>;\n    delete(runId: string, token: string): Promise<boolean>;\n    expired(runIds: ReadonlyArray<string>): Promise<ReadonlyArray<string>>;\n}"
+      },
       "WorkflowRunOptions": {
         "tier": "stable",
         "declaration": "interface WorkflowRunOptions {\n    readonly signal?: AbortSignal;\n    readonly runId?: string;\n    readonly task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n}"
@@ -5236,7 +5252,7 @@
       },
       "WorkflowSnapshotStore": {
         "tier": "stable",
-        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n}"
+        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n    readonly leases?: WorkflowRunLeases;\n}"
       },
       "WorkflowStateError": {
         "tier": "stable",
@@ -5346,7 +5362,7 @@
       },
       "Workflow": {
         "tier": "stable",
-        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
+        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
       "WorkflowAlreadyRunningError": {
         "tier": "stable",
@@ -5412,6 +5428,10 @@
         "tier": "stable",
         "declaration": "declare class WorkflowInputError extends LoopZeroAgentError {\n    readonly workflowName: string;\n    readonly detail: string;\n    readonly name = \"WorkflowInputError\";\n    constructor(workflowName: string, detail: string);\n}"
       },
+      "WorkflowLeaseLostError": {
+        "tier": "stable",
+        "declaration": "declare class WorkflowLeaseLostError extends LoopZeroAgentError {\n    readonly runId: string;\n    readonly name = \"WorkflowLeaseLostError\";\n    constructor(runId: string);\n}"
+      },
       "WorkflowMaxIterationsExceededError": {
         "tier": "stable",
         "declaration": "declare class WorkflowMaxIterationsExceededError extends LoopZeroAgentError {\n    readonly stepId: string;\n    readonly maxIterations: number;\n    readonly name = \"WorkflowMaxIterationsExceededError\";\n    constructor(stepId: string, maxIterations: number);\n}"
@@ -5438,11 +5458,19 @@
       },
       "WorkflowPersistenceOptions": {
         "tier": "stable",
-        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly keepHistory?: boolean;\n}"
+        "declaration": "interface WorkflowPersistenceOptions {\n    readonly backend: \"json\" | \"memory\" | \"store\";\n    readonly dir?: string;\n    readonly store?: WorkflowSnapshotStore;\n    readonly durability?: \"step\" | \"suspend\";\n    readonly leaseMs?: number;\n    readonly keepHistory?: boolean;\n}"
       },
       "WorkflowPromptStepDefinition": {
         "tier": "stable",
         "declaration": "interface WorkflowPromptStepDefinition {\n    readonly id: string;\n    readonly prompt: string;\n}"
+      },
+      "WorkflowRecoverOptions": {
+        "tier": "stable",
+        "declaration": "interface WorkflowRecoverOptions {\n    readonly signal?: AbortSignal;\n}"
+      },
+      "WorkflowRecovery": {
+        "tier": "stable",
+        "declaration": "type WorkflowRecovery<TOutput = unknown> = {\n    readonly error: Error;\n    readonly runId: string;\n} | {\n    readonly run: WorkflowRun<TOutput>;\n    readonly runId: string;\n};"
       },
       "WorkflowRerunOptions": {
         "tier": "stable",
@@ -5472,6 +5500,10 @@
         "tier": "stable",
         "declaration": "interface WorkflowRun<TOutput = unknown> {\n    readonly id: string;\n    readonly name: string;\n    readonly status: \"cancelled\" | \"completed\" | \"failed\" | \"running\" | \"suspended\";\n    readonly output?: TOutput;\n    readonly error?: {\n        message: string;\n        name: string;\n    };\n    readonly startedAt: number;\n    readonly endedAt?: number;\n    readonly stepResults: ReadonlyArray<StepResult>;\n    readonly compensation?: ReadonlyArray<CompensationResult>;\n    readonly rerunOf?: {\n        readonly runId: string;\n        readonly stepId: string;\n    };\n    readonly approval?: WorkflowApprovalOutcome;\n}"
       },
+      "WorkflowRunLeases": {
+        "tier": "stable",
+        "declaration": "interface WorkflowRunLeases {\n    claim(runId: string, token: string, leaseMs: number): Promise<boolean>;\n    renew(runId: string, token: string, leaseMs: number): Promise<boolean>;\n    release(runId: string, token: string): Promise<void>;\n    save(snapshot: WorkflowSnapshot, token: string): Promise<boolean>;\n    delete(runId: string, token: string): Promise<boolean>;\n    expired(runIds: ReadonlyArray<string>): Promise<ReadonlyArray<string>>;\n}"
+      },
       "WorkflowRunOptions": {
         "tier": "stable",
         "declaration": "interface WorkflowRunOptions {\n    readonly signal?: AbortSignal;\n    readonly runId?: string;\n    readonly task?: {\n        id?: string;\n        meta?: Record<string, unknown>;\n    } | true;\n}"
@@ -5494,7 +5526,7 @@
       },
       "WorkflowSnapshotStore": {
         "tier": "stable",
-        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n}"
+        "declaration": "interface WorkflowSnapshotStore {\n    save(snapshot: WorkflowSnapshot): Promise<void>;\n    load(runId: string): Promise<undefined | WorkflowSnapshot>;\n    delete(runId: string): Promise<void>;\n    list(workflowName?: string): Promise<ReadonlyArray<WorkflowSnapshotListing>>;\n    appendHistory(entry: WorkflowHistoryEntry): Promise<void>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowHistoryEntry>>;\n    readonly leases?: WorkflowRunLeases;\n}"
       },
       "WorkflowStateError": {
         "tier": "stable",
@@ -7405,7 +7437,7 @@
       },
       "Workflow": {
         "tier": "stable",
-        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
+        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
       "WorkspacePluginListing": {
         "tier": "stable",
@@ -9572,7 +9604,7 @@
       },
       "Workflow": {
         "tier": "stable",
-        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
+        "declaration": "declare class Workflow<TInput = unknown, TOutput = unknown> {\n    private readonly _options;\n    private readonly _steps;\n    static create<TI = unknown, TO = unknown>(options: WorkflowOptions): WorkflowBuilder<TI, TO>;\n    static fromDefinition(definition: WorkflowDefinition, options: WorkflowDefinitionOptions): Workflow;\n    listRuns(): Promise<ReadonlyArray<{\n        currentStepId: string;\n        runId: string;\n        status: \"running\" | \"suspended\";\n        updatedAt: number;\n    }>>;\n    history(runId: string): Promise<ReadonlyArray<WorkflowCheckpoint>>;\n    rerunFrom(opts: WorkflowRerunOptions): Promise<WorkflowRun<TOutput>>;\n    recover(opts?: WorkflowRecoverOptions): Promise<ReadonlyArray<WorkflowRecovery<TOutput>>>;\n    describe(): WorkflowDescription;\n    run(input: TInput, opts?: WorkflowRunOptions): Promise<WorkflowRun<TOutput>>;\n    stream(input: TInput, opts?: WorkflowRunOptions): WorkflowStream<TOutput>;\n    static resume<TO = unknown, TI = unknown>(opts: WorkflowResumeOptions<TI>): Promise<WorkflowRun<TO>>;\n}"
       },
       "WorkspacePluginListing": {
         "tier": "stable",

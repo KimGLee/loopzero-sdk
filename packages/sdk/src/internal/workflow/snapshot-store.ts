@@ -14,6 +14,7 @@ import { ConfigurationError } from "../../errors.js";
 import type {
   WorkflowHistoryEntry,
   WorkflowOptions,
+  WorkflowRunLeases,
   WorkflowSnapshot,
   WorkflowSnapshotListing,
   WorkflowSnapshotStore,
@@ -53,9 +54,46 @@ function entryForIndex(entry: WorkflowHistoryEntry, index: number): string {
 
 /* ─── InMemory backend (default) ─── */
 
-class InMemoryWorkflowSnapshotStore implements WorkflowSnapshotStore {
+export class InMemoryWorkflowSnapshotStore implements WorkflowSnapshotStore {
   private readonly map = new Map<string, WorkflowSnapshot>();
   private readonly histories = new Map<string, string[]>();
+  private readonly held = new Map<string, { token: string; until: number }>();
+
+  private holds(runId: string, token: string): boolean {
+    const lease = this.held.get(runId);
+    return lease !== undefined && lease.token === token && lease.until > performance.now();
+  }
+
+  readonly leases: WorkflowRunLeases = {
+    claim: async (runId, token, leaseMs) => {
+      const now = performance.now();
+      if ((this.held.get(runId)?.until ?? 0) > now) return false;
+      this.held.set(runId, { token, until: now + leaseMs });
+      return true;
+    },
+    renew: async (runId, token, leaseMs) => {
+      if (!this.holds(runId, token)) return false;
+      this.held.set(runId, { token, until: performance.now() + leaseMs });
+      return true;
+    },
+    release: async (runId, token) => {
+      if (this.held.get(runId)?.token === token) this.held.delete(runId);
+    },
+    save: async (snapshot, token) => {
+      if (!this.holds(snapshot.runId, token)) return false;
+      await this.save(snapshot);
+      return true;
+    },
+    delete: async (runId, token) => {
+      if (!this.holds(runId, token)) return false;
+      await this.delete(runId);
+      return true;
+    },
+    expired: async (runIds) => {
+      const now = performance.now();
+      return runIds.filter((id) => (this.held.get(id)?.until ?? Number.POSITIVE_INFINITY) <= now);
+    },
+  };
 
   async appendHistory(entry: WorkflowHistoryEntry): Promise<void> {
     const list = this.histories.get(entry.runId) ?? [];
@@ -221,4 +259,6 @@ export function __resetSnapshotStoresForTests(): void {
   (memoryStore as any).map.clear();
   // biome-ignore lint/suspicious/noExplicitAny: test-only seam
   (memoryStore as any).histories.clear();
+  // biome-ignore lint/suspicious/noExplicitAny: test-only seam
+  (memoryStore as any).held.clear();
 }

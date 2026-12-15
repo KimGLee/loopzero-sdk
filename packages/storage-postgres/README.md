@@ -191,7 +191,6 @@ fact's id, so running it again adds only new facts. Run both while nothing write
 - A tsvector keeps at most 256 positions per word and none past 16,383, so a word repeated more
   than 256 times in one chunk counts as 256. Chunks are split at about 800 characters, which keeps
   ordinary text well inside both limits.
-- Workflow snapshots have no injectable store in the SDK and stay in memory or JSON files.
 
 ## Tests
 

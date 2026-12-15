@@ -174,5 +174,14 @@ export const WORKFLOW_TRACK: MigrationTrack = {
         `CREATE INDEX workflow_history_run ON ${s}.workflow_history (run_id, seq)`,
       ],
     },
+    {
+      version: 2,
+      name: "workflow_leases",
+      // One row per held run, apart from its snapshot: a run is held before anything is stored for
+      // it. Not part of a backup, since the workers that hold the runs do not move with the data.
+      statements: (s) => [
+        `CREATE TABLE ${s}.workflow_leases (run_id TEXT PRIMARY KEY, token TEXT NOT NULL, held_until TIMESTAMPTZ NOT NULL)`,
+      ],
+    },
   ],
 };

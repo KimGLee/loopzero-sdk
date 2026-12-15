@@ -63,7 +63,7 @@ async function resumeOnOwner<TO>(
   payload: unknown,
   options: { signal?: AbortSignal } | undefined,
 ): Promise<{ name: string; run: WorkflowRun<TO> }> {
-  const { resumeWorkflow } = await import("./internal/workflow/executor.js");
+  const { resumeWorkflow } = await import("./internal/workflow/executor-resume.js");
   for (const { workflow, name } of members) {
     try {
       const run = await resumeWorkflow<TO>({
