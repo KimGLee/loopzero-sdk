@@ -3,13 +3,13 @@ name: Release
 # A push to `main` is a release. `main` only moves, by fast-forward, to a commit `develop` already
 # holds, and that commit ran the full gate on its push to `develop`. So this does not run the suite
 # again: the shared workflow checks that the workflows below passed on this exact commit on
-# `develop`, builds once, and STAGES on npm every public package whose version is not there yet,
-# over OIDC with provenance. Nothing is installable until a maintainer approves each version with
-# `npm stage approve` and a second factor.
+# `develop`, builds once, and PUBLISHES on npm every public package whose version is not there yet,
+# over OIDC with provenance.
 #
-# Each package's trusted publisher allows staging from this file and nothing more:
+# Each package's trusted publisher allows it from this file, in the `npm` environment, which only
+# `main` can deploy to:
 #
-#   npm trust github <package> --repo getloopscale/loopzero-sdk --file release.yml --allow-stage-publish
+#   npm trust github <package> --repo getloopscale/loopzero-sdk --file release.yml --env npm --allow-publish
 #
 # Versions are cut on `workspace` (`pnpm version-packages` or `changeset version`) and promoted
 # like any other commit; this workflow never writes to the repository.
@@ -18,7 +18,7 @@ on:
   push:
     branches: [main]
   # Rerun a release after its trusted publishers are set up, or after a partial failure. A version
-  # staged by the first run is reported as already staged, not staged twice.
+  # that is already on npm is skipped.
   workflow_dispatch:
 
 permissions: {}
@@ -31,6 +31,7 @@ jobs:
       actions: read # commit-verified reads this commit's runs on develop
       id-token: write # OIDC for trusted publishing and provenance
     with:
+      mode: publish
       required-workflows: ci.yml dep-check.yml secret-scan.yml workflow-lint.yml
       # Build, then the two checks that only make sense on what is about to be packed and that no
       # workflow on develop runs: no `workspace:` range survives packing, and every declared subpath

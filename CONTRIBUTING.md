@@ -32,7 +32,7 @@ The flow is `workspace → develop → main`.
 - **All work happens on `workspace`.** Features, fixes, refactors, docs, chores — everything commits there. We do **not** use feature branches by default.
 - **`develop` integrates.** It only advances through a `workspace → develop` pull request.
 - **`main` is release-only.** It only moves by fast-forward to a commit `develop` already holds, and that commit ran the full gate on its push to `develop`. Never a direct commit.
-- **A push to `main` is a release, and the release only stages.** Versions are cut on `workspace` (`pnpm version-packages`) and promoted like any other commit. `.github/workflows/release.yml` calls the shared `stage-release` workflow, which checks that `ci.yml`, `dep-check.yml`, `secret-scan.yml` and `workflow-lint.yml` passed on that exact commit on `develop`, builds and runs `pnpm run prepublish:guards`, and runs `npm stage publish` (OIDC, provenance) for every public package whose version is not on npm yet. It does not rerun the suite, open a version pull request or need an npm token. Nothing is installable until a maintainer runs `npm stage approve` with a second factor.
+- **A push to `main` is a release, and the release publishes.** Versions are cut on `workspace` (`pnpm version-packages`) and promoted like any other commit. `.github/workflows/release.yml` calls the shared `stage-release` workflow, which checks that `ci.yml`, `dep-check.yml`, `secret-scan.yml` and `workflow-lint.yml` passed on that exact commit on `develop`, builds and runs `pnpm run prepublish:guards`, and runs `npm publish` (OIDC, provenance, in the `npm` environment that only `main` can deploy to) for every public package whose version is not on npm yet. It does not rerun the suite, open a version pull request or need an npm token. No step waits for a person.
 - `main` is protected by a ruleset: pull request required, force-push and deletion blocked, and the CI checks must pass before a merge.
 - Never use `git checkout` (use `git switch` / `git restore`), `git revert` (write an explicit reversing commit), `git reset --hard` (use `git stash` / `--soft`), or `git push --force` on `main`/`develop`.
 
@@ -570,15 +570,14 @@ measure before the stable release, and say the version.
 
 Until 2026-12-11 that was a snapshot published by a manual dispatch of `release.yml`
 (`5.1.0-compat-581-20260905211819` was measured against days before `5.1.0` reached `latest`). The
-release workflow now only stages, and it has no snapshot path. Two routes remain:
+release workflow has no snapshot path. Two routes remain:
 
 - **A preview** from `.github/workflows/preview.yml`, dispatched by hand. It goes to pkg.pr.new's
   registry, never npm, and burns no version. It needs the `pkg-pr-new` GitHub App on the
   organization.
 - **A prerelease version** (`0.4.6-fix-581.0`), set in that package's `package.json` on
-  `workspace` and promoted like any release. The staging step stages a prerelease under the
-  dist-tag named by its identifier (`fix-581` here), never `latest`, and it still waits for
-  `npm stage approve`.
+  `workspace` and promoted like any release. The release publishes a prerelease under the
+  dist-tag named by its identifier (`fix-581` here), never `latest`.
 
 Either way, the version must sort above the release it is cut from, or a consumer with a version
 floor reads it as older. `snapshot.useCalculatedVersion: true` in `.changeset/config.json` keeps

@@ -1,7 +1,8 @@
 name: Cut release
 
 # One manual dispatch cuts a release: it versions the pending changesets on workspace, waits for the
-# develop runs of that commit, and fast-forwards main, which starts release.yml and the npm stage.
+# develop runs of that commit, and fast-forwards main, which starts release.yml and the publish to
+# npm.
 # The steps and what makes it refuse are in the shared workflow.
 on:
   workflow_dispatch:
@@ -17,7 +18,7 @@ jobs:
     with:
       app-id: ${{ vars.LOOPZERO_BOT_APP_ID }}
       version-command: pnpm run version-packages
-      # The same list as release.yml, which checks these runs again before it stages.
+      # The same list as release.yml, which checks these runs again before it publishes.
       required-workflows: ci.yml dep-check.yml secret-scan.yml workflow-lint.yml
     secrets:
       app-private-key: ${{ secrets.LOOPZERO_BOT_PRIVATE_KEY }}
