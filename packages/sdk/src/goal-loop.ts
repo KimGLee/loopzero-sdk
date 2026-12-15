@@ -26,6 +26,8 @@ import type { GoalEvent, GoalOptions, GoalResult } from "./types/goal-events.js"
 export interface GoalLoopAgent {
   send(prompt: string): Promise<{
     wait(): Promise<{ result?: string; usage?: { totalTokens?: number } }>;
+    /** Stops the turn when `signal` aborts. Without it the loop waits for the turn to end. */
+    cancel?(): Promise<void>;
   }>;
 }
 
@@ -54,9 +56,14 @@ export function runGoalLoop(
           judge: (ctx: JudgeContext, opts?: JudgeOptions) => judgeCallImpl(ctx, opts, { create }),
         };
       })());
-    // runUntilImpl only touches `agent.send(...)` → `run.wait()` — the SDKAgent cast is safe for
-    // any GoalLoopAgent (structural subset).
-    return yield* runUntilImpl(agent as unknown as SDKAgent, goal, options, deps);
+    const driven = {
+      async send(prompt: string) {
+        const run = await agent.send(prompt);
+        return { wait: () => run.wait(), cancel: async () => await run.cancel?.() };
+      },
+    };
+    // runUntilImpl only touches `send`, `wait` and `cancel`, so the cast is safe.
+    return yield* runUntilImpl(driven as unknown as SDKAgent, goal, options, deps);
   }
   return wrap();
 }

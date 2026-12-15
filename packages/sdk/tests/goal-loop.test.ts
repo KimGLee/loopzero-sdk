@@ -41,4 +41,30 @@ describe("runGoalLoop (public)", () => {
     expect((result as { status: string }).status).toBe("completed");
     expect((result as { tokensUsed: number }).tokensUsed).toBe(20);
   });
+
+  it.each([
+    "without cancel",
+    "with cancel",
+  ])("pauses on an abort, for an agent %s", async (kind) => {
+    const controller = new AbortController();
+    let cancelled = 0;
+    const cancel = async (): Promise<void> => {
+      cancelled += 1;
+    };
+    const agent = {
+      async send() {
+        setTimeout(() => controller.abort(), 5);
+        const wait = () =>
+          new Promise<{ result: string }>((resolve) => setTimeout(resolve, 20, { result: "x" }));
+        return kind === "with cancel" ? { wait, cancel } : { wait };
+      },
+    };
+    const judge = () => Promise.reject(new Error("an aborted turn is not judged"));
+    const turns = runGoalLoop(agent, "goal", { signal: controller.signal }, { judge });
+    let next = await turns.next();
+    while (next.done !== true) next = await turns.next();
+
+    expect(next.value.status).toBe("paused");
+    expect(cancelled).toBe(kind === "with cancel" ? 1 : 0);
+  });
 });
