@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { SDKAgent } from "../../src/types/agent.js";
 import { agentStep, Workflow } from "../../src/workflow.js";
 
+// The run starts on another tick; under a loaded full suite it took longer than the 1 s default.
+const WAIT = { timeout: 10_000 };
+
 function hanging(cancel: () => void) {
   const send = vi.fn(async () => ({ cancel, wait: () => new Promise<never>(() => {}) }));
   return { agent: { agentId: "h", send } as unknown as SDKAgent, send };
@@ -18,7 +21,7 @@ describe("agentStep cancellation", () => {
       .commit();
     const ctrl = new AbortController();
     const p = wf.run("in", { signal: ctrl.signal });
-    await vi.waitFor(() => expect(h.send).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.send).toHaveBeenCalled(), WAIT);
     ctrl.abort();
     const run = await p;
     expect(run.status).toBe("cancelled");
@@ -34,7 +37,7 @@ describe("agentStep cancellation", () => {
       .commit();
     const ctrl = new AbortController();
     const p = wf.run("in", { signal: ctrl.signal });
-    await vi.waitFor(() => expect(h.send).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.send).toHaveBeenCalled(), WAIT);
     ctrl.abort();
     const run = await p;
     expect(run.status).toBe("cancelled");
@@ -71,12 +74,12 @@ describe("agentStep cancellation", () => {
       .commit();
     const ctrl = new AbortController();
     const p = wf.run("in", { signal: ctrl.signal });
-    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    await vi.waitFor(() => expect(send).toHaveBeenCalled(), WAIT);
     ctrl.abort();
     const run = await p;
     expect(run.status).toBe("cancelled");
     release({ cancel, wait: () => new Promise<never>(() => {}) });
-    await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1), WAIT);
   });
 
   it("an abort inside a branch cancels the workflow and skips later branch steps", async () => {
@@ -93,7 +96,7 @@ describe("agentStep cancellation", () => {
       .commit();
     const ctrl = new AbortController();
     const p = wf.run("in", { signal: ctrl.signal });
-    await vi.waitFor(() => expect(h.send).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.send).toHaveBeenCalled(), WAIT);
     ctrl.abort();
     const run = await p;
     expect(run.status).toBe("cancelled");
@@ -113,7 +116,7 @@ describe("agentStep cancellation", () => {
       .commit();
     const ctrl = new AbortController();
     const p = wf.run("in", { signal: ctrl.signal });
-    await vi.waitFor(() => expect(h.send).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.send).toHaveBeenCalled(), WAIT);
     ctrl.abort();
     const run = await p;
     expect(run.status).toBe("cancelled");
