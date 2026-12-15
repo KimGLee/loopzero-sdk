@@ -24,7 +24,7 @@ corpora a single query reads.
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - One of: Anthropic / OpenAI / OpenRouter API key.
 
 ## Next steps

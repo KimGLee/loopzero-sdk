@@ -7,7 +7,7 @@ By taking part you agree to the [Code of Conduct](https://github.com/getloopscal
 ## Quick start
 
 ```bash
-nvm use                                   # Node 22.12+
+nvm use                                   # Node 22.19+
 corepack enable && corepack prepare pnpm@9.15.0 --activate
 pnpm install
 pnpm validate                             # build + typecheck + test + lint + quality gates
@@ -634,7 +634,7 @@ The push is gated locally by `.githooks/pre-push`, and again in CI. Every gate i
 | Dependencies | `pnpm quality:audit` | a known vulnerability in a shipped dependency |
 | Bundle size | `pnpm check:bundle` | a package over its `.bundle-budget.json` |
 
-CI adds a Node `22.12` / `22` matrix, CodeQL, dependency review on pull requests, and an OpenSSF Scorecard run.
+CI adds a Node `22.19` / `22` matrix, CodeQL, dependency review on pull requests, and an OpenSSF Scorecard run.
 
 ## Where things live
 

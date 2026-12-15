@@ -122,7 +122,7 @@ See ADRs D193-D201 in `.claude/knowledge-base/adrs/`:
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - pnpm (recommended) or npm. Templates use pnpm scripts; npm/yarn
   users can manually translate.
 

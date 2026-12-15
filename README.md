@@ -29,7 +29,7 @@
     <td align="center"><strong>43</strong><br>model providers</td>
     <td align="center"><strong>14</strong><br>packages</td>
     <td align="center"><strong>MCP</strong><br>servers and subagents</td>
-    <td align="center"><strong>Node 22.12+</strong><br>local-first</td>
+    <td align="center"><strong>Node 22.19+</strong><br>local-first</td>
     <td align="center"><strong>Apache-2.0</strong><br>your keys, your servers</td>
   </tr>
 </table>
@@ -955,7 +955,7 @@ The agent skills live in [`loopzero-skills`](https://www.npmjs.com/package/loopz
 
 New contributor? Start with [`CONTRIBUTING.md`](./CONTRIBUTING.md) — branch model, commit rules, and the PR checklist.
 
-This monorepo uses **pnpm workspaces**, **Biome 2.4**, **tsup 8**, **Vitest 4**, **TypeScript 5.8+**, and **Changesets**. Node 22.12+ required (use `nvm use` to pick it up from `.nvmrc`).
+This monorepo uses **pnpm workspaces**, **Biome 2.4**, **tsup 8**, **Vitest 4**, **TypeScript 5.8+**, and **Changesets**. Node 22.19+ required (use `nvm use` to pick it up from `.nvmrc`).
 
 ```bash
 nvm use                       # Node 22+ per .nvmrc

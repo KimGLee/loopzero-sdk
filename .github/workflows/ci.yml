@@ -59,8 +59,8 @@ concurrency:
 # Every job runs on both Node versions except where a step says otherwise, and the `CI`
 # job at the bottom still fans all of them in.
 #
-# The Node matrix: 22.12 is the declared floor; 22 is current. The floor is a compatibility
-# question, not a review one, so pull requests run only 22.12 and pushes to the long-lived
+# The Node matrix: 22.19 is the declared floor; 22 is current. The floor is a compatibility
+# question, not a review one, so pull requests run only 22.19 and pushes to the long-lived
 # branches (and manual runs) run both. This is safe only because branch protection requires
 # the `CI` fan-in rather than any leg by name; see the `ci-ok` job.
 
@@ -85,7 +85,7 @@ jobs:
     # 194 s and 167 s on the next. `build-current-node` still builds on Node 22, and fails if
     # its output differs from this one, so the identity is checked on every run instead of
     # assumed from one.
-    name: build (node 22.12)
+    name: build (node 22.19)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -105,7 +105,7 @@ jobs:
       # organisation. What the action RUNS stays pinned, every action inside it by digest.
       - uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses]
         with:
-          node-version: "22.12"
+          node-version: "22.19"
 
       # No turbo cache: one was measured on 2026-09 and saved nothing on a normal push. Every
       # job downstream takes this job's output instead of building again.
@@ -180,7 +180,7 @@ jobs:
       - name: Wait for the floor build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/wait-for-jobs.sh '^build \(node 22\.12\)$' 1 'build (node 22.12)'
+        run: .github/scripts/wait-for-jobs.sh '^build \(node 22\.19\)$' 1 'build (node 22.19)'
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -199,7 +199,7 @@ jobs:
           tar -xf "${FLOOR_DIR}/current.tar" -C "${FLOOR_DIR}/current"
           if ! diff -r "${FLOOR_DIR}/tree" "${FLOOR_DIR}/current" > "${FLOOR_DIR}/diff.txt"; then
             head -50 "${FLOOR_DIR}/diff.txt"
-            echo "::error::the Node 22 build differs from the Node 22.12 build that every job tests; the shared build is no longer valid for both Node versions"
+            echo "::error::the Node 22 build differs from the Node 22.19 build that every job tests; the shared build is no longer valid for both Node versions"
             exit 1
           fi
           echo "identical: $(find "${FLOOR_DIR}/current" -type f | wc -l) files"
@@ -211,7 +211,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.12"]') || fromJSON('["22.12", "22"]') }}
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.19"]') || fromJSON('["22.19", "22"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -230,7 +230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.12"]') || fromJSON('["22.12", "22"]') }}
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.19"]') || fromJSON('["22.19", "22"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -270,7 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.12"]') || fromJSON('["22.12", "22"]') }}
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.19"]') || fromJSON('["22.19", "22"]') }}
         # The slowest gates get a job of their own; `rest` is every other gate in the `quality`
         # script, read from package.json, so a new gate is picked up without editing this list.
         group: [dts-typechecks, consumer-types, rest]
@@ -306,7 +306,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          nodes="[{\"node\": \"22.12\", \"count\": ${SDK_SHARDS_FLOOR}}"
+          nodes="[{\"node\": \"22.19\", \"count\": ${SDK_SHARDS_FLOOR}}"
           if [ "${EVENT_NAME}" != "pull_request" ]; then
             nodes="${nodes}, {\"node\": \"22\", \"count\": ${SDK_SHARDS_CURRENT}}"
           fi
@@ -356,7 +356,7 @@ jobs:
       # thresholds are zeroed HERE ONLY, and `sdk-merge` enforces the floors declared in
       # packages/sdk/vitest.config.ts over the merged coverage, unchanged.
       - name: sdk suite, one slice, with coverage (floor Node)
-        if: matrix.node-version == '22.12'
+        if: matrix.node-version == '22.19'
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ matrix.shard-count }}
@@ -369,7 +369,7 @@ jobs:
           --coverage.thresholds.branches=0 --coverage.thresholds.statements=0
 
       - name: sdk suite, one slice
-        if: matrix.node-version != '22.12'
+        if: matrix.node-version != '22.19'
         env:
           SHARD: ${{ matrix.shard }}
           SHARD_COUNT: ${{ matrix.shard-count }}
@@ -401,7 +401,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.12"]') || fromJSON('["22.12", "22"]') }}
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.19"]') || fromJSON('["22.19", "22"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -413,12 +413,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_VERSION: ${{ matrix.node-version }}
-          SHARD_COUNT: ${{ matrix.node-version == '22.12' && env.SDK_SHARDS_FLOOR || env.SDK_SHARDS_CURRENT }}
+          SHARD_COUNT: ${{ matrix.node-version == '22.19' && env.SDK_SHARDS_FLOOR || env.SDK_SHARDS_CURRENT }}
         run: >-
           .github/scripts/wait-for-jobs.sh
           "^sdk tests [0-9]+/${SHARD_COUNT} \\(node ${NODE_VERSION}\\)$"
           "${SHARD_COUNT}"
-          "build (node 22.12)"
+          "build (node 22.19)"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -430,7 +430,7 @@ jobs:
       # `blob-<index>-<count>.json`, so every index from 1 to the count must be present.
       - name: Every slice reported
         env:
-          SHARD_COUNT: ${{ matrix.node-version == '22.12' && env.SDK_SHARDS_FLOOR || env.SDK_SHARDS_CURRENT }}
+          SHARD_COUNT: ${{ matrix.node-version == '22.19' && env.SDK_SHARDS_FLOOR || env.SDK_SHARDS_CURRENT }}
         run: |
           set -euo pipefail
           missing=0
@@ -449,12 +449,12 @@ jobs:
       # and exits 1. Before this job existed the floors were enforced by nothing, and on
       # 2026-08-18 branches sat at 74.72% against a declared 75 with no gate noticing.
       - name: Merge the slices and enforce the coverage floors (floor Node)
-        if: matrix.node-version == '22.12'
+        if: matrix.node-version == '22.19'
         working-directory: packages/sdk
         run: pnpm exec vitest run --merge-reports=.vitest-reports --coverage
 
       - name: Merge the slices
-        if: matrix.node-version != '22.12'
+        if: matrix.node-version != '22.19'
         working-directory: packages/sdk
         run: pnpm exec vitest run --merge-reports=.vitest-reports
 
@@ -466,7 +466,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.12"]') || fromJSON('["22.12", "22"]') }}
+        node-version: ${{ github.event_name == 'pull_request' && fromJSON('["22.19"]') || fromJSON('["22.19", "22"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -505,7 +505,7 @@ jobs:
     # The rest of `pnpm quality:coverage`, on the floor Node only, as the coverage job always
     # was. Its own job because it is a second full pass over these suites and it was the
     # slowest leg after the build when it shared a job with them.
-    name: package coverage (node 22.12)
+    name: package coverage (node 22.19)
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -515,7 +515,7 @@ jobs:
           persist-credentials: false
       - uses: getloopscale/shared-workflows/actions/setup@v1 # zizmor: ignore[unpinned-uses]
         with:
-          node-version: "22.12"
+          node-version: "22.19"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-output
@@ -613,7 +613,7 @@ jobs:
   # cannot find, so each one starts reporting the day its package joins the coverage run.
   #
   # The workflow is shared rather than inlined: the ecosystem's only inline version carried
-  # `if: matrix.node-version == '22.x'` against a matrix of ['22.12', '22'] and reported
+  # `if: matrix.node-version == '22.x'` against a matrix of ['22.19', '22'] and reported
   # `skipped` on every run for two months, which renders exactly like passing.
   #
   # Automatic Analysis is OFF for this project — the scanner refuses to run beside it.

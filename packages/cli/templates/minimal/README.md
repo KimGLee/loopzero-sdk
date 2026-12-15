@@ -19,7 +19,7 @@ pnpm dev
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - One of: Anthropic / OpenAI / OpenRouter API key (any).
 
 ## Next steps

@@ -47,7 +47,7 @@ body:
     attributes:
       label: Node version and OS
       description: "`node -v` plus your platform. The SDK spawns processes and touches the filesystem, so both matter."
-      placeholder: "v22.12.0, macOS 15.2 (arm64)"
+      placeholder: "v22.19.0, macOS 15.2 (arm64)"
     validations:
       required: true
 

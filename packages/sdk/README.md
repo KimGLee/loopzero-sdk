@@ -15,7 +15,7 @@
   <p align="center">
     <a href="https://github.com/getloopscale/loopzero-sdk/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-DE2329?style=flat-square"></a>
     <img alt="TypeScript" src="https://img.shields.io/badge/typescript-5.8%2B-3178C6?style=flat-square&logo=typescript&logoColor=white">
-    <img alt="Node" src="https://img.shields.io/badge/node-22.12%2B-339933?style=flat-square&logo=node.js&logoColor=white">
+    <img alt="Node" src="https://img.shields.io/badge/node-22.19%2B-339933?style=flat-square&logo=node.js&logoColor=white">
     <img alt="Status" src="https://img.shields.io/badge/status-public%20beta-orange?style=flat-square">
   </p>
 </p>

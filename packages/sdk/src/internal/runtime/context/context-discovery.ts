@@ -489,7 +489,7 @@ export function walkUpForFile(
  *
  * ## Why the stdlib rather than a walker
  *
- * `fs.promises.glob` (Node ≥ 22, and this package requires ≥ 22.12) implements exactly these
+ * `fs.promises.glob` (Node ≥ 22, and this package requires ≥ 22.19) implements exactly these
  * semantics, verified against a fixture before adoption: `**\/*.md` returns all three depths,
  * `*.md` returns one, and it emits no experimental warning. Writing a recursive walker here would
  * have been a third implementation of matching inside one package — the same duplication that let

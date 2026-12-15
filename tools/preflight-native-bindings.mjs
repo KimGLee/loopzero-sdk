@@ -256,7 +256,7 @@ function formatActionableError(dep, err, currentNode) {
     "",
     `${DIM}This usually means:${RESET}`,
     `  1. node-gyp prerequisites missing (python3, make, C++ compiler)`,
-    `  2. Node version below engines.node floor (>=22.12.0)`,
+    `  2. Node version below engines.node floor (>=22.19.0)`,
     "",
     `${DIM}Fix:${RESET}`,
     `  pnpm rebuild ${dep}             # manual retry`,

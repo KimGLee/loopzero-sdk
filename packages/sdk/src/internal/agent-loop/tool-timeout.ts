@@ -3,7 +3,7 @@
  * optional per-tool timeout, so a hung tool cannot wedge the agent loop and a
  * cancelled run interrupts an in-flight tool.
  *
- * Stdlib only (`AbortSignal.any` / `AbortSignal.timeout`, Node ≥22.12).
+ * Stdlib only (`AbortSignal.any` / `AbortSignal.timeout`, Node ≥22.19).
  *
  * Internal module, not part of the public API.
  */

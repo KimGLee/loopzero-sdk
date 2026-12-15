@@ -23,7 +23,7 @@ hand, which is the difference between this and calling `agent.send` in a loop.
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - One of: Anthropic / OpenAI / OpenRouter API key.
 
 ## Next steps

@@ -23,7 +23,7 @@ apart on the first edit. The factory is what keeps one prefix in one place.
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - One of: Anthropic / OpenAI / OpenRouter API key.
 
 ## Next steps

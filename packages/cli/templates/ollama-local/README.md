@@ -41,6 +41,6 @@ OLLAMA_MODEL=ollama/qwen2.5:7b pnpm dev
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - Ollama installed and running.
 - ~2GB disk + ~2GB RAM for `llama3.2:3b`.

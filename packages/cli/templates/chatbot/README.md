@@ -24,7 +24,7 @@ transcript automatically. `SESSION_DIR` only chooses where it lands.
 
 ## Requirements
 
-- Node 22.12+.
+- Node 22.19+.
 - One of: Anthropic / OpenAI / OpenRouter API key.
 
 ## Next steps
