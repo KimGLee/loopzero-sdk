@@ -381,28 +381,6 @@ export class PostgresMemoryIndexStore extends PostgresStoreBase implements Memor
     });
   }
 
-  /** Run `body` on a dedicated connection after the migrations, outside any transaction. */
-  private async withClient<T>(
-    operation: PostgresStorageOperation,
-    body: (client: PostgresPoolClient) => Promise<T>,
-  ): Promise<T> {
-    await this.ready();
-    let client: PostgresPoolClient;
-    try {
-      client = await this.pool().connect();
-    } catch (err) {
-      this.fail(operation, err);
-    }
-    try {
-      const result = await body(client);
-      client.release();
-      return result;
-    } catch (err) {
-      client.release(err instanceof Error ? err : true);
-      this.fail(operation, err);
-    }
-  }
-
   private async nearest(
     rootId: string,
     dimension: number,

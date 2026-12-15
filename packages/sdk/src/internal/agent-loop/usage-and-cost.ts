@@ -13,9 +13,11 @@
  * Internal module, not part of the public API.
  */
 
+import type { BudgetTracker, BudgetUsageEvent } from "../../types/budget-tracker.js";
 import type { CostBreakdown, TokenUsage } from "../../types/usage.js";
 import { computeCost } from "../budget/compute-cost.js";
 import type { UsageAccumulator } from "../budget/usage-accumulator.js";
+import { diagFailure } from "../diagnostics.js";
 import { parseModelId } from "../llm/model-identifier.js";
 import type { AgentLoopInputs } from "./types.js";
 
@@ -46,6 +48,39 @@ export function accumulateUsage(usage: UsageAccumulator, turn: LlmTurnUsage): vo
     reasoningTokens: turn.reasoningTokens,
     ...(turn.reportedCostUsd === undefined ? {} : { reportedCostUsd: turn.reportedCostUsd }),
   });
+}
+
+/**
+ * Report one turn's tokens to the run's BudgetTracker. `inputTokens` is the uncached slice on every
+ * client; the two cache buckets go out as their own events so a USD tracker can price them at their
+ * own rates, and a token tracker still sums the whole prompt (F-dom-5).
+ */
+export function trackTurnUsage(
+  tracker: BudgetTracker | undefined,
+  llmOutput: LlmTurnUsage,
+  model: string,
+): void {
+  if (tracker === undefined) return;
+  trackEvent(tracker, { tokens: llmOutput.inputTokens ?? 0, model, type: "input" });
+  trackEvent(tracker, { tokens: llmOutput.cacheReadTokens ?? 0, model, type: "cache_read" });
+  trackEvent(tracker, { tokens: llmOutput.cacheWriteTokens ?? 0, model, type: "cache_write" });
+  trackEvent(tracker, { tokens: llmOutput.outputTokens ?? 0, model, type: "output" });
+}
+
+/**
+ * Hand one non-empty event to the tracker. A consumer tracker that throws, against its contract,
+ * neither ends the turn nor costs the other event its call; the budget then undercounts, so say so.
+ */
+function trackEvent(tracker: BudgetTracker, event: BudgetUsageEvent): void {
+  if (event.tokens <= 0) return;
+  try {
+    tracker.track(event);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    diagFailure(
+      `[loopzero-sdk] BudgetTracker.track threw (type=${event.type}, model=${event.model}, tokens=${event.tokens}): ${why}`,
+    );
+  }
 }
 
 const MICROCENT = 1e6;

@@ -46,6 +46,7 @@ export {
   type UsageQuery,
   type UsageSummary,
 } from "./postgres-usage-store.js";
+export { PostgresVectorStore, type PostgresVectorStoreOptions } from "./postgres-vector-store.js";
 export {
   PostgresWorkflowSnapshotStore,
   type PostgresWorkflowSnapshotStoreOptions,

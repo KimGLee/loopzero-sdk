@@ -161,6 +161,28 @@ export abstract class PostgresStoreBase {
     }
   }
 
+  /** Run `body` on a dedicated connection after the migrations, outside any transaction. */
+  protected async withClient<T>(
+    operation: PostgresStorageOperation,
+    body: (client: PostgresPoolClient) => Promise<T>,
+  ): Promise<T> {
+    await this.ready();
+    let client: PostgresPoolClient;
+    try {
+      client = await this.pool().connect();
+    } catch (err) {
+      this.fail(operation, err);
+    }
+    try {
+      const result = await body(client);
+      client.release();
+      return result;
+    } catch (err) {
+      client.release(err instanceof Error ? err : true);
+      this.fail(operation, err);
+    }
+  }
+
   /**
    * Run `body` in one transaction on a dedicated connection: committed when it resolves, rolled back
    * when it throws. A failure reaches the caller as `operation`, typed errors passing through.

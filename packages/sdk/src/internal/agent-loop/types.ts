@@ -198,6 +198,8 @@ export interface AgentLoopInputs {
    * so `llm.name` alone cannot say which. Undefined = `llm.name`.
    */
   providerName?: string;
+  /** Processors with a `processRequest`, run before each model call. */
+  requestProcessors?: readonly import("../../types/processors.js").Processor[];
   /** Anthropic prompt caching for the tools and the conversation. Undefined = system only. */
   promptCache?: import("../../types/run.js").PromptCacheOptions;
   /**

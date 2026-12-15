@@ -3,6 +3,7 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: {
     index: "src/index.ts",
+    observational: "src/observational.ts",
   },
   format: ["esm", "cjs"],
   // DTS emitted by tsc via build:types script (tsup DTS rollup silently

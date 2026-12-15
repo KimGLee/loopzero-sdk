@@ -19,7 +19,7 @@ import { renderCurrentTime } from "./current-time.js";
 import type { LoopContext } from "./loop-context-init.js";
 import { buildAssistantEvent, buildThinkingEvent } from "./message-builders.js";
 import { promptCacheRequest } from "./prompt-cache.js";
-import { pruneToolResultsForRequest } from "./prune-tool-results.js";
+import { processRequest } from "./request-processors.js";
 import type { ResolvedTool } from "./tool-dispatch.js";
 import { withUntrustedOutputNotice } from "./tool-result-guard.js";
 import type { AgentLoopInputs } from "./types.js";
@@ -98,13 +98,17 @@ export function buildLoopSystem(
   additions?: string,
   modelId?: string,
   currentTime?: string,
+  added: readonly LlmSystemBlock[] = [],
 ): string | LlmSystemBlock[] | undefined {
   if (!isAnthropicFamilyModel(modelId) || systemPrompt === undefined || systemPrompt.length === 0) {
-    const system = resolveSystemPromptWithMemoryAdditions(systemPrompt, additions);
-    if (currentTime === undefined) return system;
-    return system === undefined ? currentTime : `${system}\n\n${currentTime}`;
+    const texts = [
+      resolveSystemPromptWithMemoryAdditions(systemPrompt, additions),
+      ...added.map((block) => block.text),
+      currentTime,
+    ].filter((text) => text !== undefined);
+    return texts.length === 0 ? undefined : texts.join("\n\n");
   }
-  const blocks: LlmSystemBlock[] = [{ text: systemPrompt, cacheable: true }];
+  const blocks: LlmSystemBlock[] = [{ text: systemPrompt, cacheable: true }, ...added];
   if (additions !== undefined && additions.length > 0) {
     blocks.push({ text: activeMemoryBlock(additions) });
   }
@@ -190,6 +194,7 @@ export async function streamLlmTurn(
   inputs: AgentLoopInputs,
   ctx: LoopContext,
 ): Promise<LlmTurnOutput> {
+  const request = await processRequest(inputs, ctx);
   // M3 #64 — nest llm.call under the run's agent.send span (not a flat sibling).
   const llmSpan = inputs.telemetry?.startChildSpan(
     ctx.sendSpan,
@@ -207,6 +212,7 @@ export async function streamLlmTurn(
           ctx.memorySystemPromptAdditions,
           inputs.model.id,
           inputs.currentTime === undefined ? undefined : renderCurrentTime(inputs.currentTime),
+          request.systemBlocks,
         );
         return effective !== undefined ? { system: effective } : {};
       })(),
@@ -231,8 +237,8 @@ export async function streamLlmTurn(
         const key = derivePromptCacheKey(inputs.agentId);
         return key !== undefined ? { promptCacheKey: key } : {};
       })(),
-      // B-564: the request gets a pruned copy; ctx.messages stays whole (the transcript is resent from it).
-      messages: pruneToolResultsForRequest(ctx.messages, inputs.pruneToolResults),
+      // B-564: the request gets a processed copy; ctx.messages stays whole (the transcript is resent from it).
+      messages: request.messages,
       tools: ctx.tools.map(toLlmTool),
     },
     signal,

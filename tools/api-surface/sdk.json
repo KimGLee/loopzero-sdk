@@ -6723,9 +6723,13 @@
         "tier": "stable",
         "declaration": "interface PreUserSendResult {\n    recalledContext?: string;\n}"
       },
+      "ProcessedRequestParts": {
+        "tier": "stable",
+        "declaration": "interface ProcessedRequestParts {\n    messages?: readonly RequestMessage[];\n    system?: string;\n}"
+      },
       "Processor": {
         "tier": "stable",
-        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    onViolation?(violation: ProcessorViolation): void;\n}"
+        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
       },
       "ProcessorControls": {
         "tier": "stable",
@@ -6814,6 +6818,22 @@
       "RecordSessionSummaryArgs": {
         "tier": "stable",
         "declaration": "interface RecordSessionSummaryArgs {\n    readonly cwd: string;\n    readonly memoryRoot: MemoryRoot;\n    readonly runId: string;\n    readonly agentId: string;\n    readonly userText: string;\n    readonly assistantText: string;\n    readonly status: \"cancelled\" | \"error\" | \"finished\";\n    readonly at: number;\n}"
+      },
+      "RequestCompletion": {
+        "tier": "stable",
+        "declaration": "interface RequestCompletion {\n    system: string;\n    prompt: string;\n    model?: string;\n}"
+      },
+      "RequestMessage": {
+        "tier": "stable",
+        "declaration": "interface RequestMessage {\n    readonly role: \"assistant\" | \"system\" | \"user\";\n    readonly content: readonly RequestMessagePart[];\n}"
+      },
+      "RequestMessagePart": {
+        "tier": "stable",
+        "declaration": "type RequestMessagePart = {\n    readonly signature?: string;\n    readonly text: string;\n    readonly type: \"thinking\";\n} | {\n    readonly source: {\n        readonly data: string;\n        readonly media_type: string;\n        readonly type: \"base64\";\n    } | {\n        readonly type: \"url\";\n        readonly url: string;\n    };\n    readonly type: \"image\";\n} | SessionMessagePart;"
+      },
+      "RequestProcessorContext": {
+        "tier": "stable",
+        "declaration": "interface RequestProcessorContext extends Pick<ProcessorControls, \"warn\"> {\n    messages: readonly RequestMessage[];\n    agentId: string;\n    runId: string;\n    signal?: AbortSignal;\n    complete(completion: RequestCompletion): Promise<string>;\n}"
       },
       "ResolvedProviderRoute": {
         "tier": "stable",
@@ -7510,6 +7530,30 @@
       "UserMessageAppendedUpdate": {
         "tier": "stable",
         "declaration": "interface UserMessageAppendedUpdate {\n    type: \"user-message-appended\";\n    userMessage: UserMessage;\n}"
+      },
+      "VectorFilter": {
+        "tier": "stable",
+        "declaration": "type VectorFilter = Readonly<Record<string, readonly VectorMetadataValue[] | VectorMetadataValue>>;"
+      },
+      "VectorMatch": {
+        "tier": "stable",
+        "declaration": "interface VectorMatch {\n    readonly id: string;\n    readonly score: number;\n    readonly text: string;\n    readonly metadata: Readonly<Record<string, VectorMetadataValue>>;\n}"
+      },
+      "VectorMetadataValue": {
+        "tier": "stable",
+        "declaration": "type VectorMetadataValue = boolean | number | string;"
+      },
+      "VectorQuery": {
+        "tier": "stable",
+        "declaration": "interface VectorQuery {\n    readonly vector: readonly number[];\n    readonly limit?: number;\n    readonly filter?: VectorFilter;\n}"
+      },
+      "VectorRecord": {
+        "tier": "stable",
+        "declaration": "interface VectorRecord {\n    readonly id: string;\n    readonly vector: readonly number[];\n    readonly text: string;\n    readonly metadata?: Readonly<Record<string, VectorMetadataValue>>;\n}"
+      },
+      "VectorStore": {
+        "tier": "stable",
+        "declaration": "interface VectorStore {\n    upsert(index: string, records: readonly VectorRecord[]): Promise<void>;\n    query(index: string, query: VectorQuery): Promise<VectorMatch[]>;\n    delete(index: string, ids: readonly string[]): Promise<void>;\n    deleteIndex(index: string): Promise<void>;\n}"
       },
       "Verdict": {
         "tier": "stable",
@@ -8890,9 +8934,13 @@
         "tier": "stable",
         "declaration": "interface PreUserSendResult {\n    recalledContext?: string;\n}"
       },
+      "ProcessedRequestParts": {
+        "tier": "stable",
+        "declaration": "interface ProcessedRequestParts {\n    messages?: readonly RequestMessage[];\n    system?: string;\n}"
+      },
       "Processor": {
         "tier": "stable",
-        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    onViolation?(violation: ProcessorViolation): void;\n}"
+        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
       },
       "ProcessorControls": {
         "tier": "stable",
@@ -8981,6 +9029,22 @@
       "RecordSessionSummaryArgs": {
         "tier": "stable",
         "declaration": "interface RecordSessionSummaryArgs {\n    readonly cwd: string;\n    readonly memoryRoot: MemoryRoot;\n    readonly runId: string;\n    readonly agentId: string;\n    readonly userText: string;\n    readonly assistantText: string;\n    readonly status: \"cancelled\" | \"error\" | \"finished\";\n    readonly at: number;\n}"
+      },
+      "RequestCompletion": {
+        "tier": "stable",
+        "declaration": "interface RequestCompletion {\n    system: string;\n    prompt: string;\n    model?: string;\n}"
+      },
+      "RequestMessage": {
+        "tier": "stable",
+        "declaration": "interface RequestMessage {\n    readonly role: \"assistant\" | \"system\" | \"user\";\n    readonly content: readonly RequestMessagePart[];\n}"
+      },
+      "RequestMessagePart": {
+        "tier": "stable",
+        "declaration": "type RequestMessagePart = {\n    readonly signature?: string;\n    readonly text: string;\n    readonly type: \"thinking\";\n} | {\n    readonly source: {\n        readonly data: string;\n        readonly media_type: string;\n        readonly type: \"base64\";\n    } | {\n        readonly type: \"url\";\n        readonly url: string;\n    };\n    readonly type: \"image\";\n} | SessionMessagePart;"
+      },
+      "RequestProcessorContext": {
+        "tier": "stable",
+        "declaration": "interface RequestProcessorContext extends Pick<ProcessorControls, \"warn\"> {\n    messages: readonly RequestMessage[];\n    agentId: string;\n    runId: string;\n    signal?: AbortSignal;\n    complete(completion: RequestCompletion): Promise<string>;\n}"
       },
       "ResolvedProviderRoute": {
         "tier": "stable",
@@ -9677,6 +9741,30 @@
       "UserMessageAppendedUpdate": {
         "tier": "stable",
         "declaration": "interface UserMessageAppendedUpdate {\n    type: \"user-message-appended\";\n    userMessage: UserMessage;\n}"
+      },
+      "VectorFilter": {
+        "tier": "stable",
+        "declaration": "type VectorFilter = Readonly<Record<string, readonly VectorMetadataValue[] | VectorMetadataValue>>;"
+      },
+      "VectorMatch": {
+        "tier": "stable",
+        "declaration": "interface VectorMatch {\n    readonly id: string;\n    readonly score: number;\n    readonly text: string;\n    readonly metadata: Readonly<Record<string, VectorMetadataValue>>;\n}"
+      },
+      "VectorMetadataValue": {
+        "tier": "stable",
+        "declaration": "type VectorMetadataValue = boolean | number | string;"
+      },
+      "VectorQuery": {
+        "tier": "stable",
+        "declaration": "interface VectorQuery {\n    readonly vector: readonly number[];\n    readonly limit?: number;\n    readonly filter?: VectorFilter;\n}"
+      },
+      "VectorRecord": {
+        "tier": "stable",
+        "declaration": "interface VectorRecord {\n    readonly id: string;\n    readonly vector: readonly number[];\n    readonly text: string;\n    readonly metadata?: Readonly<Record<string, VectorMetadataValue>>;\n}"
+      },
+      "VectorStore": {
+        "tier": "stable",
+        "declaration": "interface VectorStore {\n    upsert(index: string, records: readonly VectorRecord[]): Promise<void>;\n    query(index: string, query: VectorQuery): Promise<VectorMatch[]>;\n    delete(index: string, ids: readonly string[]): Promise<void>;\n    deleteIndex(index: string): Promise<void>;\n}"
       },
       "Verdict": {
         "tier": "stable",

@@ -166,6 +166,9 @@ function buildLoopInputs(
     shellCwd: options.workspaceCwd,
     shellSandbox: options.agentOptions.local?.sandboxOptions?.enabled === true,
     ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
+    ...(options.agentOptions.inputProcessors !== undefined
+      ? { requestProcessors: options.agentOptions.inputProcessors }
+      : {}),
     ...(options.onStep !== undefined ? { onStep: options.onStep } : {}),
     ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
     ...(options.sendOptions.toolChoice !== undefined

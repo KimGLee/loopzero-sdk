@@ -1,8 +1,6 @@
-import type { BudgetTracker, BudgetUsageEvent } from "../../types/budget-tracker.js";
 import type { SDKMessage } from "../../types/messages.js";
 import type { DeferredToolCall } from "../../types/run.js";
 import { IterationBudget } from "../budget/tracker/budget.js";
-import { diagFailure } from "../diagnostics.js";
 import type { LlmContentPart, LlmThinkingPart, LlmToolCallPart } from "../llm/types.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
 import { validateResponse } from "../runtime/validation/validate-response.js";
@@ -24,7 +22,7 @@ import {
 import { buildAssistantEvent, buildAssistantTurn } from "./message-builders.js";
 import { dispatchTools, type ResolvedTool } from "./tool-dispatch.js";
 import type { AgentLoopInputs, AgentLoopOutput } from "./types.js";
-import { accumulateUsage } from "./usage-and-cost.js";
+import { accumulateUsage, trackTurnUsage } from "./usage-and-cost.js";
 
 /**
  * The real agent loop. Given an LLM client, MCP clients, hooks, and a shell
@@ -334,39 +332,8 @@ async function runIteration(
   // The last round that named a tier is the run's answer: a later downgrade must show.
   if (llmOutput.servedServiceTier !== undefined)
     ctx.servedServiceTier = llmOutput.servedServiceTier;
-  trackTurnUsage(inputs, llmOutput);
+  trackTurnUsage(inputs.budgetTracker, llmOutput, inputs.model.id ?? "auto");
   return continueOrTerminate(inputs, ctx, llmOutput);
-}
-
-/**
- * Report one turn's tokens to the run's BudgetTracker. `inputTokens` is the uncached slice on every
- * client; the two cache buckets go out as their own events so a USD tracker can price them at their
- * own rates, and a token tracker still sums the whole prompt (F-dom-5).
- */
-function trackTurnUsage(inputs: AgentLoopInputs, llmOutput: LlmTurnOutput): void {
-  const tracker = inputs.budgetTracker;
-  if (tracker === undefined) return;
-  const model = inputs.model.id ?? "auto";
-  trackEvent(tracker, { tokens: llmOutput.inputTokens ?? 0, model, type: "input" });
-  trackEvent(tracker, { tokens: llmOutput.cacheReadTokens ?? 0, model, type: "cache_read" });
-  trackEvent(tracker, { tokens: llmOutput.cacheWriteTokens ?? 0, model, type: "cache_write" });
-  trackEvent(tracker, { tokens: llmOutput.outputTokens ?? 0, model, type: "output" });
-}
-
-/**
- * Hand one non-empty event to the tracker. A consumer tracker that throws, against its contract,
- * neither ends the turn nor costs the other event its call; the budget then undercounts, so say so.
- */
-function trackEvent(tracker: BudgetTracker, event: BudgetUsageEvent): void {
-  if (event.tokens <= 0) return;
-  try {
-    tracker.track(event);
-  } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
-    diagFailure(
-      `[loopzero-sdk] BudgetTracker.track threw (type=${event.type}, model=${event.model}, tokens=${event.tokens}): ${why}`,
-    );
-  }
 }
 
 /** #65 — apply the transform_llm_output hook fold (no-op when no plugin manager). */

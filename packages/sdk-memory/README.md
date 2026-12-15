@@ -127,6 +127,38 @@ rather than the version someone wrote a page about.
 
 Apache-2.0 © getloopscale
 
+## Observational memory
+
+`loopzero-sdk-memory/observational` keeps a long conversation inside a token budget. When the messages not yet observed pass `messageTokens`, a model rewrites the older ones as dated observations, and the next request carries the observations in their place.
+
+```ts
+import { Agent } from "loopzero-sdk";
+import {
+  createFileObservationStore,
+  createObservationalMemory,
+} from "loopzero-sdk-memory/observational";
+
+const memory = createObservationalMemory({
+  messageTokens: 30_000,
+  observationTokens: 8_000,
+  store: createFileObservationStore(".loopzero/observations"),
+});
+const agent = await Agent.create({
+  model: { id: "anthropic/claude-sonnet-4-6" },
+  inputProcessors: [memory.processor],
+  tools: [memory.recall],
+});
+```
+
+- The newest fifth of `messageTokens` stays word for word, and so does the request the run is working on. Tokens are estimated at four characters each.
+- Observations that pass `observationTokens` are condensed, up to three times, each one harder. If the last is still too long it is kept as it is.
+- `recall` reads the original messages back, newest page first, with a `before` cursor. They are stored with the same secret redaction as the rest of this package.
+- `model: "auto"`, the default, picks a cheaper model of the same family when the SDK knows one, and the agent's own model when it does not. Those calls count in the run's usage.
+- If the observer fails, the request goes out with its messages unchanged, `onError` gets the reason, and the next request tries again.
+- On an Anthropic model that returns signed thinking, observing waits for the next run: the messages before a thinking block have to stay as they were.
+- The stored transcript is not changed. After it is compacted, the conversation is observed again from what is left.
+- `createFileObservationStore` serves one process per conversation. For several, implement `ObservationStore` over your database.
+
 ## Choosing a backend from the environment
 
 `memoryBackendFromEnv(env, { variable?, importer? })` reads `LOOPZERO_MEMORY_BACKEND` (override with

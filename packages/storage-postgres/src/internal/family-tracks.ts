@@ -185,3 +185,22 @@ export const WORKFLOW_TRACK: MigrationTrack = {
     },
   ],
 };
+
+/**
+ * The passages of retrieval (`VectorStore`): one row per named index, which fixes its dimension, and
+ * one per record. The column is dimensionless; each index has its own partial HNSW index.
+ */
+export const VECTOR_TRACK: MigrationTrack = {
+  family: "vectors",
+  ledgerTable: "vector_schema_migrations",
+  migrations: [
+    {
+      version: 1,
+      name: "vector_records",
+      statements: (s) => [
+        `CREATE TABLE ${s}.vector_indexes (index_id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, dimension INTEGER NOT NULL)`,
+        `CREATE TABLE ${s}.vector_records (index_id BIGINT NOT NULL REFERENCES ${s}.vector_indexes (index_id) ON DELETE CASCADE, record_id TEXT NOT NULL, text TEXT NOT NULL, metadata JSONB NOT NULL, embedding vector NOT NULL, PRIMARY KEY (index_id, record_id))`,
+      ],
+    },
+  ],
+};

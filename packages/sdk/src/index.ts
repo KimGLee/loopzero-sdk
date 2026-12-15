@@ -525,10 +525,15 @@ export type { LlmCallContext, ToolContext } from "./types/plugin.js";
 export type {
   InputProcessorContext,
   OutputProcessorContext,
+  ProcessedRequestParts,
   Processor,
   ProcessorControls,
   ProcessorTripwire,
   ProcessorViolation,
+  RequestCompletion,
+  RequestMessage,
+  RequestMessagePart,
+  RequestProcessorContext,
 } from "./types/processors.js";
 // SE3 — multi-agent provenance. Explicit re-export so rollup-dts surfaces it in
 // the bundled .d.ts (the `export type *` star does not reliably propagate — same
@@ -561,6 +566,14 @@ export type {
 // session needs to name these types; without them the method's return would only be reachable
 // through an inline `import(...)` in the emitted .d.ts.
 export type { SessionMessage, SessionMessagePart } from "./types/session-message.js";
+export type {
+  VectorFilter,
+  VectorMatch,
+  VectorMetadataValue,
+  VectorQuery,
+  VectorRecord,
+  VectorStore,
+} from "./types/vector-store.js";
 export {
   type OffCapability,
   offCapabilities,

@@ -36,6 +36,15 @@ function fireViolation(processor: Processor, violation: ProcessorViolation): voi
   }
 }
 
+/** What `warn()` does for one processor. @internal */
+export function reportViolation(processor: Processor, message: string, detail?: unknown): void {
+  fireViolation(processor, {
+    processorId: processor.id,
+    message,
+    ...(detail !== undefined ? { detail } : {}),
+  });
+}
+
 /** Build the `abort` / `warn` controls bound to one processor. */
 function controlsFor(processor: Processor): {
   abort(reason: string): never;
@@ -46,11 +55,7 @@ function controlsFor(processor: Processor): {
       throw new ProcessorAbort(processor.id, reason);
     },
     warn(message: string, detail?: unknown): void {
-      fireViolation(processor, {
-        processorId: processor.id,
-        message,
-        ...(detail !== undefined ? { detail } : {}),
-      });
+      reportViolation(processor, message, detail);
     },
   };
 }

@@ -29,6 +29,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./observational": {
+      "import": {
+        "types": "./dist/observational.d.ts",
+        "default": "./dist/observational.js"
+      },
+      "require": {
+        "types": "./dist/observational.d.cts",
+        "default": "./dist/observational.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

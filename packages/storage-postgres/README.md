@@ -73,6 +73,28 @@ const agent = await Agent.create({
 - Failures are `MemoryAdapterError` with `adapterId: "postgres"` (`invalid_input`, `not_found`,
   `network`, `unknown`), the database error as `cause`.
 
+## Passages for retrieval
+
+`PostgresVectorStore` is the SDK's `VectorStore` on pgvector: named indexes of vectors, each with its
+text and metadata to filter by. [`loopzero-rag`](../rag) splits the documents and reranks what comes
+back.
+
+```ts
+import { PostgresVectorStore } from "loopzero-storage-postgres";
+
+const store = new PostgresVectorStore({ connectionString: process.env.DATABASE_URL });
+
+await store.upsert("docs", [{ id: "guide#1", vector, text, metadata: { lang: "en" } }]);
+const matches = await store.query("docs", { vector: question, limit: 5, filter: { lang: "en" } });
+```
+
+- The first vector of an index sets its dimension, and each index gets an HNSW index of its own.
+  `vectorIndex: "exact"` compares every vector, and `efSearch` (default 100) sets the candidate list.
+- With pgvector older than 0.8.0 and an HNSW index, a filter few records match can return fewer than
+  `limit`.
+- `backupPostgresStore` leaves these tables out. Embed the documents again, or back them up with
+  `pg_dump`.
+
 ## Memory search index
 
 `PostgresMemoryIndexStore` keeps the SDK's memory index, the one behind `memory_search` and
