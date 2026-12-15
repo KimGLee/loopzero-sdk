@@ -151,7 +151,7 @@ export function createDeepgramTranscriber(
       ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }),
       ...(opts.fetchImpl === undefined ? {} : { fetchImpl: opts.fetchImpl }),
     }),
-    authorizationScheme: "Token" as const,
+    keyHeader: { name: "authorization", value: `Token ${apiKey}` },
   };
   const query = deepgramQuery(factory, opts);
   applyExtraQuery(query, opts);

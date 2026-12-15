@@ -1,7 +1,8 @@
 /**
  * `loopzero-sdk-tools/voice`: speech synthesis and transcription backends (OC-102, OC-103), over
  * HTTP or, for transcription, with whisper.cpp's `whisper-cli` on the local machine, plus
- * realtime transcription of a live audio stream over Deepgram's WebSocket.
+ * realtime transcription of a live audio stream over Deepgram's WebSocket and a realtime voice that
+ * hears, speaks and calls tools over OpenAI's.
  *
  * Its own entry rather than the barrel: `dist/index.js` has a gzip budget, and an app that only
  * runs file tools should not load HTTP clients it never calls.
@@ -33,6 +34,19 @@ export {
   type DeepgramQueryValue,
 } from "./internal/deepgram.js";
 export {
+  DEFAULT_MAX_SPEECH_BYTES,
+  type SpeechCallOptions,
+  type SpeechSynthesizer,
+} from "./internal/speech-request.js";
+export {
+  createOpenAiRealtimeVoice,
+  OPENAI_REALTIME_BASE_URL,
+  type OpenAiRealtimeVoiceOptions,
+  REALTIME_VOICE_SAMPLE_RATE,
+  type RealtimeVoice,
+  type RealtimeVoiceEvent,
+} from "./openai-realtime.js";
+export {
   type RealtimeSessionCallOptions,
   type RealtimeTranscriber,
   type RealtimeTranscriptionEvent,
@@ -41,13 +55,20 @@ export {
   transcribeAudioStream,
 } from "./realtime-transcription.js";
 export {
+  type AzureSpeechOptions,
+  createAzureSpeechSynthesizer,
+  createElevenLabsSpeechSynthesizer,
+  createGoogleSpeechSynthesizer,
+  type ElevenLabsSpeechOptions,
+  type ElevenLabsVoiceSettings,
+  type GoogleSpeechOptions,
+  type SpeechProviderOptions,
+} from "./speech-providers.js";
+export {
   createOpenAiCompatibleSpeechSynthesizer,
-  DEFAULT_MAX_SPEECH_BYTES,
   type OpenAiCompatibleSpeechOptions,
-  type SpeechCallOptions,
   type SpeechRequestBody,
   type SpeechResponseFormat,
-  type SpeechSynthesizer,
 } from "./speech-synthesis.js";
 export type { SynthesizedAudio, TextToSpeechCallback } from "./text-to-speech.js";
 export {

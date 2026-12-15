@@ -36,6 +36,7 @@ import {
 } from "./internal/deepgram.js";
 import { EventChannel } from "./internal/event-channel.js";
 import { requirePositiveInteger } from "./internal/fixed-origin-client.js";
+import { openVoiceSocket, voiceSocketUrl } from "./internal/voice-socket.js";
 import type {
   RealtimeSessionCallOptions,
   RealtimeTranscriber,
@@ -117,28 +118,6 @@ function failure(code: VoiceProviderFailure["code"], detail: VoiceProviderFailur
   return new VoiceProviderFailure("transcription", code, detail);
 }
 
-function socketUrl(baseUrl: string): URL {
-  let url: URL;
-  try {
-    url = new URL(baseUrl);
-  } catch {
-    throw new TypeError(`${FACTORY}: baseUrl must be an absolute URL`);
-  }
-  const schemes: Record<string, string> = {
-    "http:": "ws:",
-    "https:": "wss:",
-    "ws:": "ws:",
-    "wss:": "wss:",
-  };
-  const scheme = schemes[url.protocol];
-  // The value is not echoed: a base URL can carry credentials in its user info or query.
-  if (scheme === undefined)
-    throw new TypeError(`${FACTORY}: baseUrl must be http, https, ws or wss`);
-  url.protocol = scheme;
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/listen`;
-  return url;
-}
-
 function setAudioFormat(params: URLSearchParams, opts: DeepgramRealtimeTranscriberOptions): void {
   if (opts.encoding === undefined) return;
   if (opts.sampleRate === undefined) {
@@ -176,7 +155,7 @@ function positive(name: string, value: number | undefined, fallback: number): nu
 
 function resolveStream(opts: DeepgramRealtimeTranscriberOptions): StreamConfig {
   const apiKey = resolveDeepgramKey(FACTORY, opts);
-  const url = socketUrl(opts.baseUrl ?? DEEPGRAM_BASE_URL);
+  const url = voiceSocketUrl(FACTORY, opts.baseUrl ?? DEEPGRAM_BASE_URL, "/listen");
   const params = deepgramQuery(FACTORY, opts);
   setAudioFormat(params, opts);
   setStreamFeatures(params, opts);
@@ -199,36 +178,16 @@ function resolveStream(opts: DeepgramRealtimeTranscriberOptions): StreamConfig {
   };
 }
 
-/**
- * Open a WebSocket and resolve once it is open. A refused or broken handshake is
- * `connect_failed`, the deadline `timeout` (`phase: "connect"`), the caller's abort `aborted`.
- */
 function openSocket(config: StreamConfig, signal: AbortSignal | undefined): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(failure("aborted"));
-    const ws = new WebSocket(config.url, { headers: { authorization: `Token ${config.apiKey}` } });
-    ws.binaryType = "arraybuffer";
-    const settle = (outcome: VoiceProviderFailure | undefined) => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      ws.onopen = null;
-      ws.onerror = null;
-      ws.onclose = null;
-      if (outcome === undefined) return resolve(ws);
-      ws.close();
-      reject(outcome);
-    };
-    const onAbort = () => settle(failure("aborted"));
-    const timer = setTimeout(
-      () => settle(failure("timeout", { phase: "connect", timeout_ms: config.connectTimeoutMs })),
-      config.connectTimeoutMs,
-    );
-    signal?.addEventListener("abort", onAbort, { once: true });
-    ws.onopen = () => settle(undefined);
-    // Node's WebSocket reports a refused upgrade without its status: the failure says so.
-    ws.onerror = () => settle(failure("connect_failed", { reason: "handshake_failed" }));
-    ws.onclose = () => settle(failure("connect_failed", { reason: "closed_before_open" }));
-  });
+  return openVoiceSocket(
+    {
+      operation: "transcription",
+      url: config.url,
+      authorization: `Token ${config.apiKey}`,
+      connectTimeoutMs: config.connectTimeoutMs,
+    },
+    signal,
+  );
 }
 
 type JsonRecord = Record<string, unknown>;

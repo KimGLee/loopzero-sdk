@@ -2,7 +2,7 @@
  * The HTTP plumbing shared by the speech and transcription backends of `loopzero-sdk-tools/voice`.
  *
  * One POST per call, to a URL built from the consumer's `baseUrl` and a fixed path. The key lives
- * only in the `authorization` header. Redirects are never followed (a redirect would carry the key
+ * only in the header the provider reads it from. Redirects are never followed (a redirect would carry the key
  * to wherever it points), the whole exchange shares one deadline, and every body is read as a
  * stream and cut off at a ceiling, so an oversized answer is refused without being buffered.
  *
@@ -49,14 +49,14 @@ export type VoiceFailureCode =
 export type VoiceFailureDetail = Record<string, string | number | boolean | null>;
 
 /**
- * A typed failure of one speech or transcription call. `operation` says which side failed, `code`
+ * A typed failure of one speech or transcription call, or of a realtime voice. `operation` says which side failed, `code`
  * why, and `detail` holds the HTTP status, the provider's own message (cut to 300 characters) and
  * any limit that was crossed.
  */
 export class VoiceProviderFailure extends Error {
   override readonly name = "VoiceProviderFailure";
   constructor(
-    readonly operation: "speech" | "transcription",
+    readonly operation: "speech" | "transcription" | "realtime",
     readonly code: VoiceFailureCode,
     readonly detail: VoiceFailureDetail = {},
   ) {
@@ -108,8 +108,8 @@ export const DEFAULT_VOICE_TIMEOUT_MS = 60_000;
 /** Settings every backend resolves once, at build time. */
 export interface ResolvedEndpoint {
   readonly apiKey: string;
-  /** The scheme before the key in `authorization`. Omitted ⇒ `Bearer`; Deepgram takes `Token`. */
-  readonly authorizationScheme?: "Bearer" | "Token";
+  /** The header that carries the key. Omitted ⇒ `authorization: Bearer <key>`. */
+  readonly keyHeader?: { readonly name: string; readonly value: string };
   readonly baseUrl: string;
   readonly timeoutMs: number;
   readonly fetchImpl: VoiceFetch;
@@ -150,7 +150,7 @@ export function requireNonEmpty(factory: string, name: string, value: unknown): 
 export type VoiceRequestBody =
   | { json: unknown }
   | { form: FormData }
-  | { bytes: Uint8Array; contentType: string };
+  | { bytes: Uint8Array; contentType: string; headers?: Readonly<Record<string, string>> };
 
 function encodeBody(body: VoiceRequestBody): {
   contentType?: string;
@@ -186,11 +186,16 @@ export async function postVoiceRequest(
   accept: string,
   signal: AbortSignal,
 ): Promise<Response> {
+  const key = endpoint.keyHeader ?? {
+    name: "authorization",
+    value: `Bearer ${endpoint.apiKey}`,
+  };
   const headers: Record<string, string> = {
-    authorization: `${endpoint.authorizationScheme ?? "Bearer"} ${endpoint.apiKey}`,
+    [key.name]: key.value,
     accept,
     "user-agent": "loopzero-sdk-tools",
   };
+  if ("bytes" in body) Object.assign(headers, body.headers);
   const encoded = encodeBody(body);
   if (encoded.contentType !== undefined) headers["content-type"] = encoded.contentType;
   let response: Response;

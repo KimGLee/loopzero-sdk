@@ -16,18 +16,17 @@
  */
 
 import {
-  bareMediaType,
-  callSignal,
-  postVoiceRequest,
-  readBoundedBytes,
   requireNonEmpty,
   resolveEndpoint,
-  transportFailure,
   type VoiceEndpointOptions,
-  VoiceProviderFailure,
 } from "./internal/audio-api.js";
 import { requirePositiveInteger } from "./internal/fixed-origin-client.js";
-import type { SynthesizedAudio, TextToSpeechCallback } from "./text-to-speech.js";
+import {
+  DEFAULT_MAX_SPEECH_BYTES,
+  postSpeech,
+  type SpeechSynthesizer,
+  speechSynthesizer,
+} from "./internal/speech-request.js";
 
 /** The encodings this backend asks for: every one `text_to_speech` can save under an extension. */
 export type SpeechResponseFormat = "mp3" | "wav" | "opus" | "aac" | "flac";
@@ -40,9 +39,6 @@ const FORMAT_MEDIA_TYPES: Readonly<Record<SpeechResponseFormat, string>> = {
   aac: "audio/aac",
   flac: "audio/flac",
 };
-
-/** Default ceiling on the audio read back: 10 MiB, the `text_to_speech` tool's own default. */
-export const DEFAULT_MAX_SPEECH_BYTES = 10 * 1024 * 1024;
 
 /** Options for {@link createOpenAiCompatibleSpeechSynthesizer}. */
 export interface OpenAiCompatibleSpeechOptions extends VoiceEndpointOptions {
@@ -59,16 +55,6 @@ export interface OpenAiCompatibleSpeechOptions extends VoiceEndpointOptions {
   /** Largest clip read back. Omitted ⇒ {@link DEFAULT_MAX_SPEECH_BYTES}. */
   maxAudioBytes?: number;
 }
-
-/** Options of one synthesis call. */
-export interface SpeechCallOptions {
-  /** Cancels the call; the rejection is `aborted`. */
-  signal?: AbortSignal;
-}
-
-/** A synthesizer: a {@link TextToSpeechCallback} that also takes a per-call signal. */
-export type SpeechSynthesizer = TextToSpeechCallback &
-  ((text: string, options?: SpeechCallOptions) => Promise<SynthesizedAudio>);
 
 /** The body this backend posts, as OpenAI and OpenRouter document it. */
 export interface SpeechRequestBody {
@@ -106,10 +92,7 @@ export function createOpenAiCompatibleSpeechSynthesizer(
     opts.maxAudioBytes ?? DEFAULT_MAX_SPEECH_BYTES,
   );
 
-  return async (text: string, options: SpeechCallOptions = {}): Promise<SynthesizedAudio> => {
-    if (typeof text !== "string" || text.trim() === "") {
-      throw new VoiceProviderFailure("speech", "invalid_request", { reason: "empty_text" });
-    }
+  return speechSynthesizer(endpoint, async (text, signal) => {
     const body: SpeechRequestBody = {
       model,
       input: text,
@@ -118,51 +101,13 @@ export function createOpenAiCompatibleSpeechSynthesizer(
       ...(opts.speed === undefined ? {} : { speed: opts.speed }),
       ...(opts.instructions === undefined ? {} : { instructions: opts.instructions }),
     };
-    const signal = callSignal(endpoint.timeoutMs, options.signal);
-    try {
-      return await postSpeech(endpoint, body, maxAudioBytes, signal);
-    } catch (err) {
-      throw transportFailure("speech", err, signal, endpoint.timeoutMs);
-    }
-  };
-}
-
-/** One `/audio/speech` exchange: the request, the content-type check and the bounded read. */
-async function postSpeech(
-  endpoint: Parameters<typeof postVoiceRequest>[1],
-  body: SpeechRequestBody,
-  maxAudioBytes: number,
-  signal: AbortSignal,
-): Promise<SynthesizedAudio> {
-  const response = await postVoiceRequest(
-    "speech",
-    endpoint,
-    "/audio/speech",
-    { json: body },
-    "audio/*",
-    signal,
-  );
-  const contentType = bareMediaType(response.headers.get("content-type") ?? "");
-  if (contentType === "application/json" || contentType.startsWith("text/")) {
-    await response.body?.cancel();
-    throw new VoiceProviderFailure("speech", "invalid_response", {
-      reason: "body_is_not_audio",
-      content_type: contentType,
+    return postSpeech({
+      endpoint,
+      path: "/audio/speech",
+      body: { json: body },
+      maxAudioBytes,
+      signal,
+      mediaType: FORMAT_MEDIA_TYPES[responseFormat],
     });
-  }
-  const audio = await readBoundedBytes("speech", response, maxAudioBytes);
-  if (audio.length === 0) throw new VoiceProviderFailure("speech", "empty_audio");
-  return { audio, mimeType: speechMediaType(contentType, body.response_format) };
-}
-
-/**
- * The media type of the clip: the provider's own `audio/*` label when it sent one, else the one
- * the asked format implies (`application/octet-stream` or no header at all says nothing).
- * `audio/mp3` and `audio/x-wav` are normalised so `text_to_speech` finds them in its table.
- */
-function speechMediaType(contentType: string, format: SpeechResponseFormat): string {
-  if (contentType === "audio/mp3") return "audio/mpeg";
-  if (contentType === "audio/wave" || contentType === "audio/x-wav") return "audio/wav";
-  if (contentType.startsWith("audio/")) return contentType;
-  return FORMAT_MEDIA_TYPES[format];
+  });
 }

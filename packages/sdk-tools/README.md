@@ -201,6 +201,51 @@ Each factory is also exported on its own (`createGithubReadTool`, `createGithubS
 `createHuggingfaceSearchTool`, `createHuggingfaceReadTool`, `createHuggingfacePapersTool`) with
 options for the name, description, timeout and output bounds.
 
+## Voice
+
+`loopzero-sdk-tools/voice` has speech synthesis, transcription and a realtime voice. None of them adds a
+dependency, and none reads a key from the environment except the Deepgram ones (`DEEPGRAM_API_KEY`).
+
+A synthesizer turns text into audio and plugs into `createTextToSpeechTool`. There is one for any
+OpenAI-compatible endpoint and one each for ElevenLabs, Azure AI Speech and Google Cloud:
+
+```typescript
+import { createTextToSpeechTool } from "loopzero-sdk-tools";
+import { createAzureSpeechSynthesizer } from "loopzero-sdk-tools/voice";
+
+const synthesize = createAzureSpeechSynthesizer({
+  apiKey: process.env.AZURE_SPEECH_KEY ?? "",
+  region: "brazilsouth",
+  voice: "pt-BR-FranciscaNeural",
+});
+const speak = createTextToSpeechTool({ projectRoot: process.cwd(), synthesize });
+```
+
+`createOpenAiRealtimeVoice` holds a spoken conversation over one connection. The model hears and speaks,
+and it calls the tools you pass, which run in your process:
+
+```typescript
+import { createOpenAiRealtimeVoice } from "loopzero-sdk-tools/voice";
+
+const voice = createOpenAiRealtimeVoice({
+  apiKey: process.env.OPENAI_API_KEY ?? "",
+  model: "gpt-realtime-2.1",
+  instructions: "You answer questions about orders.",
+  tools: [findOrder],
+});
+voice.on((event) => {
+  if (event.type === "audio") speaker.write(event.audio);
+  if (event.type === "speech_started") speaker.stop();
+  if (event.type === "error") console.error(event.error);
+});
+await voice.connect();
+microphone.on("data", (pcm) => voice.send(pcm));
+```
+
+Audio is mono 16-bit PCM at 24 kHz both ways. An agent's hooks, permissions and budget do not apply to
+these tools, so pass only what the speaker may do. The connection is not reopened when it drops, and
+OpenAI ends it after 60 minutes: `closed` says so.
+
 ## API reference
 
 Every symbol this package exports, with the exact specifier to import it from, is in the generated
