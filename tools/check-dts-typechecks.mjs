@@ -33,9 +33,12 @@
 // re-export those, so it compiles while `loopzero-sdk/internal/persistence` ships 19 unresolved
 // references (#348). The entry a consumer imports is the entry that has to compile.
 //
-// Attribution is per PACKAGE: one `tsc` invocation takes all of that package's entries as roots, so
-// a diagnostic inside a shared chunk cannot be pinned to one subpath. The diagnostic still carries
-// its own file path, which is what a fix needs.
+// Attribution is per PACKAGE and per condition: one `tsc` invocation takes the package's `import`
+// entries as roots and another its `require` entries. A consumer resolves one of the two, and a
+// dependency that declares a global in both of its flavors (`@livekit/rtc-node`) conflicts with
+// itself in a program that holds them together. Within one invocation a diagnostic inside a shared
+// chunk cannot be pinned to one subpath. It still carries its own file path, which is what a fix
+// needs.
 //
 // Deliberately NOT skipped when `dist/` is missing — see CONTRIBUTING "A silent gate reports absence
 // it never checked". A gate whose green can mean "there was nothing to check" is not a gate.
@@ -140,7 +143,10 @@ for (const [name, entries] of [...byPackage].sort()) {
   }
 
   const entry = `${entries.length} entr${entries.length === 1 ? "y" : "ies"}`;
-  const all = typecheck(entries.map((e) => e.typesAbs));
+  const conditions = [...new Set(entries.map((e) => e.condition))];
+  const all = conditions.flatMap((condition) =>
+    typecheck(entries.filter((e) => e.condition === condition).map((e) => e.typesAbs)),
+  );
   const waived = all.filter(isKnownUpstream);
   const diagnostics = all.filter((line) => !isKnownUpstream(line));
   checked += entries.length;
