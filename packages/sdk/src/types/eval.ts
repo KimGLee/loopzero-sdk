@@ -21,6 +21,12 @@ export type EvalAgentOptions = Parameters<typeof import("../agent.js").Agent.cre
 /** A single dataset row — input prompt + optional reference + free-form metadata. */
 export interface DatasetEntry {
   readonly input: string;
+  /**
+   * The user messages that come after `input`, sent in order to the same agent, each once the reply
+   * to the one before it is in. Scorers get the last reply as the output and every message in
+   * {@link ScoreContext.conversation}. Absent or empty, the row is a single exchange.
+   */
+  readonly followUps?: readonly string[];
   readonly expected?: unknown;
   readonly metadata?: Record<string, unknown>;
 }
@@ -49,9 +55,17 @@ export interface ScoredToolCall {
   readonly isError: boolean;
 }
 
+/** One message of the conversation a row produced. */
+export interface ConversationMessage {
+  readonly role: "user" | "assistant";
+  readonly text: string;
+}
+
 /** What the runner knows about the row beyond the final text. */
 export interface ScoreContext {
   readonly input: string;
+  /** Every message in order, the first and the last included. The runner always sets it. */
+  readonly conversation?: readonly ConversationMessage[];
   readonly metadata?: Record<string, unknown>;
   /** In call order, across the whole run. */
   readonly toolCalls: readonly ScoredToolCall[];
@@ -119,7 +133,7 @@ export interface EvalOptions {
   /**
    * Longest a row's run may take, in milliseconds. A run past it is cancelled and its row is
    * recorded with `error: "item timed out after <ms>ms"` and a mean score of 0. Default: no limit.
-   * MUST be a positive finite number.
+   * A row with `followUps` has this long for the whole conversation. MUST be a positive finite number.
    */
   readonly itemTimeoutMs?: number;
   /**
@@ -139,6 +153,13 @@ export interface EvalRowResult {
   readonly index: number;
   readonly input: string;
   readonly output: string;
+  /** The row's `followUps`, when it has any. */
+  readonly followUps?: readonly string[];
+  /**
+   * What was said, when the row has `followUps`. On an error it ends with the message that got no
+   * reply.
+   */
+  readonly conversation?: readonly ConversationMessage[];
   readonly expected?: unknown;
   readonly scores: ReadonlyArray<{
     readonly name: string;
@@ -251,12 +272,14 @@ export interface EvalPersistOptions {
   readonly path: string;
   /**
    * Stable identity of a row, used for resume. MUST be computed only from the
-   * fields available at resume-probe time (`index` / `input` / `expected` /
+   * fields available at resume-probe time (`index` / `input` / `followUps` / `expected` /
    * `metadata`) — the type enforces this: at resume the key is computed from a
    * probe row BEFORE the agent runs, so `output` / `scores` / `meanScore` are
    * not yet known. Reading any non-durable field would silently break resume.
    */
-  readonly key: (row: Pick<EvalRowResult, "index" | "input" | "expected" | "metadata">) => string;
+  readonly key: (
+    row: Pick<EvalRowResult, "index" | "input" | "followUps" | "expected" | "metadata">,
+  ) => string;
   /**
    * When `true`, rows whose `key` already appears in `path` with a SUCCESSFUL
    * (no `error`) result are skipped — not re-executed and not re-emitted in

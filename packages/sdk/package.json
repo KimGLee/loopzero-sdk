@@ -248,6 +248,16 @@
         "default": "./dist/eval.cjs"
       }
     },
+    "./eval/vitest": {
+      "import": {
+        "types": "./dist/eval/vitest.d.ts",
+        "default": "./dist/eval/vitest.js"
+      },
+      "require": {
+        "types": "./dist/eval/vitest.d.cts",
+        "default": "./dist/eval/vitest.cjs"
+      }
+    },
     "./server/auth": {
       "import": {
         "types": "./dist/server/auth/index.d.ts",
@@ -458,6 +468,7 @@
     "onnxruntime-node": ">=1.17.0",
     "proper-lockfile": "^4.1.2",
     "sqlite-vec": "^0.1.0",
+    "vitest": "*",
     "ws": ">=8.23.0"
   },
   "peerDependenciesMeta": {
@@ -501,6 +512,9 @@
       "optional": true
     },
     "sqlite-vec": {
+      "optional": true
+    },
+    "vitest": {
       "optional": true
     },
     "ws": {

@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import type { SDKAgent } from "../../types/agent.js";
 import type { BatchOptions, BatchResult } from "../../types/batch.js";
 import type {
+  ConversationMessage,
   DatasetEntry,
   EvalAggregate,
   EvalHooks,
@@ -93,6 +94,7 @@ function probeRow(entry: DatasetEntry, index: number): EvalRowResult {
     index,
     input: entry.input,
     output: "",
+    ...(hasFollowUps(entry) ? { followUps: entry.followUps } : {}),
     ...(entry.expected !== undefined ? { expected: entry.expected } : {}),
     scores: [],
     meanScore: 0,
@@ -279,9 +281,18 @@ async function runRowsManually(ctx: EvalRunContext, spec: AgentSpec): Promise<Ev
   return rows.filter((r): r is EvalRowResult => r !== undefined);
 }
 
-function contextFor(entry: DatasetEntry, toolCalls: readonly ScoredToolCall[]): ScoreContext {
+function hasFollowUps(entry: DatasetEntry): boolean {
+  return entry.followUps !== undefined && entry.followUps.length > 0;
+}
+
+function contextFor(
+  entry: DatasetEntry,
+  toolCalls: readonly ScoredToolCall[],
+  conversation: readonly ConversationMessage[],
+): ScoreContext {
   return {
     input: entry.input,
+    conversation,
     ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
     toolCalls,
   };
@@ -295,14 +306,13 @@ async function runOneEntry(
 ): Promise<EvalRowResult> {
   const { scorers } = ctx;
   const t0 = Date.now();
-  const { output, errorMsg, toolCalls } = await executeAgent(spec, entry, ctx.policy);
+  const { output, errorMsg, toolCalls, conversation } = await executeAgent(spec, entry, ctx.policy);
   const durationMs = Date.now() - t0;
   const scoreEntries: Array<{ name: string; score: number; reason?: string }> = [];
   if (errorMsg === undefined) {
+    const context = contextFor(entry, toolCalls, conversation);
     for (const scorer of scorers) {
-      scoreEntries.push(
-        await applyScorer(scorer, output, entry.expected, contextFor(entry, toolCalls)),
-      );
+      scoreEntries.push(await applyScorer(scorer, output, entry.expected, context));
     }
   }
   const meanScore =
@@ -313,6 +323,7 @@ async function runOneEntry(
     index: idx,
     input: entry.input,
     output,
+    ...(hasFollowUps(entry) ? { followUps: entry.followUps, conversation } : {}),
     ...(entry.expected !== undefined ? { expected: entry.expected } : {}),
     scores: scoreEntries,
     meanScore: errorMsg === undefined ? meanScore : 0,
@@ -335,7 +346,10 @@ async function scoreBatchOutput(
   if (br?.ok !== true) return scoreEntries;
   const output = br.result?.result ?? "";
   const toolCalls = (await collectors.get(br.result.id)) ?? [];
-  const context = contextFor(entry, toolCalls);
+  const context = contextFor(entry, toolCalls, [
+    { role: "user", text: entry.input },
+    { role: "assistant", text: output },
+  ]);
   for (const scorer of scorers) {
     scoreEntries.push(await applyScorer(scorer, output, entry.expected, context));
   }
@@ -406,15 +420,16 @@ async function runRowsViaBatch(
 
 /**
  * Pick the strategy: an Agent instance or factory cannot go through `Agent.batch` (which needs
- * `AgentOptions` to create fresh agents), and neither can a row policy, which the batch cannot
- * apply; both take the hand-rolled bounded loop. Everything else about the run is the context.
+ * `AgentOptions` to create fresh agents), and neither can a row policy or a row of several messages,
+ * which the batch cannot apply; they take the hand-rolled bounded loop. Everything else about the
+ * run is the context.
  */
 function runRows(ctx: EvalRunContext, agent: EvalOptions["agent"]): Promise<EvalRowResult[]> {
   if (isAgentInstance(agent) || typeof agent === "function") {
     return runRowsManually(ctx, agent as AgentSpec);
   }
   const agentOptions = makeAgentForBatch(agent, ctx.entries);
-  return hasRowPolicy(ctx.policy)
+  return hasRowPolicy(ctx.policy) || ctx.entries.some(hasFollowUps)
     ? runRowsManually(ctx, ownedFactoryFor(agentOptions))
     : runRowsViaBatch(ctx, agentOptions);
 }

@@ -49,6 +49,7 @@
     "src/define-tool.ts",
     "src/types/**/*",
     "src/eval.ts",
+    "src/eval/vitest.ts",
     "src/scorers.ts",
     "src/internal/eval/**/*",
     "src/internal/workflow/**/*",

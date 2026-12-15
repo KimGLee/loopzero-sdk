@@ -72,6 +72,12 @@ function meanScoresByScorer(
   }));
 }
 
+/** The messages of the group, from a trial that answered when one did. */
+function conversationOf(first: EvalRowResult, answered: EvalRowResult): Partial<EvalRowResult> {
+  if (first.followUps === undefined) return {};
+  return { followUps: first.followUps, conversation: answered.conversation ?? [] };
+}
+
 function collapseGroup(index: number, group: EvalRowResult[], trials: number): EvalRowResult {
   const first = group[0] as EvalRowResult;
   const scores = meanScoresByScorer(group, trials);
@@ -90,6 +96,7 @@ function collapseGroup(index: number, group: EvalRowResult[], trials: number): E
     index,
     input: first.input,
     output: firstOk?.output ?? first.output,
+    ...conversationOf(first, firstOk ?? first),
     ...(first.expected !== undefined ? { expected: first.expected } : {}),
     scores,
     meanScore,

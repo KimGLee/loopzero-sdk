@@ -19,12 +19,22 @@ import { openRouterMemoryEmbeddingProviderAdapter } from "./internal/memory/adap
 import type { EmbeddingRuntime } from "./internal/memory/embedding-adapter.js";
 import { type FaithfulnessOptions, scoreFaithfulness } from "./internal/scorers/faithfulness.js";
 import {
+  type JudgedConversationOptions,
+  scoreJudgedConversation,
+} from "./internal/scorers/judged-conversation.js";
+import {
   type JudgedTrajectoryOptions,
   scoreJudgedTrajectory,
 } from "./internal/scorers/judged-trajectory.js";
 import { LEVENSHTEIN_MAX_LEN, levenshteinDistance } from "./internal/scorers/levenshtein.js";
 import { type LlmJudgeOptions, llmJudgeScore } from "./internal/scorers/llm-judge.js";
+import {
+  type RetrievalScorerOptions,
+  scoreContextPrecision,
+  scoreContextRecall,
+} from "./internal/scorers/retrieval.js";
 import { type RubricOptions, scoreRubric, validateRubricItems } from "./internal/scorers/rubric.js";
+import { type SummarizationOptions, scoreSummarization } from "./internal/scorers/summarization.js";
 import { scoreToolCallAccuracy, scoreTrajectory } from "./internal/scorers/tool-calls.js";
 import { LocalSandbox } from "./sandbox/local-sandbox.js";
 import { shellEscapePosix } from "./sandbox/shell-escape.js";
@@ -372,6 +382,50 @@ export const Scorers = {
   },
 
   /**
+   * Did retrieval find what the answer needs? The claims of `expected` (the reference answer) are
+   * judged against the passages in `ScoreContext.metadata[contextKey ?? "context"]`, and score =
+   * supported / total. The agent's output is not read. The reason lists what was not retrieved.
+   *
+   * **Cost:** 2 judge calls per row. `expected_not_string`, `expected_empty` and `context_missing`
+   * score 0 and make no call.
+   */
+  contextRecall(opts: RetrievalScorerOptions): NamedScorer {
+    return {
+      name: "context-recall",
+      score: (_output, expected, context) => scoreContextRecall(opts, expected, context),
+    };
+  },
+
+  /**
+   * Are the useful passages first? Each passage is judged for whether it helps to reach `expected`,
+   * and the score is the average precision of the ranking: 1 when every useful passage comes before
+   * every other one. Pass the passages as a list, in the order retrieval returned them.
+   *
+   * **Cost:** 1 judge call per row. `no_relevant_passage` scores 0.
+   */
+  contextPrecision(opts: RetrievalScorerOptions): NamedScorer {
+    return {
+      name: "context-precision",
+      score: (_output, expected, context) => scoreContextPrecision(opts, expected, context),
+    };
+  },
+
+  /**
+   * Grades a summary by the lower of two ratios: faithfulness (its claims the source supports) and
+   * coverage (the source's key points it keeps). The source is `ScoreContext.metadata[sourceKey ??
+   * "source"]`, or the row's `input` without it. The reason gives both ratios, the unsupported
+   * claims and what was left out.
+   *
+   * **Cost:** 4 judge calls per row. An empty summary scores 0 and makes no call.
+   */
+  summarization(opts: SummarizationOptions): NamedScorer {
+    return {
+      name: "summarization",
+      score: (output, _expected, context) => scoreSummarization(opts, output, context),
+    };
+  },
+
+  /**
    * Weighted rubric: one judge call returns a pass/fail verdict per item; score = weighted pass
    * ratio and the reason names the failed item ids. `weight` defaults to 1; empty items, duplicate
    * ids and non-positive weights throw at creation.
@@ -384,6 +438,20 @@ export const Scorers = {
     return {
       name: "rubric",
       score: (output) => scoreRubric(opts, output),
+    };
+  },
+
+  /**
+   * Judged conversation: the judge reads every message of the row, in order, and scores the assistant
+   * in [0, 1] against `criteria`, with a reason. Write the row with `followUps`; a row without them is
+   * judged as one exchange.
+   *
+   * **Cost:** 1 judge call per row. An unparseable reply scores 0 with `judge_unparseable`.
+   */
+  judgedConversation(opts: JudgedConversationOptions): NamedScorer {
+    return {
+      name: "judged-conversation",
+      score: (output, _expected, context) => scoreJudgedConversation(opts, output, context),
     };
   },
 

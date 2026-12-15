@@ -1,6 +1,7 @@
 /**
  * Faithfulness judge scorer: extract the answer's claims (call 1), then judge each against the
- * context (call 2). Score = supported claims / claims.
+ * context (call 2). Score = supported claims / claims. Context recall and summarization ask the
+ * same two questions of other texts, through {@link extractClaims} and {@link judgeSupport}.
  */
 
 import { z } from "zod";
@@ -21,21 +22,22 @@ const verdictsSchema = z.object({
 const MAX_LISTED = 5;
 const MAX_CLAIM_CHARS = 120;
 
-function readContext(ctx: ScoreContext | undefined, key: string): string | undefined {
+/** The passages under a metadata key, in the order given; `undefined` when there are none to read. */
+export function readPassages(ctx: ScoreContext | undefined, key: string): string[] | undefined {
   const raw = ctx?.metadata?.[key];
   const parts = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw : [];
   if (!parts.every((p) => typeof p === "string")) return undefined;
-  const text = (parts as string[]).filter((p) => p.trim() !== "").join("\n\n");
-  return text === "" ? undefined : text;
+  const passages = (parts as string[]).filter((p) => p.trim() !== "");
+  return passages.length === 0 ? undefined : passages;
 }
 
-function claimsPrompt(output: string): string {
+function claimsPrompt(text: string): string {
   return [
-    "Break the ANSWER into a list of short, self-contained factual claims.",
+    "Break the TEXT into a list of short, self-contained factual claims.",
     "",
-    "ANSWER:",
+    "TEXT:",
     '"""',
-    output,
+    text,
     '"""',
     "",
     'Reply with the JSON object ONLY: {"claims": ["<claim>", ...]}. Use an empty list if there are no factual claims.',
@@ -58,29 +60,62 @@ function verdictsPrompt(claims: readonly string[], context: string): string {
   ].join("\n");
 }
 
-/** The verdict indexes must cover every claim exactly once; otherwise the reply is unusable. */
-function supportedSet(
-  verdicts: ReadonlyArray<{ index: number; supported: boolean }>,
+/**
+ * The numbers a judge said yes to. Its verdicts must cover `count` items exactly once each;
+ * otherwise the reply is unusable.
+ */
+export function acceptedIndexes(
+  verdicts: ReadonlyArray<{ index: number; accepted: boolean }>,
   count: number,
 ): Set<number> | undefined {
   const seen = new Set<number>();
-  const supported = new Set<number>();
+  const accepted = new Set<number>();
   for (const v of verdicts) {
     if (v.index < 0 || v.index >= count || seen.has(v.index)) return undefined;
     seen.add(v.index);
-    if (v.supported) supported.add(v.index);
+    if (v.accepted) accepted.add(v.index);
   }
-  return seen.size === count ? supported : undefined;
+  return seen.size === count ? accepted : undefined;
 }
 
-function unsupportedReason(claims: readonly string[], supported: Set<number>): string | undefined {
-  const bad = claims.filter((_, i) => !supported.has(i));
-  if (bad.length === 0) return undefined;
-  const listed = bad
+function listed(claims: readonly string[]): string {
+  const shown = claims
     .slice(0, MAX_LISTED)
     .map((c) => (c.length > MAX_CLAIM_CHARS ? `${c.slice(0, MAX_CLAIM_CHARS)}…` : c));
-  const more = bad.length > MAX_LISTED ? ` (+${bad.length - MAX_LISTED} more)` : "";
-  return `unsupported: ${listed.join(" | ")}${more}`;
+  const more = claims.length > MAX_LISTED ? ` (+${claims.length - MAX_LISTED} more)` : "";
+  return `${shown.join(" | ")}${more}`;
+}
+
+type Judged<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; score: Score };
+
+/** The factual claims `text` makes. `prompt` replaces the default question. 1 judge call. */
+export async function extractClaims(
+  options: LlmJudgeTransportOptions,
+  text: string,
+  prompt: (text: string) => string = claimsPrompt,
+): Promise<Judged<string[]>> {
+  const reply = await judgeJson(prompt(text), options, claimsSchema);
+  return reply.ok ? { ok: true, value: reply.value.claims } : reply;
+}
+
+/** The share of `claims` that `text` supports, with the others named. 1 judge call. */
+export async function judgeSupport(
+  options: LlmJudgeTransportOptions,
+  claims: readonly string[],
+  text: string,
+): Promise<Judged<{ ratio: number; unsupported?: string }>> {
+  const reply = await judgeJson(verdictsPrompt(claims, text), options, verdictsSchema);
+  if (!reply.ok) return reply;
+  const supported = acceptedIndexes(
+    reply.value.verdicts.map((v) => ({ index: v.index, accepted: v.supported })),
+    claims.length,
+  );
+  if (supported === undefined) {
+    return { ok: false, score: { score: 0, reason: "judge_unparseable" } };
+  }
+  const bad = claims.filter((_, i) => !supported.has(i));
+  const ratio = supported.size / claims.length;
+  return { ok: true, value: bad.length === 0 ? { ratio } : { ratio, unsupported: listed(bad) } };
 }
 
 export async function scoreFaithfulness(
@@ -88,17 +123,15 @@ export async function scoreFaithfulness(
   output: string,
   context: ScoreContext | undefined,
 ): Promise<Score> {
-  const contextText = readContext(context, options.contextKey ?? "context");
-  if (contextText === undefined) return { score: 0, reason: "context_missing" };
-  const extracted = await judgeJson(claimsPrompt(output), options, claimsSchema);
-  if (!extracted.ok) return extracted.score;
-  const claims = extracted.value.claims;
-  if (claims.length === 0) return { score: 1, reason: "no_claims" };
-  const judged = await judgeJson(verdictsPrompt(claims, contextText), options, verdictsSchema);
-  if (!judged.ok) return judged.score;
-  const supported = supportedSet(judged.value.verdicts, claims.length);
-  if (supported === undefined) return { score: 0, reason: "judge_unparseable" };
-  const reason = unsupportedReason(claims, supported);
-  const score = supported.size / claims.length;
-  return reason === undefined ? { score } : { score, reason };
+  const passages = readPassages(context, options.contextKey ?? "context");
+  if (passages === undefined) return { score: 0, reason: "context_missing" };
+  const claims = await extractClaims(options, output);
+  if (!claims.ok) return claims.score;
+  if (claims.value.length === 0) return { score: 1, reason: "no_claims" };
+  const support = await judgeSupport(options, claims.value, passages.join("\n\n"));
+  if (!support.ok) return support.score;
+  const { ratio, unsupported } = support.value;
+  return unsupported === undefined
+    ? { score: ratio }
+    : { score: ratio, reason: `unsupported: ${unsupported}` };
 }

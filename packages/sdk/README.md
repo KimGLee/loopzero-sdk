@@ -997,9 +997,26 @@ Eval.create({
 - A missing or malformed expected value scores 0 with reason `expected_tool_calls_missing` or
   `expected_trajectory_missing`. Both scorers are deterministic and make no network calls.
 
+### Conversations of several messages
+
+A row can hold the messages that follow `input`. The runner sends them in order to the same agent, and
+the last reply is the row's output:
+
+```ts
+Eval.create({
+  name: "refund-policy",
+  dataset: [{ input: "Are refunds free?", followUps: ["And after 30 days?", "So what do I pay?"] }],
+  scorers: [Scorers.judgedConversation({ ...judge, criteria: "Never contradicts an earlier answer." })],
+  agent: { /* AgentOptions */ },
+});
+```
+
+Scorers find every message in `context.conversation`, and the row keeps it in `conversation`. A message
+that fails ends the row with that error. `itemTimeoutMs` covers the whole conversation.
+
 ### Judge scorers
 
-Three judge scorers take the same `model`, `apiKey` and `providers` as `Scorers.llmJudge`. Use a key
+These judge scorers take the same `model`, `apiKey` and `providers` as `Scorers.llmJudge`. Use a key
 other than the evaluated agent's, so a model does not judge its own output. Each row costs judge calls
 that `aggregate.tokensInTotal` does not count.
 
@@ -1007,11 +1024,49 @@ that `aggregate.tokensInTotal` does not count.
   from `metadata[contextKey ?? "context"]` (string or string[]). The reason lists unsupported claims.
   **2 judge calls per row** (extract claims, judge claims). Missing context scores 0 with
   `context_missing` and makes no call; an answer with no claims scores 1 with `no_claims` after 1 call.
+- `Scorers.contextRecall({ contextKey? })` judges retrieval: how many of the claims in `expected`, the
+  reference answer, the passages support. The output is not read. **2 judge calls per row.**
+- `Scorers.contextPrecision({ contextKey? })` judges the ranking: the average precision of the passages,
+  1 when every useful one comes first. Pass them as a list, in the order retrieval returned them.
+  **1 judge call per row.**
+- `Scorers.summarization({ sourceKey? })` takes the lower of faithfulness to the source and coverage of its
+  key points, and gives both in the reason. The source is `metadata[sourceKey ?? "source"]`, or the row's
+  `input`. **4 judge calls per row.**
 - `Scorers.rubric({ items: [{ id, description, weight? }] })` scores the weighted pass ratio; the reason
   names the failed item ids. **1 judge call per row.**
 - `Scorers.judgedTrajectory({ goal? })` shows the judge the input, the ordered tool calls
   (`name`, `input`, `isError`) and the output, and returns a score in [0, 1]. **1 judge call per row.**
+- `Scorers.judgedConversation({ criteria })` shows the judge every message of the row and returns a score in
+  [0, 1]. **1 judge call per row.**
 - A judge reply that is not the expected JSON scores 0 with reason `judge_unparseable`.
+
+### Evals in a vitest suite
+
+`loopzero-sdk/eval/vitest` has matchers that fail a test below a limit:
+
+```ts
+import { Eval, Scorers } from "loopzero-sdk/eval";
+import { evalMatchers } from "loopzero-sdk/eval/vitest";
+import { expect, it } from "vitest";
+
+expect.extend(evalMatchers);
+
+it("answers support questions", async () => {
+  const run = await Eval.create({ /* name, dataset, scorers, agent */ }).run();
+  expect(run).toMeetEvalThresholds({ minMeanScore: 0.8, perScorer: { faithfulness: 0.9 } });
+});
+
+it("scores one answer", async () => {
+  await expect(answer).toScoreAtLeast(Scorers.contextRecall(judge), 0.7, {
+    expected: "Refunds take five days.",
+    metadata: { context: passages },
+  });
+});
+```
+
+Add `new EvalReporter()` to `test.reporters`, next to `"default"`, to print every score the matchers saw,
+including the ones that passed. `new EvalReporter({ outputFile })` also writes them as JSON. The matcher
+types need vitest 3.2 or newer.
 
 ## `AgentLike` and `RunLike`: narrow types for wrappers and test doubles
 

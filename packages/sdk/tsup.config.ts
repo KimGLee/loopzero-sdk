@@ -40,6 +40,7 @@ export default defineConfig({
     "task-store": "src/task-store.ts",
     workflow: "src/workflow.ts",
     eval: "src/eval.ts",
+    "eval/vitest": "src/eval/vitest.ts",
     "server/auth/index": "src/server/auth/index.ts",
     "server/errors-envelope": "src/server/errors-envelope.ts",
     "subscription/index": "src/subscription/index.ts",
