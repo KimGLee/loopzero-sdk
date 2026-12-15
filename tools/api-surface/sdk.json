@@ -6461,7 +6461,7 @@
       },
       "GoalLoopAgent": {
         "tier": "stable",
-        "declaration": "interface GoalLoopAgent {\n    send(prompt: string): Promise<{\n        wait(): Promise<{\n            result?: string;\n            usage?: {\n                totalTokens?: number;\n            };\n        }>;\n    }>;\n}"
+        "declaration": "interface GoalLoopAgent {\n    send(prompt: string): Promise<{\n        wait(): Promise<{\n            result?: string;\n            usage?: {\n                totalTokens?: number;\n            };\n        }>;\n        cancel?(): Promise<void>;\n    }>;\n}"
       },
       "GoalOptions": {
         "tier": "stable",
@@ -8672,7 +8672,7 @@
       },
       "GoalLoopAgent": {
         "tier": "stable",
-        "declaration": "interface GoalLoopAgent {\n    send(prompt: string): Promise<{\n        wait(): Promise<{\n            result?: string;\n            usage?: {\n                totalTokens?: number;\n            };\n        }>;\n    }>;\n}"
+        "declaration": "interface GoalLoopAgent {\n    send(prompt: string): Promise<{\n        wait(): Promise<{\n            result?: string;\n            usage?: {\n                totalTokens?: number;\n            };\n        }>;\n        cancel?(): Promise<void>;\n    }>;\n}"
       },
       "GoalOptions": {
         "tier": "stable",
