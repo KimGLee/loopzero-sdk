@@ -42,9 +42,13 @@ const missing = new Set(
 );
 missing.delete("loopzero-sdk");
 if (missing.size > 0) {
+  // With its dependencies: a new package that uses a sibling would otherwise compile against the
+  // declarations that sibling had at its last build. The SDK is the build this script ends.
   run("pnpm", [
     "--workspace-concurrency=1",
-    ...[...missing].flatMap((n) => ["--filter", n]),
+    ...[...missing].flatMap((n) => ["--filter", `${n}...`]),
+    "--filter",
+    "!loopzero-sdk",
     "run",
     "build",
   ]);

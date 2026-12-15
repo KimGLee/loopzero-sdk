@@ -2078,7 +2078,7 @@
       },
       "EvalReporter": {
         "tier": "stable",
-        "declaration": "declare class EvalReporter {\n    private readonly options;\n    constructor(options?: EvalReporterOptions);\n    onTestRunEnd(modules: ReadonlyArray<ReportedModule>): void;\n}"
+        "declaration": "declare class EvalReporter {\n    private readonly options;\n    private print;\n    constructor(options?: EvalReporterOptions);\n    onInit(vitest: {\n        readonly logger: {\n            log(...parts: unknown[]): void;\n        };\n    }): void;\n    onTestRunEnd(modules: ReadonlyArray<ReportedModule>): void;\n}"
       },
       "EvalReporterOptions": {
         "tier": "stable",
@@ -2104,7 +2104,7 @@
       },
       "EvalReporter": {
         "tier": "stable",
-        "declaration": "declare class EvalReporter {\n    private readonly options;\n    constructor(options?: EvalReporterOptions);\n    onTestRunEnd(modules: ReadonlyArray<ReportedModule>): void;\n}"
+        "declaration": "declare class EvalReporter {\n    private readonly options;\n    private print;\n    constructor(options?: EvalReporterOptions);\n    onInit(vitest: {\n        readonly logger: {\n            log(...parts: unknown[]): void;\n        };\n    }): void;\n    onTestRunEnd(modules: ReadonlyArray<ReportedModule>): void;\n}"
       },
       "EvalReporterOptions": {
         "tier": "stable",
