@@ -20,8 +20,8 @@ function toStringFields(raw: Record<string, FrontmatterValue | undefined>): Stri
  * Strict skill frontmatter schema (ADR D10).
  *
  * Required: `name`, `description`.
- * Optional: `category`, `dependencies` (comma-separated string in the
- * simple-YAML dialect — parsed to `string[]`).
+ * Optional: `category`, `dependencies` and `requires-bins` (a comma-separated
+ * string, a flow list or a block list, parsed to `string[]`).
  *
  * Unknown fields are ignored (forward-compat). Malformed YAML or missing
  * required fields surface as `ConfigurationError` with one of the typed
@@ -143,9 +143,9 @@ function buildFrontmatter(
   }
   const result: SkillFrontmatter = { name, description };
   if (hasContent(fields.category)) result.category = fields.category;
-  const deps = parseDependencies(fields.dependencies);
+  const deps = readNameList(parsed, "dependencies", name);
   if (deps !== undefined) result.dependencies = deps;
-  const bins = parseDependencies(fields["requires-bins"]);
+  const bins = readNameList(parsed, "requires-bins", name);
   if (bins !== undefined) result.requiresBins = bins;
   const disable = readAuthorizationFlag(parsed, "disable-model-invocation", name);
   if (disable !== undefined) result.disableModelInvocation = disable;
@@ -182,13 +182,28 @@ function readAuthorizationFlag(
   );
 }
 
-function parseDependencies(raw: string | undefined): string[] | undefined {
-  if (!hasContent(raw)) return undefined;
-  const deps = (raw as string)
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-  return deps.length > 0 ? deps : undefined;
+/**
+ * Read a list of names written as `a, b`, `[a, b]` or a YAML block list. Any other value is
+ * refused: `requires-bins` that read as empty would offer the skill on a host without its binary.
+ */
+function readNameList(
+  parsed: Record<string, FrontmatterValue | undefined>,
+  key: string,
+  name: string,
+): string[] | undefined {
+  const value = parsed[key];
+  if (value === undefined) return undefined;
+  let items: string[];
+  if (typeof value === "string") items = value.split(",");
+  else if (Array.isArray(value)) items = value;
+  else {
+    throw new ConfigurationError(
+      `Skill ${name}: "${key}" must be a list of names (got ${JSON.stringify(value)})`,
+      { code: "schema_invalid" },
+    );
+  }
+  const names = items.map((s) => s.trim()).filter((s) => s.length > 0);
+  return names.length > 0 ? names : undefined;
 }
 
 function hasContent(value: string | undefined): value is string {

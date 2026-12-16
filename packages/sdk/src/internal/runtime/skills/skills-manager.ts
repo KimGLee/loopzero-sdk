@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
 import type { SystemPromptSkillRef } from "../../../types/sdk-agent.js";
 import { diag } from "../../diagnostics.js";
 import type { CompatSourceDeclaration } from "../compat/foreign-config-sources.js";
 import { discoverSkills, type InvalidSkillInfo, type Skill } from "./discover-skills.js";
-import { stripSkillFrontmatter } from "./skill-frontmatter.js";
+import { readDiskSkillBody } from "./skill-body.js";
 import { resolveSkillRootsFor, type SkillRoot } from "./skill-roots.js";
 
 /**
@@ -212,19 +211,19 @@ export class SkillsManager {
   /**
    * SE20 — resolve a skill by name INCLUDING its body. Inline (`createSkill`)
    * skills carry `instructions` on the object; filesystem skills read the body
-   * from their `source` SKILL.md (frontmatter stripped). `undefined` when no
+   * from their `source` SKILL.md (frontmatter stripped, `${CLAUDE_SKILL_DIR}` replaced) with
+   * the files of `references/`. `undefined` when no
    * enabled skill matches (malformed skills were already excluded at discovery).
    */
   async get(name: string): Promise<SkillDetail | undefined> {
     const skill = this.visible().find((s) => s.name === name);
     if (skill === undefined) return undefined;
-    // Inline skills carry the body; filesystem skills re-read it from `source`.
-    const instructions =
+    // Inline skills carry the body and references; a skill on disk reads them the way `skill_read`
+    // does, with `${CLAUDE_SKILL_DIR}` replaced and `references/` read in.
+    const { instructions, references } =
       typeof skill.instructions === "string"
-        ? skill.instructions
-        : stripSkillFrontmatter(await readFile(skill.source, "utf8"));
-    // SE21 — inline skills may bundle `references`; filesystem skills carry none here.
-    const references = skill.references;
+        ? { instructions: skill.instructions, references: skill.references }
+        : await readDiskSkillBody(skill.source);
     return {
       name: skill.name,
       description: skill.description,

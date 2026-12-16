@@ -458,7 +458,8 @@ export interface SkillsSettings {
   autoInject?: boolean;
   /**
    * M22 — discover skills from a CUSTOM directory (containing `<name>/SKILL.md`) instead of the
-   * default `<cwd>/.loopzero/skills`. Absent ⇒ the default root.
+   * default `<cwd>/.loopzero/skills`. A relative path resolves against `local.cwd`. Absent ⇒ the
+   * default root.
    */
   skillsDir?: string;
   /**

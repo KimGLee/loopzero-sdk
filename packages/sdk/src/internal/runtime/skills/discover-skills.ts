@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ConfigurationError } from "../../../errors.js";
 import { assertNoSymlinkEscape, safePathJoin } from "../../security/path-guard.js";
-import { readWorkspaceDir } from "../config/workspace-dir.js";
+import { readWorkspaceDir, type WorkspaceDirEntry } from "../config/workspace-dir.js";
 import { parseSkillFrontmatter, stripSkillFrontmatter } from "./skill-frontmatter.js";
 
 /**
@@ -96,14 +96,8 @@ export async function discoverSkills(
 
   const skills: Skill[] = [];
   for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    let skillDir: string;
-    try {
-      skillDir = safePathJoin(dir, entry.name);
-      assertNoSymlinkEscape(skillDir, dir);
-    } catch {
-      continue;
-    }
+    const skillDir = await skillDirOf(dir, entry);
+    if (skillDir === undefined) continue;
     const skillPath = join(skillDir, "SKILL.md");
     let raw: string;
     try {
@@ -116,6 +110,22 @@ export async function discoverSkills(
     if (skill !== undefined) skills.push(skill);
   }
   return skills;
+}
+
+/**
+ * The folder of one `readdir` entry when it can hold a skill: a folder, or a link to a folder that
+ * stays inside `dir`. A link that escapes `dir` is skipped.
+ */
+async function skillDirOf(dir: string, entry: WorkspaceDirEntry): Promise<string | undefined> {
+  if (!entry.isDirectory() && !entry.isSymbolicLink()) return undefined;
+  try {
+    const skillDir = safePathJoin(dir, entry.name);
+    assertNoSymlinkEscape(skillDir, dir);
+    if (entry.isSymbolicLink() && !(await stat(skillDir)).isDirectory()) return undefined;
+    return skillDir;
+  } catch {
+    return undefined;
+  }
 }
 
 function tryParseSkill(

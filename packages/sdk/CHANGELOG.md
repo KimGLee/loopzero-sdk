@@ -371,6 +371,10 @@
 
 ### Fixed
 
+- `agent.skills.get()` returns a skill read from disk the way `skill_read` does, with `${CLAUDE_SKILL_DIR}` replaced by the skill's folder and the files of `references/` as `references` ([#125](https://github.com/getloopscale/loopzero-sdk/issues/125)).
+- `requires-bins` and `dependencies` written as a YAML block list are read, and a value that is not a list of names makes the skill invalid with `schema_invalid` instead of loading it as if it required nothing ([#126](https://github.com/getloopscale/loopzero-sdk/issues/126)).
+- A relative `skills.skillsDir` resolves against `local.cwd`, like the other project paths, instead of the process folder ([#127](https://github.com/getloopscale/loopzero-sdk/issues/127)).
+- `discoverSkills` loads a skill folder that is a symbolic link pointing inside the skills folder, and still skips one that escapes it ([#128](https://github.com/getloopscale/loopzero-sdk/issues/128)).
 - `Agent.resume` brings an agent back on a fresh host from `local.sessionStore` when the store holds the conversation and the options name a model. It threw `UnknownAgentError` because it looked only at the registry of the process and the one on disk ([#84](https://github.com/getloopscale/loopzero-sdk/issues/84)).
 - A local `agent.send` makes one `agent.send` span. The loop stamps the run, the model and the GenAI attributes on the span `LocalAgent.send` opened, in place of opening a second span with the same name, so a trace no longer counts each send twice ([#71](https://github.com/getloopscale/loopzero-sdk/issues/71)).
 - `Cron.create` refuses a job for a cloud agent with `ConfigurationError` code `cron_cloud_unsupported`. Such a job was accepted and never fired. The documentation of `Cron.create`, `CronJob` and `CronRuntime` says that jobs live in the memory of the process and end with it ([#62](https://github.com/getloopscale/loopzero-sdk/issues/62)).

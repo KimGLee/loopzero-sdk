@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { projectConfigRoots } from "../../persistence/paths.js";
 import type { CompatSourceDeclaration } from "../compat/foreign-config-sources.js";
 import { pluginBundleDirs } from "../plugin-loader/plugin-bundles.js";
@@ -37,7 +37,9 @@ export async function resolveSkillRootsFor(input: SkillRootsInput): Promise<Skil
 }
 
 async function projectSideRoots(input: SkillRootsInput): Promise<SkillRoot[]> {
-  if (input.skillsDir !== undefined) return [{ dir: input.skillsDir, kind: "skillsDir" }];
+  if (input.skillsDir !== undefined) {
+    return [{ dir: resolve(input.cwd, input.skillsDir), kind: "skillsDir" }];
+  }
   const compat = input.compatSources ?? [];
   return [
     ...projectConfigRoots(input.cwd, compat, "skills").map(
