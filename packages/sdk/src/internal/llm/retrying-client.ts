@@ -122,10 +122,19 @@ function canRetry(err: unknown, emitted: boolean, attempt: number): boolean {
 export class RetryingLlmClient implements LlmClient {
   readonly #inner: LlmClient;
   readonly #rng: (() => number) | undefined;
+  readonly #onRateLimit: ((info: { attempt: number; retryAfterMs?: number }) => void) | undefined;
 
-  constructor(inner: LlmClient, opts?: { rng?: () => number }) {
+  constructor(
+    inner: LlmClient,
+    opts?: {
+      rng?: () => number;
+      /** Told before a 429 retry backs off, as `PoolAwareLlmClient` does for a pool of keys. */
+      onRateLimit?: (info: { attempt: number; retryAfterMs?: number }) => void;
+    },
+  ) {
     this.#inner = inner;
     this.#rng = opts?.rng;
+    this.#onRateLimit = opts?.onRateLimit;
   }
 
   /**
@@ -170,6 +179,8 @@ export class RetryingLlmClient implements LlmClient {
       `retry ${attempt + 1}/${MAX_ATTEMPTS} in ${String(ms)}ms — ${cause}` +
         (hint !== undefined ? ` (Retry-After: ${String(hint)}ms)` : ""),
     );
+    if (err instanceof RateLimitError)
+      this.#onRateLimit?.({ attempt: attempt + 1, retryAfterMs: ms });
     await sleepWithAbort(ms, signal);
   }
 

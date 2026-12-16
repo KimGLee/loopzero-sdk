@@ -283,7 +283,9 @@ function buildClient(
   perCallBaseUrl?: string,
 ): LlmClient | undefined {
   const transport = buildTransport(name, routerOptions, perCallBaseUrl);
-  return transport === undefined ? undefined : new RetryingLlmClient(transport);
+  if (transport === undefined) return undefined;
+  const { onRateLimit } = routerOptions;
+  return new RetryingLlmClient(transport, onRateLimit === undefined ? {} : { onRateLimit });
 }
 
 /**
