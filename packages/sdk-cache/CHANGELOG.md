@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- [`e46f69e`](https://github.com/getloopscale/loopzero-sdk/commit/e46f69e7a3fa5504529c1a68e074393946fe4128) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The oldest supported Node is 22.19. It was 22.12.
+
 ## 0.1.2
 
 ### Patch Changes
