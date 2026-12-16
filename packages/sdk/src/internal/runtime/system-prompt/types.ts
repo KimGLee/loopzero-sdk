@@ -36,8 +36,8 @@ export interface SystemPromptAssemblyContext extends SystemPromptContext {
 
 /**
  * Per-source view used by `ContextPromptProvider`. Mirrors the
- * `FileContextManager` internal shape — included sources expose their token
- * slice so the provider can format the `<source>` body honouring the budget.
+ * `FileContextManager` internal shape — sources expose their text so the
+ * provider can format the `<source>` body honouring the budget.
  *
  * @internal
  */
@@ -48,7 +48,7 @@ export interface ContextSnapshotForAssembly {
 export interface ContextSourceForAssembly {
   name: string;
   status: "included" | "excluded" | "summarized";
-  tokens: ReadonlyArray<string>;
+  content: string;
 }
 
 /**

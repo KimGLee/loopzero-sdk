@@ -1,3 +1,4 @@
+import { type OTelTraceApi, registeredTracerProvider } from "../registered-provider.js";
 import { safeRequire, type TelemetryAdapter, type TelemetryWiring } from "../safe-require.js";
 
 /**
@@ -11,12 +12,6 @@ interface ArizeModule {
   PhoenixSpanProcessor: new (opts?: Record<string, unknown>) => unknown;
 }
 
-interface OTelTraceApi {
-  getTracerProvider(): {
-    addSpanProcessor?: (processor: unknown) => void;
-  };
-}
-
 let registeredHere = false;
 
 export const arizeAdapter: TelemetryAdapter = {
@@ -28,7 +23,7 @@ export const arizeAdapter: TelemetryAdapter = {
     const arize = safeRequire<ArizeModule>("arize-phoenix-otel");
     const otel = safeRequire<{ trace: OTelTraceApi }>("@opentelemetry/api");
     if (arize === undefined || otel === undefined) return "not-wired";
-    const provider = otel.trace.getTracerProvider();
+    const provider = registeredTracerProvider(otel.trace);
     if (provider.addSpanProcessor === undefined) return "not-wired";
     const processor = new arize.PhoenixSpanProcessor();
     provider.addSpanProcessor(processor);

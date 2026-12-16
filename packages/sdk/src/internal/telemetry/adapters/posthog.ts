@@ -1,3 +1,4 @@
+import { type OTelTraceApi, registeredTracerProvider } from "../registered-provider.js";
 import { safeRequire, type TelemetryAdapter, type TelemetryWiring } from "../safe-require.js";
 
 /**
@@ -19,12 +20,6 @@ interface PostHogModule {
       properties?: Record<string, unknown>;
     }) => void;
     shutdown?: () => Promise<void>;
-  };
-}
-
-interface OTelTraceApi {
-  getTracerProvider(): {
-    addSpanProcessor?: (processor: unknown) => void;
   };
 }
 
@@ -58,7 +53,7 @@ export const posthogAdapter: TelemetryAdapter = {
       host: presentEnv(process.env.POSTHOG_HOST) ?? "https://us.i.posthog.com",
     });
 
-    const provider = otel.trace.getTracerProvider();
+    const provider = registeredTracerProvider(otel.trace);
     if (provider.addSpanProcessor === undefined) return "not-wired";
 
     // Minimal SpanProcessor adapter — capture each ended span as a

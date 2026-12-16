@@ -75,11 +75,11 @@ describe("Backward compat: .loopzero/context/*.md (T6.1)", () => {
     await mgr.initialize();
     const snap = await mgr.snapshot();
     // Content actually loads (EC-K — not just a warning).
-    // Legacy path tokenizes by whitespace; join sequence verifies
-    // each token is present in the budget.
     expect(snap.sources.some((s) => s.name === "legacy")).toBe(true);
-    const usedTokens = snap.budget?.usedTokens;
-    const tokens = Array.isArray(usedTokens) ? usedTokens.join("|") : "";
+    const tokens = mgr
+      .internalAssemblySnapshot()
+      .sources.map((s) => s.content)
+      .join("\n");
     expect(tokens).toContain("legacy");
     expect(tokens).toContain("json");
     expect(tokens).toContain("data");

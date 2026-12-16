@@ -135,16 +135,8 @@ async function maybeInjectHandoffTools(options: AgentOptions): Promise<AgentOpti
 /**
  * Does this key actually reach a provider that authenticates with it?
  *
- * B-130 — this used to be `!isFixtureApiKey(key) && !shouldUseRealLocalRuntime(key)`, which conflated
- * two unrelated questions: *is a local runtime available?* and *is this key destined for a named
- * remote provider?* They shared `shouldUseRealLocalRuntime`, whose `isLocalNoAuthProviderAvailable()`
- * arm is a hardcoded `return true` because the SDK ships Ollama as a builtin. So the expression was
- * FALSE FOR EVERY INPUT, the strict branch of `validateApiKeyShape` was unreachable, and a malformed
- * key for a named provider was accepted here and failed later, wherever it was first used.
- *
- * The two questions are now answered by the two things that own them: dispatch still asks
- * `shouldUseRealLocalRuntime` (`local-agent-dispatch.ts`), and this asks the provider's own
- * `authType`.
+ * Not the same question as "does the real runtime run?" (`shouldUseRealLocalRuntime`): a local server
+ * or a login on disk takes no key from the caller. This one asks the provider's own `authType`.
  *
  * Conservative on both unknowns, deliberately. An unrecognised model shape or an unregistered
  * provider yields `false`, so strictness never fires on a key we cannot attribute: rejecting a VALID

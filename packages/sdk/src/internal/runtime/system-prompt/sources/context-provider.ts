@@ -1,3 +1,5 @@
+import { CHARS_PER_TOKEN, estimateTokens } from "../../../../compaction.js";
+import { truncateWithMarker } from "../../context/context-loaders.js";
 import { escapeBlockBody } from "../escape.js";
 import type {
   ContextSourceForAssembly,
@@ -22,43 +24,39 @@ export class ContextPromptProvider implements SystemPromptProvider {
 
   contribute(ctx: SystemPromptAssemblyContext): Promise<string | undefined> {
     if (ctx.contextSnapshot === undefined) return Promise.resolve(undefined);
-    const included = ctx.contextSnapshot.sources.filter((src) => src.status === "included");
+    const included = ctx.contextSnapshot.sources.filter((src) => src.status !== "excluded");
     if (included.length === 0) return Promise.resolve(undefined);
-    const truncated = truncateToBudget(included, ctx.contextMaxTokens);
-    if (truncated.length === 0) return Promise.resolve(undefined);
-    const body = truncated.map((src) => formatSource(src.name, src.tokens)).join("\n");
+    const fitted = fitToBudget(included, ctx.contextMaxTokens);
+    const body = fitted.map((src) => formatSource(src.name, src.content)).join("\n");
     return Promise.resolve(`<context>\n${body}\n</context>`);
   }
 }
 
 const MIN_SOURCE_TOKENS = 50;
 
-function truncateToBudget(
+/** Shares `maxTokens` out by size, in estimated tokens. The shares never add up to more than it. */
+function fitToBudget(
   sources: ReadonlyArray<ContextSourceForAssembly>,
   maxTokens: number | undefined,
-): Array<{ name: string; tokens: ReadonlyArray<string> }> {
-  if (maxTokens === undefined || maxTokens <= 0) {
-    return sources.map((src) => ({ name: src.name, tokens: src.tokens }));
-  }
-  const total = sources.reduce((sum, src) => sum + src.tokens.length, 0);
-  if (total <= maxTokens) {
-    return sources.map((src) => ({ name: src.name, tokens: src.tokens }));
-  }
+): ReadonlyArray<ContextSourceForAssembly> {
+  if (maxTokens === undefined || maxTokens <= 0) return sources;
+  const sizes = sources.map((src) => estimateTokens(src.content));
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  if (total <= maxTokens) return sources;
   const floor = Math.min(MIN_SOURCE_TOKENS, Math.floor(maxTokens / sources.length));
   const remaining = Math.max(0, maxTokens - floor * sources.length);
-  return sources.map((src) => {
-    const proportional = total === 0 ? 0 : Math.floor((src.tokens.length / total) * remaining);
-    const allotted = Math.min(src.tokens.length, floor + proportional);
-    return { name: src.name, tokens: src.tokens.slice(0, allotted) };
+  return sources.map((src, i) => {
+    const allotted = floor + Math.floor(((sizes[i] ?? 0) / total) * remaining);
+    const { finalContent } = truncateWithMarker(src.content, allotted * CHARS_PER_TOKEN);
+    return { ...src, content: finalContent };
   });
 }
 
-function formatSource(name: string, tokens: ReadonlyArray<string>): string {
-  if (tokens.length === 0) {
+function formatSource(name: string, content: string): string {
+  if (content.length === 0) {
     return `  <source name="${escapeAttribute(name)}" />`;
   }
-  const body = escapeBlockBody(tokens.join(" "));
-  return `  <source name="${escapeAttribute(name)}">\n    ${body}\n  </source>`;
+  return `  <source name="${escapeAttribute(name)}">\n    ${escapeBlockBody(content)}\n  </source>`;
 }
 
 function escapeAttribute(name: string): string {

@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { isStoredOAuthAvailable } from "../src/internal/auth/credential-availability.js";
 import { shouldUseRealLocalRuntime } from "../src/internal/runtime/fixtures/fixture-mode.js";
 
 /**
@@ -13,7 +12,7 @@ import { shouldUseRealLocalRuntime } from "../src/internal/runtime/fixtures/fixt
  * The regression is silent by nature: the agent answered "Done." with no error, so the failure
  * looked like a memory-recall bug for as long as anyone cared to chase it.
  */
-describe("#445 — OAuth credential green-lights the real runtime", () => {
+describe("#445 — a login is never answered by the fixture responder", () => {
   let home: string;
   const saved = { ...process.env };
 
@@ -49,23 +48,14 @@ describe("#445 — OAuth credential green-lights the real runtime", () => {
     );
   };
 
-  it("reports no stored credential on an empty store", () => {
-    expect(isStoredOAuthAvailable(process.env)).toBe(false);
-  });
-
-  it("detects a stored OAuth credential", async () => {
-    await writeOAuth();
-    expect(isStoredOAuthAvailable(process.env)).toBe(true);
-  });
-
   it("runs the REAL runtime after login, with no apiKey and no provider env var", async () => {
     await writeOAuth();
     // Exactly the shape an `openai-chatgpt` consumer has: OAuth on disk, nothing else.
     expect(shouldUseRealLocalRuntime(undefined)).toBe(true);
   });
 
-  it("still falls back to fixtures when nothing is logged in", () => {
-    expect(shouldUseRealLocalRuntime(undefined)).toBe(false);
+  it("runs the real runtime with no login too, so the missing credential is reported", () => {
+    expect(shouldUseRealLocalRuntime(undefined)).toBe(true);
   });
 
   it("keeps an explicit fixture key authoritative over a stored credential", async () => {

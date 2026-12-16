@@ -2,9 +2,8 @@
  * Convert `handoffs[]` entries into synthetic `transfer_to_<receiver>` tools
  * for injection into the agent's tool registry at construction time.
  *
- * The synthesized tool's handler calls `dispatchHandoff` internally and
- * returns the receiver's reply as `tool_result`. v1 trade-off documented
- * in dispatcher.ts.
+ * The synthesized tool's handler calls `dispatchHandoff` internally. The receiver's reply ends the
+ * sender's run (`endsRun`), so the sender's model never gets to rewrite it.
  *
  * Internal module, not part of the public API.
  */
@@ -109,37 +108,28 @@ export function buildHandoffTool(
     name: descriptor.resolvedToolName,
     description,
     inputSchema,
+    endsRun: true,
     handler: async (
       input: unknown,
       ctx?: { messages?: ReadonlyArray<unknown> },
     ): Promise<string> => {
       const chainState = createChainState(parentAgentId, maxHandoffDepth);
-      try {
-        const { reply, result } = await dispatchHandoff({
-          descriptor,
-          senderAgentId: parentAgentId,
-          chainState,
-          rawInputJson: input,
-          // #354 — the supervisor's transcript, which the SDK hands every tool handler as
-          // `ctx.messages`. This used to be `{ messages: [] }` with the note "v1: history replay
-          // deferred", so the dispatcher found no user message and sent the receiver the
-          // placeholder instead of the question — and `inputFilter`, the documented redaction
-          // hook, was handed an empty transcript to redact.
-          history: { messages: ctx?.messages ?? [] },
-        });
-        return JSON.stringify({
-          ok: true,
-          transferred_to: result.to,
-          depth: result.depth,
-          reply,
-        });
-      } catch (err) {
-        return JSON.stringify({
-          ok: false,
-          error: err instanceof Error ? err.name : "HandoffError",
-          message: err instanceof Error ? err.message : String(err),
-        });
-      }
+      const { reply, answered } = await dispatchHandoff({
+        descriptor,
+        senderAgentId: parentAgentId,
+        chainState,
+        rawInputJson: input,
+        // #354 — the supervisor's transcript, which the SDK hands every tool handler as
+        // `ctx.messages`. This used to be `{ messages: [] }` with the note "v1: history replay
+        // deferred", so the dispatcher found no user message and sent the receiver the
+        // placeholder instead of the question — and `inputFilter`, the documented redaction
+        // hook, was handed an empty transcript to redact.
+        history: { messages: ctx?.messages ?? [] },
+      });
+      // Only a transfer that produced an answer ends the sender's run. A thrown error reaches its
+      // model as a failed call, so it can answer by itself or try another target.
+      if (!answered) throw new Error(reply);
+      return reply;
     },
   };
 }

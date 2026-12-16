@@ -194,7 +194,7 @@ function rowFromBatchResult(
     scores: scorerResults,
     meanScore,
   };
-  if (batchResult.ok === true) {
+  if (batchResult.ok === true && batchResult.result.status === "finished") {
     return {
       ...baseFields,
       output: batchResult.result.result ?? "",
@@ -204,7 +204,9 @@ function rowFromBatchResult(
   return {
     ...baseFields,
     output: "",
-    error: batchResult.error.message,
+    error: batchResult.ok
+      ? (batchResult.result.error?.message ?? `run ${batchResult.result.status}`)
+      : batchResult.error.message,
     ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
   };
 }
@@ -360,8 +362,8 @@ async function scoreBatchOutput(
   collectors: ReadonlyMap<string, Promise<ScoredToolCall[]>>,
 ): Promise<RowScore[]> {
   const scoreEntries: RowScore[] = [];
-  if (br?.ok !== true) return scoreEntries;
-  const output = br.result?.result ?? "";
+  if (br?.ok !== true || br.result.status !== "finished") return scoreEntries;
+  const output = br.result.result ?? "";
   const toolCalls = (await collectors.get(br.result.id)) ?? [];
   const context = contextFor(entry, toolCalls, [
     { role: "user", text: entry.input },

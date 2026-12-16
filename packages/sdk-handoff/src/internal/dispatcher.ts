@@ -1,14 +1,9 @@
 /**
  * Handoff dispatch orchestration.
  *
- * Pragmatic v1: when a handoff fires, the sender calls `receiver.send()`
- * with the (optionally filtered) history. The receiver's reply is returned
- * to the sender, which captures it as the answer to the user's question.
- *
- * NOTE: this is NOT pure peer-to-peer (the sender stays on the call stack
- * until the receiver returns). Pure intercept-and-swap requires deeper
- * agent-loop refactor; deferred to v2. v1 still validates the user-facing
- * value: "agent A reasoned about routing, agent B answered."
+ * When a handoff fires, the sender calls `receiver.send()` with the (optionally filtered) history,
+ * and the receiver's reply ends the sender's run as its result. The sender stays on the call stack
+ * until the receiver returns, but its model is not called again.
  *
  * Internal module, not part of the public API.
  */
@@ -174,7 +169,7 @@ export async function dispatchHandoff(args: {
   history: HandoffHistory;
   /** Override the message text sent to the receiver. Used by `Agent.handoffTo` imperative. */
   messageOverride?: string;
-}): Promise<{ reply: string; result: HandoffResult }> {
+}): Promise<{ reply: string; answered: boolean; result: HandoffResult }> {
   const { descriptor, senderAgentId, chainState, rawInputJson, history, messageOverride } = args;
   const receiver = descriptor.target;
 
@@ -225,6 +220,7 @@ export async function dispatchHandoff(args: {
     const reply = buildReply(result, receiver.agentId);
     return {
       reply,
+      answered: result.status === "finished" && result.result !== undefined,
       result: {
         from: senderAgentId,
         to: receiver.agentId,

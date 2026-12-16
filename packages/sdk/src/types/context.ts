@@ -72,8 +72,8 @@ export interface ContextSource {
 export interface ContextBudget {
   maxTokens?: number;
   /**
-   * Either a token count or a list of token strings extracted from source
-   * content. Normalized to `<tokens>` in golden comparisons.
+   * Estimated number of tokens in the loaded sources. The text of a source is never here, so a
+   * snapshot can be logged. The array form is kept for compatibility; no runtime produces it.
    */
   usedTokens?: number | string[];
 }

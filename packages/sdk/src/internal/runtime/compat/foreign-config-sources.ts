@@ -201,6 +201,18 @@ export function adaptersForSurface(
   sources: readonly CompatSourceDeclaration[],
   surface: CompatSurface,
 ): ConfigSourceAdapter[] {
+  return adaptersFor(kindsForSurface(sources, surface));
+}
+
+/**
+ * The kinds admitted to one surface, by the first two rules of {@link adaptersForSurface}. For a
+ * surface that reads single files, such as `AGENTS.md`: those kinds have no directory and so no
+ * adapter.
+ */
+export function kindsForSurface(
+  sources: readonly CompatSourceDeclaration[],
+  surface: CompatSurface,
+): string[] {
   const admitted: string[] = [];
   for (const source of sources) {
     if (typeof source === "string") {
@@ -212,7 +224,7 @@ export function adaptersForSurface(
       admitted.push(source.kind);
     }
   }
-  return adaptersFor(admitted);
+  return admitted;
 }
 
 /**

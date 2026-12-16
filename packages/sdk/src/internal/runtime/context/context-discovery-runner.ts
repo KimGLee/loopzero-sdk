@@ -28,7 +28,11 @@ import {
   withheldSpecs,
 } from "./context-discovery.js";
 import { resolveImports } from "./context-import-resolver.js";
-import { loadPlainMarkdown } from "./context-loaders.js";
+import {
+  DEFAULT_MAX_BYTES_PER_FILE,
+  loadPlainMarkdown,
+  truncateWithMarker,
+} from "./context-loaders.js";
 import { parseMdc, shouldActivate } from "./context-mdc-parser.js";
 import { parseRules, shouldActivateRule } from "./context-rules-frontmatter.js";
 
@@ -55,7 +59,7 @@ export interface DiscoveryRunnerOptions {
   readonly specs?: ReadonlyArray<DiscoverySpec>;
   /**
    * The foreign dialects the consumer granted the `context` surface to — the output of
-   * `adaptersForSurface(compatSources, "context")`, mapped to `.kind`.
+   * `kindsForSurface(compatSources, "context")`.
    *
    * Left unset, every spec runs, which is what every caller before getloopscale/loopzero-sdk#652 got.
    * Set, it filters specs carrying a {@link DiscoverySpec.dialect} the list does not name — so an
@@ -221,6 +225,7 @@ async function loadParsedSource<F>(
   id: string,
   parse: (raw: string) => { frontmatter: F; body: string } | undefined,
   isActive: (frontmatter: F) => boolean,
+  maxBytesPerFile: number | undefined,
 ): Promise<AggregatorSource | undefined> {
   let raw: string;
   try {
@@ -230,7 +235,11 @@ async function loadParsedSource<F>(
   }
   const parsed = parse(raw);
   if (parsed === undefined || !isActive(parsed.frontmatter)) return undefined;
-  return { id, source: path, content: parsed.body, priority: spec.priority, truncated: false };
+  const { finalContent, truncated } = truncateWithMarker(
+    parsed.body,
+    maxBytesPerFile ?? DEFAULT_MAX_BYTES_PER_FILE,
+  );
+  return { id, source: path, content: finalContent, priority: spec.priority, truncated };
 }
 
 function loadMdcSource(
@@ -239,8 +248,13 @@ function loadMdcSource(
   id: string,
   opts: DiscoveryRunnerOptions,
 ): Promise<AggregatorSource | undefined> {
-  return loadParsedSource(spec, path, id, parseMdc, (fm) =>
-    shouldActivate(fm, opts.touchedFiles ?? []),
+  return loadParsedSource(
+    spec,
+    path,
+    id,
+    parseMdc,
+    (fm) => shouldActivate(fm, opts.touchedFiles ?? []),
+    opts.maxBytesPerFile,
   );
 }
 
@@ -250,8 +264,13 @@ function loadRulesSource(
   id: string,
   opts: DiscoveryRunnerOptions,
 ): Promise<AggregatorSource | undefined> {
-  return loadParsedSource(spec, path, id, parseRules, (fm) =>
-    shouldActivateRule(fm, opts.touchedFiles ?? []),
+  return loadParsedSource(
+    spec,
+    path,
+    id,
+    parseRules,
+    (fm) => shouldActivateRule(fm, opts.touchedFiles ?? []),
+    opts.maxBytesPerFile,
   );
 }
 
@@ -266,6 +285,7 @@ async function loadPlainMarkdownSource(
   const loaded = await loadPlainMarkdown(path, { maxBytesPerFile: opts.maxBytesPerFile });
   if (loaded === undefined) return undefined;
   let content = loaded.content;
+  let truncated = loaded.truncated;
   if (spec.followImports) {
     content = await resolveImports(content, path, {
       visited: new Set([path]),
@@ -273,6 +293,9 @@ async function loadPlainMarkdownSource(
       alreadyLoaded: emitted,
       ...(opts.wrapImport === undefined ? {} : { wrapImport: opts.wrapImport }),
       maxBytesPerFile: opts.maxBytesPerFile,
+      onTruncated: () => {
+        truncated = true;
+      },
       // The document carrying the import is repository-controlled, so the repository is the
       // boundary it may not cross. Without this, `CLAUDE.md` / `GEMINI.md` — the two specs
       // with `followImports: true` — could name any absolute or `~/` path and have it
@@ -285,6 +308,6 @@ async function loadPlainMarkdownSource(
     source: path,
     content,
     priority: spec.priority,
-    truncated: loaded.truncated,
+    truncated,
   };
 }

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve as resolvePath } from "node:path";
+import { isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
+import { estimateTokens } from "../../../compaction.js";
 import { ConfigurationError } from "../../../errors.js";
 import type {
   ContextBudget,
@@ -13,10 +14,7 @@ import type {
 import { loadMarkdownEntities } from "../../persistence/markdown-config-loader.js";
 import { loopzeroConfigRoot } from "../../persistence/paths.js";
 import { insideRoot } from "../../security/path-containment.js";
-import {
-  adaptersForSurface,
-  type CompatSourceDeclaration,
-} from "../compat/foreign-config-sources.js";
+import { type CompatSourceDeclaration, kindsForSurface } from "../compat/foreign-config-sources.js";
 import { warnOnce } from "../hooks/hooks-source.js";
 import {
   type AggregatorSource,
@@ -25,7 +23,7 @@ import {
 } from "./context-aggregator.js";
 import { runDiscovery } from "./context-discovery-runner.js";
 import { ContextSourceFrontmatterSchema } from "./context-frontmatter.js";
-import { DEFAULT_MAX_BYTES_PER_FILE } from "./context-loaders.js";
+import { DEFAULT_MAX_BYTES_PER_FILE, loadPlainMarkdown } from "./context-loaders.js";
 
 /**
  * File-based context manager. Reads `.loopzero/context.json` from the
@@ -51,7 +49,7 @@ interface InternalState {
     name: string;
     path: string;
     status: ContextSource["status"];
-    tokens: string[];
+    content: string;
   }>;
 }
 
@@ -84,24 +82,26 @@ export class FileContextManager implements SDKContextManager {
    * The dialect kinds granted the `context` surface, or `undefined` when nothing was declared to
    * this instance.
    *
-   * Routed through `adaptersForSurface` rather than reading `.kind` off the declarations, so the
-   * three fail-closed rules #524 established govern this surface identically to the other four: a
-   * bare string admits everything, an object with no `import` admits nothing, and an unrecognised
-   * surface name narrows rather than widens.
+   * Routed through `kindsForSurface` rather than reading `.kind` off the declarations, so the
+   * fail-closed rules #524 established govern this surface like the other four: a bare string admits
+   * everything, an object with no `import` admits nothing, and an unrecognised surface name narrows
+   * rather than widens. An unknown kind matches no spec, so it admits nothing either.
    */
   private grantedContextDialects(): ReadonlyArray<string> | undefined {
     if (this.compatSources === undefined) return undefined;
-    return adaptersForSurface(this.compatSources, "context").map((a) => a.kind);
+    return kindsForSurface(this.compatSources, "context");
   }
 
   async initialize(): Promise<void> {
-    // `context.manager: "file"` is itself an opt-in for project-level context
-    // loading, even when `local.settingSources` does not include "project".
-    if (!this.settingSourcesIncludeProject && this.settings.manager !== "file") {
-      this.state = { config: { sources: [] }, loadedSources: [] };
-      return;
-    }
     await this.refresh();
+  }
+
+  /**
+   * `context.manager: "file"` is itself an opt-in for project-level context loading, even when
+   * `local.settingSources` does not include "project".
+   */
+  private loadsProjectContext(): boolean {
+    return this.settingSourcesIncludeProject || this.settings.manager === "file";
   }
 
   /**
@@ -119,13 +119,18 @@ export class FileContextManager implements SDKContextManager {
   }
 
   async refresh(opts?: { touchedFiles?: ReadonlyArray<string> }): Promise<void> {
+    // Asked on every read, not only the first: `Agent.reload` and a send with `contextPaths` come
+    // through here too, and must not bring in files the app never opted into.
+    if (!this.loadsProjectContext()) {
+      this.state = { config: { sources: [] }, loadedSources: [] };
+      return;
+    }
     const touchedFiles = opts?.touchedFiles ?? [];
     // Defensive copy — never alias the caller's array, so a caller reusing +
     // mutating the same `contextPaths` array between sends cannot corrupt the
     // `sameScope` short-circuit in `applyScope`.
     this.lastScope = [...touchedFiles];
     const config = await loadContextConfig(this.cwd);
-    const legacy = await loadSources(config, this.cwd);
 
     // Phase 5 (ADRs D150-D156): multi-format discovery for AGENTS.md,
     // CLAUDE.md, GEMINI.md, .cursor/rules/*.mdc, .loopzero/LOOPZERO.md.
@@ -133,6 +138,7 @@ export class FileContextManager implements SDKContextManager {
     // the path above; we feed them into the aggregator alongside the
     // newly-discovered sources.
     const maxBytesPerFile = this.settings.maxBytesPerFile ?? DEFAULT_MAX_BYTES_PER_FILE;
+    const legacy = await loadSources(config, this.cwd, maxBytesPerFile);
     const maxBytesTotal = this.settings.maxBytesTotal ?? DEFAULT_MAX_BYTES_TOTAL;
     const granted = this.grantedContextDialects();
     const discovered = await runDiscovery({
@@ -158,9 +164,9 @@ export class FileContextManager implements SDKContextManager {
       .map((src) => ({
         id: src.name,
         source: src.path,
-        content: src.tokens.join(""),
+        content: src.content,
         priority: 50, // matches DEFAULT_DISCOVERY_SPECS loopzero-context
-        truncated: false,
+        truncated: src.status === "summarized",
       }));
 
     const { kept } = applyAggregateCap([...discovered, ...legacyAsAggregator], maxBytesTotal);
@@ -171,7 +177,7 @@ export class FileContextManager implements SDKContextManager {
       name: s.id,
       path: s.source,
       status: s.truncated ? "summarized" : "included",
-      tokens: [s.content],
+      content: s.content,
     }));
 
     this.state = { config, loadedSources };
@@ -181,27 +187,28 @@ export class FileContextManager implements SDKContextManager {
     const state = this.state ?? { config: { sources: [] }, loadedSources: [] };
     const sources: ContextSource[] = state.loadedSources.map((src) => ({
       name: src.name,
-      path: src.path,
+      ...relativeSourcePath(this.cwd, src.path),
       status: src.status,
     }));
-    const allTokens = state.loadedSources.flatMap((src) => src.tokens);
     const budget: ContextBudget = {};
     const maxTokens = this.settings.maxTokens ?? state.config.maxTokens;
     if (maxTokens !== undefined) budget.maxTokens = maxTokens;
-    budget.usedTokens = allTokens;
+    budget.usedTokens = state.loadedSources.reduce(
+      (total, src) => total + estimateTokens(src.content),
+      0,
+    );
     return Promise.resolve({ runtime: "local", sources, budget });
   }
 
   /**
-   * Internal-only — returns per-source token slices so the system-prompt
+   * Internal-only — returns the text of each source so the system-prompt
    * `ContextPromptProvider` can format the `<source>` body. The public
-   * `snapshot()` flattens tokens across sources for the budget summary,
-   * which is the wrong shape for prompt assembly.
+   * `snapshot()` carries no source text, only an estimated token count.
    *
    * @internal
    */
   internalAssemblySnapshot(): {
-    sources: Array<{ name: string; status: ContextSource["status"]; tokens: string[] }>;
+    sources: Array<{ name: string; status: ContextSource["status"]; content: string }>;
     maxTokens: number | undefined;
   } {
     const state = this.state ?? { config: { sources: [] }, loadedSources: [] };
@@ -210,7 +217,7 @@ export class FileContextManager implements SDKContextManager {
       sources: state.loadedSources.map((src) => ({
         name: src.name,
         status: src.status,
-        tokens: [...src.tokens],
+        content: src.content,
       })),
       maxTokens,
     };
@@ -325,11 +332,12 @@ function readSources(
 async function loadSources(
   config: FileContextConfig,
   cwd: string,
+  maxBytesPerFile: number,
 ): Promise<InternalState["loadedSources"]> {
   const results: InternalState["loadedSources"] = [];
   for (const source of config.sources) {
     if (isExcluded(source.path, config.exclude)) {
-      results.push({ ...source, status: "excluded", tokens: [] });
+      results.push({ ...source, status: "excluded", content: "" });
       continue;
     }
     const absolute = resolvePath(cwd, source.path);
@@ -337,21 +345,21 @@ async function loadSources(
     // This was `absolute.startsWith(resolvePath(cwd))`, which admitted a sibling directory whose
     // name extends the project's (`<cwd>-evil`) and any symlink resolving outside the root.
     if (!insideRoot(absolute, cwd)) {
-      results.push({ ...source, status: "excluded", tokens: [] });
+      results.push({ ...source, status: "excluded", content: "" });
       continue;
     }
-    try {
-      // The `await stat(absolute)` that used to sit here checked existence and threw its result
-      // away — and `readFile` below already fails when the file is gone. So the only thing the
-      // extra lookup added was a window in which the path could resolve to a different file
-      // between the check and the read (CodeQL js/file-system-race #20). One lookup has no
-      // window: parsimony ladder rung 1, the cheapest fix is the operation nobody needed.
-      const content = await readFile(absolute, "utf8");
-      const tokens = tokenizeContent(content);
-      results.push({ ...source, status: "included", tokens });
-    } catch {
-      results.push({ ...source, status: "excluded", tokens: [] });
-    }
+    // One read, with no separate check that the file exists: between the two the path could come to
+    // resolve to another file (CodeQL js/file-system-race #20).
+    const loaded = await loadPlainMarkdown(absolute, { maxBytesPerFile });
+    results.push(
+      loaded === undefined
+        ? { ...source, status: "excluded", content: "" }
+        : {
+            ...source,
+            status: loaded.truncated ? "summarized" : "included",
+            content: loaded.content,
+          },
+    );
   }
   return results;
 }
@@ -377,8 +385,12 @@ function matchesGlob(pattern: string, path: string): boolean {
   return false;
 }
 
-function tokenizeContent(content: string): string[] {
-  return content.split(/\s+/).filter((token) => token.length > 0);
+/** The source's path from the workspace root; nothing for a file outside it. */
+function relativeSourcePath(cwd: string, path: string): { path?: string } {
+  const fromRoot = relative(cwd, resolvePath(cwd, path));
+  return fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)
+    ? {}
+    : { path: fromRoot };
 }
 
 function sameScope(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean {

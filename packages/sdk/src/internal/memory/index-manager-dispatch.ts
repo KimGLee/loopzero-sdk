@@ -64,6 +64,7 @@ export async function openLanceIndex(opts: OpenIndexOptions): Promise<MemoryInde
   const lance = await LanceIndex.open({
     cwd: opts.cwd,
     embedding: opts.embedding,
+    ...(opts.memoryRoot !== undefined ? { memoryRoot: opts.memoryRoot } : {}),
     ...(opts.filePath !== undefined ? { storagePath: opts.filePath } : {}),
   });
   return new LanceMemoryAdapter(lance);

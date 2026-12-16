@@ -36,16 +36,17 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { ConfigurationError } from "../../src/errors.js";
 import { IndexManager } from "../../src/internal/memory/index-manager.js";
 import { isLanceAvailable, LanceIndex } from "../../src/internal/memory/lance-index.js";
 import { LanceMemoryAdapter } from "../../src/internal/memory/lance-memory-adapter.js";
+import { resolveMemoryRoot } from "../../src/internal/memory/storage/memory-root.js";
 
 const LANCE_ENABLED = isLanceAvailable();
 
@@ -414,5 +415,28 @@ describe.skipIf(!LANCE_ENABLED)("IndexManager dispatcher (typed errors, no peer 
     await expect(IndexManager.open({ cwd: "/tmp", backend: "lance" })).rejects.toBeInstanceOf(
       ConfigurationError,
     );
+  });
+
+  it.skipIf(!LANCE_ENABLED)("keeps each user's index in that user's directory", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "loopzero-lance-users-"));
+    onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+    const open = (userId: string, dim: number) =>
+      IndexManager.open({
+        cwd,
+        memoryRoot: resolveMemoryRoot(cwd, { userId }),
+        backend: "lance",
+        embedding: createMockEmbedder(dim),
+      });
+
+    // Different embedding models: in one shared table the second open fails on the vector size.
+    const first = await open("u1", 8);
+    const second = await open("u2", 16);
+    await first.close();
+    await second.close();
+
+    for (const user of ["u1", "u2"]) {
+      expect(existsSync(join(cwd, ".loopzero/memory/users", user, "lance"))).toBe(true);
+    }
+    expect(existsSync(join(cwd, ".loopzero/memory/lance"))).toBe(false);
   });
 });

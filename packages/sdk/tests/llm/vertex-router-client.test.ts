@@ -94,4 +94,17 @@ describe("VertexRouterClient — the dispatch is the whole behaviour", () => {
       "/publishers/anthropic",
     );
   });
+
+  it("test_the_id_a_run_hands_over_without_the_provider_prefix_reaches_raw_predict", async () => {
+    const seen: string[] = [];
+    const client = new VertexRouterClient({ fetch: capturingFetch(seen) });
+    await drain(
+      client.stream(request("anthropic/claude-sonnet-4-5@20250929"), new AbortController().signal),
+    );
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain(
+      "/publishers/anthropic/models/claude-sonnet-4-5%4020250929:rawPredict",
+    );
+  });
 });

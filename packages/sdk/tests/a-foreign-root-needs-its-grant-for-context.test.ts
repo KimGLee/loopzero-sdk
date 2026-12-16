@@ -172,12 +172,11 @@ describe("a real project's .claude/rules reaches the prompt only with the grant"
     const cwd = projectWithBothRoots();
     const manager = new FileContextManager(cwd, {}, true, compatSources);
     await manager.initialize();
-    const snap = await manager.snapshot();
-    // `usedTokens` is `number | string[]` on the public type — a count for remote runtimes, the
-    // slices for local ones. Asserting on the BODIES is the point: a count would go up and down
-    // without ever saying whose text moved.
-    const used = snap.budget?.usedTokens;
-    return Array.isArray(used) ? used.join("\n") : "";
+    // The bodies, not the public count: a count would not say whose text moved.
+    return manager
+      .internalAssemblySnapshot()
+      .sources.map((source) => source.content)
+      .join("\n");
   }
 
   it("withholds it from a consumer that declared no foreign dialect", async () => {

@@ -208,9 +208,7 @@ export class CloudAgent implements SDKAgent {
     const userText = typeof message === "string" ? message : message.text;
     const systemPrompt = await this.resolveSystemPromptForSend(userText, options);
     const apiKey = resolveApiKey(this.options.apiKey);
-    const useRealRuntime =
-      apiKey !== undefined && !isFixtureApiKey(apiKey) && getConfiguredBaseUrl() !== undefined;
-    return useRealRuntime
+    return runsOnTheService(apiKey)
       ? createRealCloudRun({
           agentId: this.agentId,
           model: this.model ?? { id: DEFAULT_AGENTIC_MODEL_ID },
@@ -404,4 +402,17 @@ function buildFixtureArtifacts(): SDKArtifact[] {
       updatedAt: "2024-01-01T00:00:00.000Z",
     },
   ];
+}
+
+/** Whether a run goes to the service. A real key with no address to send it to is refused. */
+function runsOnTheService(apiKey: string | undefined): boolean {
+  if (isFixtureApiKey(apiKey)) return false;
+  if (getConfiguredBaseUrl() === undefined) {
+    throw new ConfigurationError(
+      "A cloud agent needs LOOPZERO_API_BASE_URL, the address of the service that runs it. " +
+        "Only a loopzero_test_ key gets a simulated run without it.",
+      { code: "cloud_base_url_missing" },
+    );
+  }
+  return apiKey !== undefined;
 }

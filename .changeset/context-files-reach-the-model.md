@@ -1,0 +1,5 @@
+---
+"loopzero-sdk": patch
+---
+
+Project context reaches the model as the options describe. A file over `maxBytesPerFile` is sent with its start, its end and a marker, where it used to be dropped ([#70](https://github.com/getloopscale/loopzero-sdk/issues/70), [#89](https://github.com/getloopscale/loopzero-sdk/issues/89)). The cap also applies to rules and to files referenced from `.loopzero/context/` ([#89](https://github.com/getloopscale/loopzero-sdk/issues/89)). `maxTokens` limits the text and no longer counts files ([#90](https://github.com/getloopscale/loopzero-sdk/issues/90)). Referenced files keep their spaces and line breaks ([#91](https://github.com/getloopscale/loopzero-sdk/issues/91), [#96](https://github.com/getloopscale/loopzero-sdk/issues/96)). A cut `@path` import marks its source as `summarized` ([#92](https://github.com/getloopscale/loopzero-sdk/issues/92)). The `agents`, `gemini` and `cursor` grants in `compatSources` load their files ([#55](https://github.com/getloopscale/loopzero-sdk/issues/55)).

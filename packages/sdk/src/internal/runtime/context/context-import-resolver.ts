@@ -52,6 +52,8 @@ export interface ResolveImportsOptions {
   readonly alreadyLoaded?: ReadonlySet<string>;
   /** Wraps each successfully inlined import (never a placeholder). */
   readonly wrapImport?: (name: string, content: string) => string;
+  /** Called for each import, at any depth, that `maxBytesPerFile` cut. */
+  readonly onTruncated?: () => void;
 }
 
 /**
@@ -87,19 +89,25 @@ export async function resolveImports(
     const seen = seenPlaceholder(opts, absolute, raw);
     if (seen !== undefined) return seen;
     opts.visited.add(absolute);
-    const loaded = await loadPlainMarkdown(absolute, { maxBytesPerFile: opts.maxBytesPerFile });
+    const loaded = await loadImport(absolute, opts);
     if (loaded === undefined) {
       return `[@import not found: ${raw}]`;
     }
     // Recurse with same visited set + incremented depth. `projectRoot` is FORWARDED: an
     // imported file is repository-controlled too, so a root that applied only at depth 0
     // would be escapable in one extra hop.
-    const inner = await resolveImports(loaded.content, absolute, {
+    const inner = await resolveImports(loaded, absolute, {
       ...opts,
       depth: opts.depth + 1,
     });
     return opts.wrapImport === undefined ? inner : opts.wrapImport(raw, inner);
   });
+}
+
+async function loadImport(path: string, opts: ResolveImportsOptions): Promise<string | undefined> {
+  const loaded = await loadPlainMarkdown(path, { maxBytesPerFile: opts.maxBytesPerFile });
+  if (loaded?.truncated === true) opts.onTruncated?.();
+  return loaded?.content;
 }
 
 /** Placeholder for a target already visited (cycle) or already emitted by discovery. */

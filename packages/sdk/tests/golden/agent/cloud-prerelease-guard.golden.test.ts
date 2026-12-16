@@ -69,4 +69,15 @@ describe("CloudAgent — pre-release guard for non-fixture keys", () => {
       code: "artifact_path_traversal",
     });
   });
+
+  it("send() names the missing variable instead of simulating a run for a real key", async () => {
+    delete process.env.LOOPZERO_API_BASE_URL;
+    const agent = await Agent.create({
+      apiKey: "user-real-prod-shaped-key",
+      cloud: { repos: [{ url: "https://github.com/getloopscale/example" }] },
+    });
+
+    await expect(agent.send("hi")).rejects.toThrow(ConfigurationError);
+    await expect(agent.send("hi")).rejects.toThrow("LOOPZERO_API_BASE_URL");
+  });
 });

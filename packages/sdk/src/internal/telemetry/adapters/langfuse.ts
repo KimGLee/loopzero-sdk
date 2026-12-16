@@ -1,4 +1,5 @@
 import { diag } from "../../diagnostics.js";
+import { type OTelTraceApi, registeredTracerProvider } from "../registered-provider.js";
 import { safeRequire, type TelemetryAdapter, type TelemetryWiring } from "../safe-require.js";
 
 /**
@@ -15,13 +16,6 @@ interface LangfuseModule {
   LangfuseSpanProcessor?: new (opts: { langfuse: unknown }) => unknown;
 }
 
-interface OTelTraceApi {
-  getTracerProvider(): {
-    addSpanProcessor?: (processor: unknown) => void;
-    getActiveSpanProcessor?: () => unknown;
-  };
-}
-
 let registeredHere = false;
 
 export const langfuseAdapter: TelemetryAdapter = {
@@ -33,10 +27,9 @@ export const langfuseAdapter: TelemetryAdapter = {
     const lf = safeRequire<LangfuseModule>("@langfuse/node");
     const otel = safeRequire<{ trace: OTelTraceApi }>("@opentelemetry/api");
     if (lf === undefined || otel === undefined) return "not-wired";
-    const provider = otel.trace.getTracerProvider();
+    const provider = registeredTracerProvider(otel.trace);
     if (provider.addSpanProcessor === undefined) {
-      // Provider is a no-op proxy — user hasn't configured a real one.
-      // Skip; their app likely doesn't use OTel pipelines yet.
+      // No provider is registered, or it takes its processors only in the constructor.
       return "not-wired";
     }
     // EC-12: detect existing Langfuse processor on the provider.

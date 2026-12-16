@@ -22,13 +22,6 @@
  * Internal module, not part of the public API.
  */
 
-import {
-  isAwsBedrockAuthAvailable,
-  isGcpVertexAuthAvailable,
-  isLocalNoAuthProviderAvailable,
-  isStoredOAuthAvailable,
-  presentProviderCredentialEnvVars,
-} from "../../auth/credential-availability.js";
 import { getConfiguredBaseUrl } from "../../base-url.js";
 
 const FIXTURE_API_KEY_PREFIX = "loopzero_test_";
@@ -58,41 +51,16 @@ export function shouldUseFixtureMode(apiKey: string | undefined): boolean {
 }
 
 /**
- * Returns `true` when the local runtime should drive the real LLM agent
- * loop instead of the deterministic fixture responder. Real mode requires
- * a non-fixture API key AND at least one provider env credential.
+ * Returns `true` when the local runtime should drive the real LLM agent loop: always, except for a
+ * fixture-mode key.
+ *
+ * A missing key is not a request for fixtures. Some providers take no key from the caller (a login on
+ * disk, AWS and Google credentials, a local server), and an agent resumed without its key has to fail:
+ * both used to get a canned answer reported as `finished`, with no request sent. The provider client
+ * is the one that knows what it needs, and it names the missing credential in a typed error.
  *
  * @internal
  */
 export function shouldUseRealLocalRuntime(apiKey: string | undefined): boolean {
-  if (isFixtureApiKey(apiKey)) return false;
-  // #445: an OAuth provider holds NO apiKey and sets NO env var — the credential lives on disk,
-  // which is the whole point of `/login`. Both gates below reject it by construction, so a
-  // logged-in `openai-chatgpt` consumer silently got the fixture responder and a plausible
-  // answer with no error. This check runs FIRST, because the apiKey gate is what rejects it.
-  if (isStoredOAuthAvailable()) return true;
-  if (apiKey === undefined || apiKey.length === 0) return false;
-  // ADR D182 / T1.2: `authType: "none"` providers (Ollama, LM Studio,
-  // llama.cpp) do not require any provider env var. Treat their presence
-  // — signaled via OLLAMA_HOST/LMSTUDIO_HOST/LLAMACPP_HOST OR the
-  // implicit-localhost default — as a green-light for real runtime.
-  // For zero-config Ollama, we accept the default `http://localhost:11434`
-  // unconditionally; the actual call will surface a typed
-  // `ollama_unreachable` if Ollama is not running.
-  // READ THIS BEFORE AUDITING THE CHAIN: the last term is unconditionally `true`, so this whole
-  // expression is `true` for any non-fixture, non-empty key. The three terms above it cannot change
-  // the outcome — they are documentation of which credentials the SDK recognises, not a decision.
-  // `presentProviderCredentialEnvVars` is separately exported and IS load-bearing: the "Missing API
-  // key" refusal names what the caller actually set (#338 item 5).
-  //
-  // The terms are kept rather than collapsed to `return true` because the day the builtin-Ollama
-  // assumption is revisited, this is the list to re-activate — and because two tests and
-  // `internal/agent/helpers.ts:130` already document the chain in this shape. What is not kept is
-  // the impression that it discriminates.
-  return (
-    presentProviderCredentialEnvVars().length > 0 ||
-    isAwsBedrockAuthAvailable() ||
-    isGcpVertexAuthAvailable() ||
-    isLocalNoAuthProviderAvailable()
-  );
+  return !isFixtureApiKey(apiKey);
 }

@@ -302,7 +302,7 @@ function buildPoolOrSingle(args: {
   // client can resolve real credentials at stream time (helpful error if missing).
   const apiKey =
     poolKeys?.[0] ??
-    resolveApiKey(profile.envVars) ??
+    keyFromEnv(profile) ??
     sentinelForNoAuth(profile) ??
     sentinelForLazyAuth(profile);
   if (apiKey === undefined) return undefined;
@@ -325,6 +325,15 @@ function warnNoAuthApiKeysIgnoredOnce(provider: string): void {
 /** Test-only reset. @internal */
 export function _resetNoAuthApiKeyWarnings(): void {
   warnedNoAuthApiKeys.clear();
+}
+
+/**
+ * The key an environment variable of the profile holds. Google's variable holds the path of a
+ * credentials file, which the client exchanges for a token: sent as the key, that path would go out
+ * as the bearer token.
+ */
+function keyFromEnv(profile: ProviderProfile): string | undefined {
+  return profile.authType === "gcp_oauth" ? undefined : resolveApiKey(profile.envVars);
 }
 
 /**

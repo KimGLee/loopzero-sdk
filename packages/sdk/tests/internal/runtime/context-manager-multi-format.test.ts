@@ -47,9 +47,10 @@ describe("FileContextManager multi-format discovery (T5.1)", () => {
     await writeFile(join(tmp, "imported.md"), "IMPORTED");
     const mgr = new FileContextManager(tmp, { manager: "file" }, true);
     await mgr.initialize();
-    const snap = await mgr.snapshot();
-    const usedTokens = snap.budget?.usedTokens;
-    const tokens = Array.isArray(usedTokens) ? usedTokens.join("\n") : "";
+    const tokens = mgr
+      .internalAssemblySnapshot()
+      .sources.map((s) => s.content)
+      .join("\n");
     expect(tokens).toContain("IMPORTED");
   });
 
@@ -61,9 +62,10 @@ describe("FileContextManager multi-format discovery (T5.1)", () => {
     );
     const mgr = new FileContextManager(tmp, { manager: "file" }, true);
     await mgr.initialize();
-    const snap = await mgr.snapshot();
-    const usedTokens = snap.budget?.usedTokens;
-    const tokens = Array.isArray(usedTokens) ? usedTokens.join("\n") : "";
+    const tokens = mgr
+      .internalAssemblySnapshot()
+      .sources.map((s) => s.content)
+      .join("\n");
     expect(tokens).toContain("ALWAYS_RULE_BODY");
   });
 
@@ -153,5 +155,55 @@ describe("FileContextManager multi-format discovery (T5.1)", () => {
     expect(snap.sources.some((s) => s.name === "AGENTS.md")).toBe(false);
     expect(snap.sources.some((s) => s.name === "CLAUDE.md")).toBe(false);
     expect(snap.sources.some((s) => s.name === "LOOPZERO.md")).toBe(false);
+  });
+
+  it("reports a token count and workspace paths, never the text of a source", async () => {
+    await writeFile(join(tmp, "LOOPZERO.md"), "Run tests before shipping.\n");
+    await mkdir(join(tmp, ".loopzero", "context"), { recursive: true });
+    await writeFile(
+      join(tmp, ".loopzero", "context", "notes.md"),
+      "---\nname: notes\npath: docs/notes.md\n---\n",
+    );
+    await mkdir(join(tmp, "docs"));
+    await writeFile(join(tmp, "docs", "notes.md"), "Deploy on Fridays.\n\n- never\n");
+    const mgr = new FileContextManager(tmp, { manager: "file" }, true);
+    await mgr.initialize();
+
+    const snap = await mgr.snapshot();
+
+    expect(snap.budget?.usedTokens).toBeTypeOf("number");
+    expect(snap.sources.map((s) => s.path).sort()).toEqual(["LOOPZERO.md", "docs/notes.md"]);
+    expect(JSON.stringify(snap)).not.toMatch(/Fridays|shipping/);
+    const notes = mgr.internalAssemblySnapshot().sources.find((s) => s.name === "notes");
+    expect(notes?.content).toBe("Deploy on Fridays.\n\n- never\n");
+  });
+
+  it("cuts a rule, a referenced file and an import at maxBytesPerFile, and says so", async () => {
+    const long = `START ${"x".repeat(300)} END`;
+    await mkdir(join(tmp, ".loopzero", "rules"), { recursive: true });
+    await mkdir(join(tmp, ".loopzero", "context"), { recursive: true });
+    await writeFile(join(tmp, "LOOPZERO.md"), long);
+    await writeFile(join(tmp, "GEMINI.md"), "@imported.md");
+    await writeFile(join(tmp, "imported.md"), long);
+    await writeFile(join(tmp, "notes.md"), long);
+    await writeFile(
+      join(tmp, ".loopzero", "rules", "style.md"),
+      `---\nalwaysApply: true\n---\n${long}`,
+    );
+    await writeFile(
+      join(tmp, ".loopzero", "context", "notes.md"),
+      "---\nname: notes\npath: notes.md\n---\n",
+    );
+    const mgr = new FileContextManager(tmp, { manager: "file", maxBytesPerFile: 100 }, true);
+    await mgr.initialize();
+
+    const { sources } = mgr.internalAssemblySnapshot();
+
+    expect(sources).toHaveLength(4);
+    for (const source of sources) {
+      expect(source.status, source.name).toBe("summarized");
+      expect(source.content.length, source.name).toBe(100);
+      expect(source.content, source.name).toMatch(/^START[\s\S]*truncated by loopzero[\s\S]*END$/);
+    }
   });
 });

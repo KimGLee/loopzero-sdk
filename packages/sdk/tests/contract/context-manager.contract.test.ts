@@ -49,15 +49,30 @@ describe("engine context manager contract", () => {
     const agent = (await Agent.create(options)) as ProposedSDKAgent;
     const before = await agent.context.snapshot();
 
-    await workspace.writeText(
-      "docs/architecture.md",
-      "# Architecture\n\nReloaded context marker: zinc.",
-    );
+    await workspace.writeText("docs/architecture.md", "# Architecture\n\nA much shorter file.");
     await agent.reload();
     const after = await agent.context.snapshot();
 
     expect(JSON.stringify(before)).not.toEqual(JSON.stringify(after));
-    expect(JSON.stringify(after)).toContain("zinc");
+  });
+
+  it("reload and a send with contextPaths load nothing for an agent that never opted in", async () => {
+    workspace = await createTempWorkspace("project-with-context");
+    const agent = (await Agent.create({
+      apiKey: "loopzero_test_contract_key",
+      model: { id: "google/gemini-2.0-flash-001" },
+      local: { cwd: workspace.cwd },
+      context: {},
+    })) as ProposedSDKAgent;
+    const before = await agent.context.snapshot();
+
+    await agent.reload();
+    const afterReload = await agent.context.snapshot();
+    await (await agent.send("hi", { contextPaths: ["docs/architecture.md"] })).wait();
+
+    expect(before).toMatchObject({ sources: [] });
+    expect(afterReload).toEqual(before);
+    expect(await agent.context.snapshot()).toEqual(before);
   });
 });
 

@@ -49,14 +49,15 @@ export function resolveVertexBaseUrl(opts: {
   return `https://${host}/v1/projects/${opts.projectId}/locations/${opts.location}/publishers/anthropic`;
 }
 
-/** Detect dialect from a `vertex/{dialect}/{model}` id. Default: gemini. */
+/**
+ * Detect dialect from a `vertex/{dialect}/{model}` id, or from the `{dialect}/{model}` the run hands
+ * over once it has picked the provider. Default: gemini.
+ */
 export function inferModelDialect(modelId: string): "anthropic" | "gemini" {
-  if (modelId.includes("/anthropic/")) return "anthropic";
-  if (modelId.includes("/google/")) return "gemini";
-  return "gemini";
+  return /(^|\/)anthropic\//.test(modelId) ? "anthropic" : "gemini";
 }
 
-/** Strip the `vertex/{dialect}/` prefix so the raw model id is used in the URL. */
+/** Strip `vertex/{dialect}/` or `{dialect}/` so the raw model id is used in the URL. */
 export function stripVertexPrefix(modelId: string): string {
-  return modelId.replace(/^vertex\/(anthropic|google)\//, "");
+  return modelId.replace(/^(?:vertex\/)?(?:anthropic|google)\//, "");
 }
