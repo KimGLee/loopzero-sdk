@@ -3,9 +3,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 import { mountSubscriptions, scanSubscriptions } from "../../src/subscription/server.js";
+import { removeTempDirRobustSync } from "../helpers/temp-workspace.js";
 
 // A descriptor is recognised by its shape, so the app file needs no import of the SDK.
 const TICKER = `
@@ -22,6 +23,7 @@ export default {
 
 it("serves a scanned subscription over Server-Sent Events from a Node server", async () => {
   const appDir = await mkdtemp(join(tmpdir(), "sub-mount-"));
+  onTestFinished(() => removeTempDirRobustSync(appDir));
   await mkdir(join(appDir, "app", "subscriptions"), { recursive: true });
   await writeFile(join(appDir, "app", "subscriptions", "ticker.mjs"), TICKER);
   const { outFile, count } = await scanSubscriptions({ appDir });

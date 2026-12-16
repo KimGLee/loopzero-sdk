@@ -43,9 +43,11 @@ async function snapshotOf(): Promise<{ included: string[]; raw: string }> {
   const manager = new FileContextManager(project, { manager: "file" }, true);
   await manager.initialize();
   const snap = await manager.snapshot();
+  // The public snapshot carries no source text, so the text a source would send the model is read
+  // from the assembly snapshot, the one the prompt provider formats.
   return {
     included: snap.sources.filter((s) => s.status === "included").map((s) => s.name),
-    raw: JSON.stringify(snap),
+    raw: JSON.stringify(manager.internalAssemblySnapshot()),
   };
 }
 

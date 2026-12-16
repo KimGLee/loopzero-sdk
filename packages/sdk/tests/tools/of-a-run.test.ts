@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Agent } from "../src/agent.js";
-import { startScriptedModelServer } from "../src/testing/index.js";
-import type { AgentOptions, CustomTool, SettingSource } from "../src/types/agent.js";
-import { createTempWorkspace, type TempWorkspace } from "./helpers/temp-workspace.js";
+import { Agent } from "../../src/agent.js";
+import { startScriptedModelServer } from "../../src/testing/index.js";
+import type { AgentOptions, CustomTool, SettingSource } from "../../src/types/agent.js";
+import { createTempWorkspace, type TempWorkspace } from "../helpers/temp-workspace.js";
 
 /* Which tools a run offers and what its lifecycle hooks may touch, read from the model requests. */
 

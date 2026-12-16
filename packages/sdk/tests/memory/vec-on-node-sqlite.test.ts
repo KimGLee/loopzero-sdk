@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
-import { openMemoryDb } from "../src/internal/memory/index-db.js";
-import { loadSqliteVecExtension } from "../src/internal/memory/sqlite-vec-loader.js";
-import { _setDriverLoadersForTests } from "../src/internal/persistence/sqlite-open.js";
+import { openMemoryDb } from "../../src/internal/memory/index-db.js";
+import { loadSqliteVecExtension } from "../../src/internal/memory/sqlite-vec-loader.js";
+import { _setDriverLoadersForTests } from "../../src/internal/persistence/sqlite-open.js";
 
 const dirs: string[] = [];
 afterEach(() => {

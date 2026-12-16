@@ -158,6 +158,9 @@ const WHITELIST = new Set<string>([
   "internal/workflow/telemetry.ts",
   "internal/workflow/executor.ts",
   "internal/workflow/ctx.ts",
+  // Step status and attempt count on the span that `traceNestedSteps` opens through
+  // `getTracer(...)`, so the same wrap redacts them. Neither is user data.
+  "internal/workflow/nested-step-spans.ts",
   "internal/eval/telemetry.ts",
   "internal/eval/runner.ts",
   // `setAttribute` here is a TYPE definition on the shared `SpanLike` interface,

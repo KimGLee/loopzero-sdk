@@ -126,14 +126,17 @@ describe("lint: no hardcoded .loopzero paths in src/", () => {
     // fallback check, registry.json, the personality PROJECT_SUBDIR — moved onto the new
     // `loopzeroConfigRoot(cwd)` (#524 follow-up). `USER_SUBDIR` in the same file stayed: it is
     // homedir-anchored, a different resolver's job, not this one's.
+    //
+    // 14 → 13 when the stored-credential lookup left `credential-availability.ts`, taking its
+    // `dirName: ".loopzero"` with it.
     expect(
       offenders.length,
-      offenders.length > 14
-        ? `${offenders.length} hardcoded \`.loopzero\` literals, up from the pinned 14. Use ` +
+      offenders.length > 13
+        ? `${offenders.length} hardcoded \`.loopzero\` literals, up from the pinned 13. Use ` +
             "loopzeroConfigRoot() (project config) or getLoopZeroHome() (SDK state) instead."
-        : `${offenders.length} literals remain, below the pinned 14 — lower the number in this file ` +
+        : `${offenders.length} literals remain, below the pinned 13 — lower the number in this file ` +
             "to lock the ground in.",
-    ).toBe(14);
+    ).toBe(13);
   });
 
   it("the canonical resolver paths.ts is present", async () => {

@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, onTestFinished } from "vitest";
 
 import { applyAggregateCap } from "../../src/internal/runtime/context/context-aggregator.js";
 import { loadPlainMarkdown } from "../../src/internal/runtime/context/context-loaders.js";
+import { removeTempDirRobustSync } from "../helpers/temp-workspace.js";
 
 class Reader extends MetricReader {
   protected override async onForceFlush(): Promise<void> {}
@@ -25,7 +26,9 @@ async function total(name: string): Promise<number> {
 }
 
 it("a truncated context file is counted on the OpenTelemetry meter", async () => {
-  const file = join(await mkdtemp(join(tmpdir(), "ctx-count-")), "huge.md");
+  const dir = await mkdtemp(join(tmpdir(), "ctx-count-"));
+  onTestFinished(() => removeTempDirRobustSync(dir));
+  const file = join(dir, "huge.md");
   await writeFile(file, "x".repeat(10_000));
 
   await loadPlainMarkdown(file, { maxBytesPerFile: 100 });
