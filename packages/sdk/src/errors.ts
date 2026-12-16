@@ -263,9 +263,11 @@ export class AgentRunError extends LoopZeroAgentError {
       // over the implicit default when supplied.
       isRetryable: options.retriable ?? defaultRetriableForCode(options.code),
     });
-    if (options.provider !== undefined) this.provider = options.provider;
+    const provider = options.provider ?? options.metadata?.provider;
+    const requestId = options.requestId ?? options.metadata?.requestId;
+    if (provider !== undefined) this.provider = provider;
     if (options.raw !== undefined) this.raw = options.raw;
-    if (options.requestId !== undefined) this.requestId = options.requestId;
+    if (requestId !== undefined) this.requestId = requestId;
     if (options.conversationId !== undefined) this.conversationId = options.conversationId;
   }
 

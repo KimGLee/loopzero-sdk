@@ -64,6 +64,8 @@ export interface ErrorMetadata {
    * classification; this is the vendor's word, for logs and for decisions `code` cannot express.
    */
   providerCode?: string;
+  /** The provider's request id (`x-request-id` or `request-id` header), for support tickets. */
+  requestId?: string;
 }
 /**
  * Base class for all errors thrown by `loopzero-sdk`.

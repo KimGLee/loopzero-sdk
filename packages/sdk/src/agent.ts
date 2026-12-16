@@ -3,6 +3,7 @@ import {
   AgentRunError,
   ConfigurationError,
   coerceToKnownAgentRunErrorCode,
+  LoopZeroAgentError,
   UnknownAgentError,
 } from "./errors.js";
 import {
@@ -169,9 +170,14 @@ export class Agent {
         result.status === "error" &&
         result.error !== undefined
       ) {
+        // The cause's metadata carries the provider, its request id, the retry delay and the
+        // response, which the getters of `AgentRunError` read from the error itself.
+        const { cause } = result.error;
+        const metadata = cause instanceof LoopZeroAgentError ? cause.metadata : undefined;
         throw new AgentRunError(result.error.message, {
           code: coerceToKnownAgentRunErrorCode(result.error.code),
-          cause: result.error.cause,
+          cause,
+          ...(metadata !== undefined ? { metadata } : {}),
         });
       }
       return result;

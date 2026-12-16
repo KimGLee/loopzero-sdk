@@ -98,6 +98,7 @@ export function buildErrorMetadata(args: {
 }): ErrorMetadata {
   const retryAfter = parseRetryAfter(args.headers);
   const raw = truncateRaw(args.body);
+  const requestId = parseRequestId(args.headers);
   return {
     provider: args.provider,
     endpoint: args.endpoint,
@@ -105,6 +106,7 @@ export function buildErrorMetadata(args: {
     statusCode: args.status,
     ...(retryAfter !== undefined ? { retryAfter } : {}),
     ...(raw !== undefined ? { raw } : {}),
+    ...(requestId !== undefined ? { requestId } : {}),
   };
 }
 
