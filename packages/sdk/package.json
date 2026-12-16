@@ -288,6 +288,16 @@
         "default": "./dist/subscription/index.cjs"
       }
     },
+    "./subscription/server": {
+      "import": {
+        "types": "./dist/subscription/server.d.ts",
+        "default": "./dist/subscription/server.js"
+      },
+      "require": {
+        "types": "./dist/subscription/server.d.cts",
+        "default": "./dist/subscription/server.cjs"
+      }
+    },
     "./sanitize": {
       "import": {
         "types": "./dist/sanitize/index.d.ts",

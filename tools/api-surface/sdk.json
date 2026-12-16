@@ -1810,7 +1810,7 @@
       },
       "ErrorMetadata": {
         "tier": "stable",
-        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n}"
+        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n    requestId?: string;\n}"
       },
       "GenerationFileError": {
         "tier": "stable",
@@ -1960,7 +1960,7 @@
       },
       "ErrorMetadata": {
         "tier": "stable",
-        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n}"
+        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n    requestId?: string;\n}"
       },
       "GenerationFileError": {
         "tier": "stable",
@@ -2486,7 +2486,7 @@
       },
       "LocalFilesystem": {
         "tier": "stable",
-        "declaration": "declare class LocalFilesystem extends FilesystemBackend {\n    constructor(config?: FilesystemConfig);\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string, opts?: WriteFileOptions): Promise<FileStat>;\n    stat(path: string): Promise<FileStat>;\n    list(path: string): Promise<string[]>;\n    readonly deleteFile?: (path: string) => Promise<void>;\n    readonly rename?: (fromPath: string, toPath: string) => Promise<void>;\n    readonly readFileBytes?: (path: string) => Promise<Uint8Array>;\n    private statAbs;\n    private assertNotStale;\n    private resolve;\n    private mapError;\n}"
+        "declaration": "declare class LocalFilesystem extends FilesystemBackend {\n    constructor(config?: FilesystemConfig);\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string, opts?: WriteFileOptions): Promise<FileStat>;\n    private readonly writing;\n    private writeChecked;\n    stat(path: string): Promise<FileStat>;\n    list(path: string): Promise<string[]>;\n    readonly deleteFile?: (path: string) => Promise<void>;\n    readonly rename?: (fromPath: string, toPath: string) => Promise<void>;\n    readonly readFileBytes?: (path: string) => Promise<Uint8Array>;\n    private statAbs;\n    private assertNotStale;\n    private resolve;\n    private mapError;\n}"
       },
       "StaleFileError": {
         "tier": "stable",
@@ -2556,7 +2556,7 @@
       },
       "LocalFilesystem": {
         "tier": "stable",
-        "declaration": "declare class LocalFilesystem extends FilesystemBackend {\n    constructor(config?: FilesystemConfig);\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string, opts?: WriteFileOptions): Promise<FileStat>;\n    stat(path: string): Promise<FileStat>;\n    list(path: string): Promise<string[]>;\n    readonly deleteFile?: (path: string) => Promise<void>;\n    readonly rename?: (fromPath: string, toPath: string) => Promise<void>;\n    readonly readFileBytes?: (path: string) => Promise<Uint8Array>;\n    private statAbs;\n    private assertNotStale;\n    private resolve;\n    private mapError;\n}"
+        "declaration": "declare class LocalFilesystem extends FilesystemBackend {\n    constructor(config?: FilesystemConfig);\n    readFile(path: string): Promise<string>;\n    writeFile(path: string, content: string, opts?: WriteFileOptions): Promise<FileStat>;\n    private readonly writing;\n    private writeChecked;\n    stat(path: string): Promise<FileStat>;\n    list(path: string): Promise<string[]>;\n    readonly deleteFile?: (path: string) => Promise<void>;\n    readonly rename?: (fromPath: string, toPath: string) => Promise<void>;\n    readonly readFileBytes?: (path: string) => Promise<Uint8Array>;\n    private statAbs;\n    private assertNotStale;\n    private resolve;\n    private mapError;\n}"
       },
       "StaleFileError": {
         "tier": "stable",
@@ -4989,6 +4989,66 @@
         "declaration": "declare function withSubagentToolScope<T>(definition: AgentDefinition, fn: () => Promise<T>): Promise<T>;"
       }
     },
+    "./subscription/server#import": {
+      "MountOptions": {
+        "tier": "experimental",
+        "declaration": "interface MountOptions {\n    readonly manifest?: string | SubscriptionManifest;\n    readonly appDir?: string;\n    readonly subscriptions?: Readonly<Record<string, SubscriptionDescriptor<any, any>>>;\n}"
+      },
+      "MountedSubscriptions": {
+        "tier": "experimental",
+        "declaration": "interface MountedSubscriptions {\n    readonly loaded: ReadonlyArray<string>;\n    handleSseRequest: (req: unknown, res: unknown) => Promise<void>;\n    handleWsUpgrade: (req: unknown, socket: unknown, head: unknown) => Promise<void>;\n}"
+      },
+      "ScanOptions": {
+        "tier": "experimental",
+        "declaration": "interface ScanOptions {\n    readonly appDir: string;\n    readonly outFile?: string;\n}"
+      },
+      "SubscriptionManifest": {
+        "tier": "experimental",
+        "declaration": "interface SubscriptionManifest {\n    readonly version: 1;\n    readonly subscriptions: ReadonlyArray<SubscriptionManifestEntry>;\n}"
+      },
+      "SubscriptionManifestEntry": {
+        "tier": "experimental",
+        "declaration": "interface SubscriptionManifestEntry {\n    readonly name: string;\n    readonly path: string;\n    readonly exportName: string;\n}"
+      },
+      "mountSubscriptions": {
+        "tier": "experimental",
+        "declaration": "declare function mountSubscriptions(opts: MountOptions): Promise<MountedSubscriptions>;"
+      },
+      "scanSubscriptions": {
+        "tier": "experimental",
+        "declaration": "declare function scanSubscriptions(opts: ScanOptions): Promise<{\n    count: number;\n    manifest: SubscriptionManifest;\n    outFile: string;\n}>;"
+      }
+    },
+    "./subscription/server#require": {
+      "MountOptions": {
+        "tier": "experimental",
+        "declaration": "interface MountOptions {\n    readonly manifest?: string | SubscriptionManifest;\n    readonly appDir?: string;\n    readonly subscriptions?: Readonly<Record<string, SubscriptionDescriptor<any, any>>>;\n}"
+      },
+      "MountedSubscriptions": {
+        "tier": "experimental",
+        "declaration": "interface MountedSubscriptions {\n    readonly loaded: ReadonlyArray<string>;\n    handleSseRequest: (req: unknown, res: unknown) => Promise<void>;\n    handleWsUpgrade: (req: unknown, socket: unknown, head: unknown) => Promise<void>;\n}"
+      },
+      "ScanOptions": {
+        "tier": "experimental",
+        "declaration": "interface ScanOptions {\n    readonly appDir: string;\n    readonly outFile?: string;\n}"
+      },
+      "SubscriptionManifest": {
+        "tier": "experimental",
+        "declaration": "interface SubscriptionManifest {\n    readonly version: 1;\n    readonly subscriptions: ReadonlyArray<SubscriptionManifestEntry>;\n}"
+      },
+      "SubscriptionManifestEntry": {
+        "tier": "experimental",
+        "declaration": "interface SubscriptionManifestEntry {\n    readonly name: string;\n    readonly path: string;\n    readonly exportName: string;\n}"
+      },
+      "mountSubscriptions": {
+        "tier": "experimental",
+        "declaration": "declare function mountSubscriptions(opts: MountOptions): Promise<MountedSubscriptions>;"
+      },
+      "scanSubscriptions": {
+        "tier": "experimental",
+        "declaration": "declare function scanSubscriptions(opts: ScanOptions): Promise<{\n    count: number;\n    manifest: SubscriptionManifest;\n    outFile: string;\n}>;"
+      }
+    },
     "./subscription#import": {
       "DefineSubscriptionOptions": {
         "tier": "stable",
@@ -6325,7 +6385,7 @@
       },
       "DefineToolSpec": {
         "tier": "stable",
-        "declaration": "interface DefineToolSpec<T extends ZodType, O extends ZodType = never> {\n    name: string;\n    description: string;\n    inputSchema: T;\n    outputSchema?: O;\n    handler: (input: infer<T>, ctx?: {\n        context?: unknown;\n        signal?: AbortSignal;\n        threadId?: string;\n    }) => Promise<ToolHandlerReturn<O>> | ToolHandlerReturn<O>;\n    toModelOutput?: (output: ToolHandlerReturn<O>) => string | ToolResultContentBlock[];\n    sanitize?: boolean | SanitizeOptions;\n}"
+        "declaration": "interface DefineToolSpec<T extends ZodType, O extends ZodType = never> {\n    name: string;\n    description: string;\n    inputSchema: T;\n    outputSchema?: O;\n    handler: (input: infer<T>, ctx?: ToolContext) => Promise<ToolHandlerReturn<O>> | ToolHandlerReturn<O>;\n    toModelOutput?: (output: ToolHandlerReturn<O>) => string | ToolResultContentBlock[];\n    sanitize?: boolean | SanitizeOptions;\n}"
       },
       "DiagnosticsSink": {
         "tier": "stable",
@@ -6369,7 +6429,7 @@
       },
       "ErrorMetadata": {
         "tier": "stable",
-        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n}"
+        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n    requestId?: string;\n}"
       },
       "EventBus": {
         "tier": "stable",
@@ -6645,7 +6705,7 @@
       },
       "McpOAuthConfig": {
         "tier": "stable",
-        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
+        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    onAuthorizationUrl?: (url: string) => Promise<void> | void;\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
       },
       "McpServerConfig": {
         "tier": "stable",
@@ -6785,7 +6845,7 @@
       },
       "MigrateOptions": {
         "tier": "stable",
-        "declaration": "interface MigrateOptions {\n    cwd: string;\n    dryRun?: boolean;\n    batchSize?: number;\n    logger?: (msg: string) => void;\n}"
+        "declaration": "interface MigrateOptions {\n    cwd: string;\n    embedding?: OpenMemoryIndexOptions[\"embedding\"];\n    dryRun?: boolean;\n    batchSize?: number;\n    logger?: (msg: string) => void;\n}"
       },
       "MigrateResult": {
         "tier": "stable",
@@ -6965,7 +7025,7 @@
       },
       "Processor": {
         "tier": "stable",
-        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
+        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string | void> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string | void> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
       },
       "ProcessorControls": {
         "tier": "stable",
@@ -7181,7 +7241,7 @@
       },
       "SDKAgent": {
         "tier": "stable",
-        "declaration": "interface SDKAgent {\n    readonly agentId: string;\n    readonly model: ModelSelection | undefined;\n    readonly context?: SDKContextManager;\n    readonly providers?: SDKProvidersManager;\n    readonly skills?: SDKAgentSkills;\n    readonly plugins?: SDKAgentPlugins;\n    send(message: SDKUserMessage | string, options?: SendOptions): Promise<Run>;\n    generate<T extends ZodType>(message: SDKUserMessage | string, options: GenerateOptions<T>): Promise<GenerateRunResult<infer<T>>>;\n    close(): void;\n    reload(): Promise<void>;\n    dispose(): Promise<void>;\n    [Symbol.asyncDispose](): Promise<void>;\n    supports(operation: AgentOperation): boolean;\n    unsupportedReason(operation: AgentOperation): string | undefined;\n    listArtifacts(): Promise<SDKArtifact[]>;\n    downloadArtifact(path: string): Promise<Buffer>;\n    invalidateCache?(reason: string, options?: InvalidateCacheOptions): Promise<void>;\n    runUntil?(goal?: string, options?: GoalOptions): RunUntilIterator;\n    fork?(options: ForkOptions): Promise<ForkResult>;\n    runToCompletion?(message: string, options?: RunToCompletionOptions): Promise<RunToCompletionResult>;\n    streamToCompletion?(message: string, options?: RunToCompletionOptions): AsyncGenerator<SDKMessage, StreamToCompletionResult>;\n    memory?: AgentMemory;\n    usePersonality?(name: string, opts?: {\n        reset?: boolean;\n        save?: boolean;\n    }): Promise<null | PersonalityPreset>;\n}"
+        "declaration": "interface SDKAgent {\n    readonly agentId: string;\n    readonly name?: string | undefined;\n    readonly model: ModelSelection | undefined;\n    readonly context?: SDKContextManager;\n    readonly providers?: SDKProvidersManager;\n    readonly skills?: SDKAgentSkills;\n    readonly plugins?: SDKAgentPlugins;\n    send(message: SDKUserMessage | string, options?: SendOptions): Promise<Run>;\n    generate<T extends ZodType>(message: SDKUserMessage | string, options: GenerateOptions<T>): Promise<GenerateRunResult<infer<T>>>;\n    close(): void;\n    reload(): Promise<void>;\n    dispose(): Promise<void>;\n    [Symbol.asyncDispose](): Promise<void>;\n    supports(operation: AgentOperation): boolean;\n    unsupportedReason(operation: AgentOperation): string | undefined;\n    listArtifacts(): Promise<SDKArtifact[]>;\n    downloadArtifact(path: string): Promise<Buffer>;\n    invalidateCache?(reason: string, options?: InvalidateCacheOptions): Promise<void>;\n    runUntil?(goal?: string, options?: GoalOptions): RunUntilIterator;\n    fork?(options: ForkOptions): Promise<ForkResult>;\n    runToCompletion?(message: string, options?: RunToCompletionOptions): Promise<RunToCompletionResult>;\n    streamToCompletion?(message: string, options?: RunToCompletionOptions): AsyncGenerator<SDKMessage, StreamToCompletionResult>;\n    memory?: AgentMemory;\n    usePersonality?(name: string, opts?: {\n        reset?: boolean;\n        save?: boolean;\n    }): Promise<null | PersonalityPreset>;\n}"
       },
       "SDKAgentInfo": {
         "tier": "stable",
@@ -7637,7 +7697,7 @@
       },
       "ToolContext": {
         "tier": "stable",
-        "declaration": "interface ToolContext {\n    signal?: AbortSignal;\n}"
+        "declaration": "interface ToolContext {\n    signal?: AbortSignal;\n    context?: unknown;\n    threadId?: string;\n}"
       },
       "ToolContextMessage": {
         "tier": "stable",
@@ -8536,7 +8596,7 @@
       },
       "DefineToolSpec": {
         "tier": "stable",
-        "declaration": "interface DefineToolSpec<T extends ZodType, O extends ZodType = never> {\n    name: string;\n    description: string;\n    inputSchema: T;\n    outputSchema?: O;\n    handler: (input: infer<T>, ctx?: {\n        context?: unknown;\n        signal?: AbortSignal;\n        threadId?: string;\n    }) => Promise<ToolHandlerReturn<O>> | ToolHandlerReturn<O>;\n    toModelOutput?: (output: ToolHandlerReturn<O>) => string | ToolResultContentBlock[];\n    sanitize?: boolean | SanitizeOptions;\n}"
+        "declaration": "interface DefineToolSpec<T extends ZodType, O extends ZodType = never> {\n    name: string;\n    description: string;\n    inputSchema: T;\n    outputSchema?: O;\n    handler: (input: infer<T>, ctx?: ToolContext) => Promise<ToolHandlerReturn<O>> | ToolHandlerReturn<O>;\n    toModelOutput?: (output: ToolHandlerReturn<O>) => string | ToolResultContentBlock[];\n    sanitize?: boolean | SanitizeOptions;\n}"
       },
       "DiagnosticsSink": {
         "tier": "stable",
@@ -8580,7 +8640,7 @@
       },
       "ErrorMetadata": {
         "tier": "stable",
-        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n}"
+        "declaration": "interface ErrorMetadata {\n    provider: string;\n    endpoint: string;\n    code: ErrorCode;\n    statusCode?: number;\n    retryAfter?: number;\n    raw?: unknown;\n    providerCode?: string;\n    requestId?: string;\n}"
       },
       "EventBus": {
         "tier": "stable",
@@ -8856,7 +8916,7 @@
       },
       "McpOAuthConfig": {
         "tier": "stable",
-        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
+        "declaration": "interface McpOAuthConfig {\n    authorizationEndpoint?: string;\n    tokenEndpoint?: string;\n    resource?: string;\n    redirectMode: \"localhost\" | \"manual\";\n    onAuthorizationUrl?: (url: string) => Promise<void> | void;\n    localhostPort?: number;\n    timeoutMs?: number;\n}"
       },
       "McpServerConfig": {
         "tier": "stable",
@@ -8996,7 +9056,7 @@
       },
       "MigrateOptions": {
         "tier": "stable",
-        "declaration": "interface MigrateOptions {\n    cwd: string;\n    dryRun?: boolean;\n    batchSize?: number;\n    logger?: (msg: string) => void;\n}"
+        "declaration": "interface MigrateOptions {\n    cwd: string;\n    embedding?: OpenMemoryIndexOptions[\"embedding\"];\n    dryRun?: boolean;\n    batchSize?: number;\n    logger?: (msg: string) => void;\n}"
       },
       "MigrateResult": {
         "tier": "stable",
@@ -9176,7 +9236,7 @@
       },
       "Processor": {
         "tier": "stable",
-        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
+        "declaration": "interface Processor {\n    id: string;\n    processInput?(ctx: InputProcessorContext): Promise<string | void> | string | void;\n    processOutput?(ctx: OutputProcessorContext): Promise<string | void> | string | void;\n    processRequest?(ctx: RequestProcessorContext): ProcessedRequestParts | Promise<ProcessedRequestParts | undefined> | undefined;\n    onViolation?(violation: ProcessorViolation): void;\n}"
       },
       "ProcessorControls": {
         "tier": "stable",
@@ -9392,7 +9452,7 @@
       },
       "SDKAgent": {
         "tier": "stable",
-        "declaration": "interface SDKAgent {\n    readonly agentId: string;\n    readonly model: ModelSelection | undefined;\n    readonly context?: SDKContextManager;\n    readonly providers?: SDKProvidersManager;\n    readonly skills?: SDKAgentSkills;\n    readonly plugins?: SDKAgentPlugins;\n    send(message: SDKUserMessage | string, options?: SendOptions): Promise<Run>;\n    generate<T extends ZodType>(message: SDKUserMessage | string, options: GenerateOptions<T>): Promise<GenerateRunResult<infer<T>>>;\n    close(): void;\n    reload(): Promise<void>;\n    dispose(): Promise<void>;\n    [Symbol.asyncDispose](): Promise<void>;\n    supports(operation: AgentOperation): boolean;\n    unsupportedReason(operation: AgentOperation): string | undefined;\n    listArtifacts(): Promise<SDKArtifact[]>;\n    downloadArtifact(path: string): Promise<Buffer>;\n    invalidateCache?(reason: string, options?: InvalidateCacheOptions): Promise<void>;\n    runUntil?(goal?: string, options?: GoalOptions): RunUntilIterator;\n    fork?(options: ForkOptions): Promise<ForkResult>;\n    runToCompletion?(message: string, options?: RunToCompletionOptions): Promise<RunToCompletionResult>;\n    streamToCompletion?(message: string, options?: RunToCompletionOptions): AsyncGenerator<SDKMessage, StreamToCompletionResult>;\n    memory?: AgentMemory;\n    usePersonality?(name: string, opts?: {\n        reset?: boolean;\n        save?: boolean;\n    }): Promise<null | PersonalityPreset>;\n}"
+        "declaration": "interface SDKAgent {\n    readonly agentId: string;\n    readonly name?: string | undefined;\n    readonly model: ModelSelection | undefined;\n    readonly context?: SDKContextManager;\n    readonly providers?: SDKProvidersManager;\n    readonly skills?: SDKAgentSkills;\n    readonly plugins?: SDKAgentPlugins;\n    send(message: SDKUserMessage | string, options?: SendOptions): Promise<Run>;\n    generate<T extends ZodType>(message: SDKUserMessage | string, options: GenerateOptions<T>): Promise<GenerateRunResult<infer<T>>>;\n    close(): void;\n    reload(): Promise<void>;\n    dispose(): Promise<void>;\n    [Symbol.asyncDispose](): Promise<void>;\n    supports(operation: AgentOperation): boolean;\n    unsupportedReason(operation: AgentOperation): string | undefined;\n    listArtifacts(): Promise<SDKArtifact[]>;\n    downloadArtifact(path: string): Promise<Buffer>;\n    invalidateCache?(reason: string, options?: InvalidateCacheOptions): Promise<void>;\n    runUntil?(goal?: string, options?: GoalOptions): RunUntilIterator;\n    fork?(options: ForkOptions): Promise<ForkResult>;\n    runToCompletion?(message: string, options?: RunToCompletionOptions): Promise<RunToCompletionResult>;\n    streamToCompletion?(message: string, options?: RunToCompletionOptions): AsyncGenerator<SDKMessage, StreamToCompletionResult>;\n    memory?: AgentMemory;\n    usePersonality?(name: string, opts?: {\n        reset?: boolean;\n        save?: boolean;\n    }): Promise<null | PersonalityPreset>;\n}"
       },
       "SDKAgentInfo": {
         "tier": "stable",
@@ -9848,7 +9908,7 @@
       },
       "ToolContext": {
         "tier": "stable",
-        "declaration": "interface ToolContext {\n    signal?: AbortSignal;\n}"
+        "declaration": "interface ToolContext {\n    signal?: AbortSignal;\n    context?: unknown;\n    threadId?: string;\n}"
       },
       "ToolContextMessage": {
         "tier": "stable",

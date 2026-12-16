@@ -8,16 +8,7 @@
  * each descriptor, registers in {@link SubscriptionRuntime}, attaches Node
  * `http.Server` upgrade listener + `/api/subscriptions/{name}` SSE handler.
  *
- * Cross-repo: SDK ships these primitives. loopzero-side Vite plugin + dev
- * server wiring lands in a sibling loopzero task (cross-repo follow-up
- * documented in EC-7 of the plan).
- *
- * Claim written 2026-06-04 (f8df6284) and NOT re-verified since: whether the sibling task has
- * landed is a fact about another repository, and nobody checked it from here. Re-read EC-7 before
- * trusting this paragraph — a cross-repo "lands soon" is the shape most likely to outlive its own
- * truth, because the person who lands it is not the person reading this.
- *
- * Internal module, not part of the public API.
+ * Published through `loopzero-sdk/subscription/server` (`../server.ts`).
  */
 
 import { randomUUID } from "node:crypto";
@@ -37,7 +28,8 @@ import { createNodeWsAdapter } from "./ws-adapter-node.js";
 /**
  * Manifest entry shape emitted by the scanner.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export interface SubscriptionManifestEntry {
   /** Subscription name (slug derived from file path OR explicit descriptor.name). */
@@ -51,7 +43,8 @@ export interface SubscriptionManifestEntry {
 /**
  * Manifest emitted at `.loopscale/subscriptions.json`.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export interface SubscriptionManifest {
   readonly version: 1;
@@ -61,7 +54,8 @@ export interface SubscriptionManifest {
 /**
  * Options for {@link scanSubscriptions}.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export interface ScanOptions {
   /** Root directory containing `app/subscriptions/`. */
@@ -74,7 +68,8 @@ export interface ScanOptions {
  * Scan `appDir/app/subscriptions/**\/*.ts` for subscription descriptors.
  * Writes manifest to `outFile`. Returns manifest + count.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export async function scanSubscriptions(
   opts: ScanOptions,
@@ -140,32 +135,36 @@ async function walkTsFiles(dir: string): Promise<string[]> {
 /**
  * Options accepted by {@link mountSubscriptions}.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export interface MountOptions {
-  /** Pre-loaded manifest (or path to manifest JSON). */
-  readonly manifest: SubscriptionManifest | string;
-  /** Base dir to resolve manifest entry `path` against. */
-  readonly appDir: string;
-  /** Existing runtime (optional; created if absent). */
-  readonly runtime?: SubscriptionRuntime;
+  /** A manifest from {@link scanSubscriptions}, or the path of its JSON file. */
+  readonly manifest?: SubscriptionManifest | string;
+  /** The directory the manifest's entry paths are relative to. Required with `manifest`. */
+  readonly appDir?: string;
+  /** Descriptors to serve by name, beside or in place of a manifest. */
+  // biome-ignore lint/suspicious/noExplicitAny: descriptors of any input and output type are served by name
+  readonly subscriptions?: Readonly<Record<string, SubscriptionDescriptor<any, any>>>;
 }
 
 /**
  * Mount subscriptions: load manifest, dynamic-import each descriptor file,
  * register in the runtime, return handlers wired for the http server.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export async function mountSubscriptions(opts: MountOptions): Promise<MountedSubscriptions> {
-  const manifest =
-    typeof opts.manifest === "string"
-      ? (JSON.parse(await fs.readFile(opts.manifest, "utf-8")) as SubscriptionManifest)
-      : opts.manifest;
-  const runtime = opts.runtime ?? new SubscriptionRuntime();
+  const runtime = new SubscriptionRuntime();
   const loaded: string[] = [];
-  for (const entry of manifest.subscriptions) {
-    const full = path.join(opts.appDir, entry.path);
+  for (const [name, descriptor] of Object.entries(opts.subscriptions ?? {})) {
+    runtime.register(name, descriptor);
+    loaded.push(name);
+  }
+  const manifest = await readManifest(opts);
+  for (const entry of manifest?.subscriptions ?? []) {
+    const full = path.join(opts.appDir as string, entry.path);
     const mod = (await import(pathToFileURL(full).href)) as Record<string, unknown>;
     const descriptor = mod[entry.exportName];
     if (descriptor === undefined || !isSubscriptionDescriptor(descriptor)) {
@@ -179,7 +178,6 @@ export async function mountSubscriptions(opts: MountOptions): Promise<MountedSub
   }
   const wsAdapter = createNodeWsAdapter();
   return {
-    runtime,
     loaded,
     handleSseRequest: (req, res) => handleSseRequest(runtime, req, res),
     handleWsUpgrade: async (req, socket, head) => {
@@ -197,15 +195,30 @@ export async function mountSubscriptions(opts: MountOptions): Promise<MountedSub
 /**
  * Returned by {@link mountSubscriptions}.
  *
- * @internal
+ * @experimental
+ * @public
  */
 export interface MountedSubscriptions {
-  readonly runtime: SubscriptionRuntime;
+  /** The names served, from `subscriptions` first and then from the manifest. */
   readonly loaded: ReadonlyArray<string>;
   /** Wire as http server `request` listener for `/api/subscriptions/*`. */
   handleSseRequest: (req: unknown, res: unknown) => Promise<void>;
   /** Wire as http server `upgrade` listener. */
   handleWsUpgrade: (req: unknown, socket: unknown, head: unknown) => Promise<void>;
+}
+
+async function readManifest(opts: MountOptions): Promise<SubscriptionManifest | undefined> {
+  if (opts.manifest === undefined) return undefined;
+  if (opts.appDir === undefined) {
+    throw new SubscriptionError(
+      "mountSubscriptions needs `appDir` to resolve the manifest's paths",
+      {
+        code: "subscription_app_dir_missing",
+      },
+    );
+  }
+  if (typeof opts.manifest !== "string") return opts.manifest;
+  return JSON.parse(await fs.readFile(opts.manifest, "utf-8")) as SubscriptionManifest;
 }
 
 function isSubscriptionDescriptor(value: unknown): boolean {

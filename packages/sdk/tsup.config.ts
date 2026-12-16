@@ -44,6 +44,7 @@ export default defineConfig({
     "server/auth/index": "src/server/auth/index.ts",
     "server/errors-envelope": "src/server/errors-envelope.ts",
     "subscription/index": "src/subscription/index.ts",
+    "subscription/server": "src/subscription/server.ts",
     // Public tool-input sanitization primitive — leaf module (zod type-only + node:module +
     // lazy jsonrepair); DTS via tsc (tsconfig.tools-dts.json), mirrors the subscription pattern.
     "sanitize/index": "src/sanitize/index.ts",

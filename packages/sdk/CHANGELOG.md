@@ -331,6 +331,7 @@
 
 ### Added
 
+- `loopzero-sdk/subscription/server` publishes `scanSubscriptions` and `mountSubscriptions`, experimental. `mountSubscriptions` takes a scanned manifest, descriptors by name, or both, and returns the Server-Sent Events `request` handler and the WebSocket `upgrade` handler for a Node `http.Server`. The changelog had announced both while they were internal ([#86](https://github.com/getloopscale/loopzero-sdk/issues/86)).
 - `post_assistant_reply` and `on_session_end` hooks receive the run's `usage` and `cost`, as `RunResult` reports them, so an app can record what a run the framework started for it cost (getloopscale/loopzero#25).
 - `CustomTool.endsRun`: the first successful call of a tool marked with it ends the run as `finished`, with the tool's text as the result, so a model that keeps calling a submit tool cannot run the iteration budget out; a failed call lets the model try again (getloopscale/loopzero#28).
 - An OAuth credential without a refresh token can be stored: `refresh` is optional on `StoredOAuthCredential` and `OAuthTokens`, an empty one is stored as absent, and once such a credential expires `ensureFreshCredential` throws `AuthCallbackError` code `oauth_refresh_token_missing` without calling the token endpoint (getloopscale/loopzero#26).
