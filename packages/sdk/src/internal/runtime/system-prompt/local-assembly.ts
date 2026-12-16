@@ -182,6 +182,11 @@ export interface AssemblyRequest {
   readonly activeMemorySummary: string | undefined;
   /** T3 — the per-send in-scope file set that activates path-scoped rules. */
   readonly contextPaths?: readonly string[] | undefined;
+  /**
+   * This send's skills, already resolved for the custom `systemPrompt` function, so the resolver
+   * runs once and the prompt function and the `<skills>` block see the same list.
+   */
+  readonly resolvedSkills?: ResolvedSendSkills | undefined;
 }
 
 export async function buildAssemblyContext({
@@ -191,11 +196,12 @@ export async function buildAssemblyContext({
   memoryFacts,
   activeMemorySummary,
   contextPaths,
+  resolvedSkills,
 }: AssemblyRequest): Promise<PreparedAssembly> {
   // SE22 — resolve skills ONCE per send; the resolver (if any) runs here, before
   // assembly. `buildSystemPromptContext` receives the resolved manager so the
   // <skills> block reflects the per-send resolution.
-  const resolved = await resolveSendSkills(inputs, userText, memoryFacts);
+  const resolved = resolvedSkills ?? (await resolveSendSkills(inputs, userText, memoryFacts));
   const baseCtx = await buildSystemPromptContext(inputs, userText, memoryFacts, resolved.manager);
   const disclosed = await discloseSkills(resolved, baseCtx.skills);
   const assemblyCtx: SystemPromptAssemblyContext = {

@@ -48,6 +48,8 @@ import {
   assembleSendPrompt,
   buildSystemPromptContext as buildSystemPromptContextHelper,
   type LocalAssemblyInputs,
+  type ResolvedSendSkills,
+  resolveSendSkills,
 } from "../runtime/system-prompt/local-assembly.js";
 import { SystemPromptPipeline } from "../runtime/system-prompt/pipeline.js";
 import { resolveSystemPromptForSend } from "../runtime/system-prompt/system-prompt.js";
@@ -510,7 +512,8 @@ export class LocalAgent implements SDKAgent {
         telemetry: this._telemetry,
         lifecycleAbortController: this.lifecycleAbortController,
         runPreHook: (ut) => this.runPreHook(ut),
-        resolveSystemPromptForSend: (ut, o, mf) => this.resolveSystemPrompt(ut, o, mf),
+        resolveSendSkills: (ut, mf) => resolveSendSkills(this.assemblyInputs(), ut, mf),
+        resolveSystemPromptForSend: (ut, o, mf, sk) => this.resolveSystemPrompt(ut, o, mf, sk),
         assembleSystemPromptForSend: (request) =>
           assembleSendPrompt({ ...request, inputs: this.assemblyInputs() }),
         dispatchRun: (args) => this.dispatchRun(args),
@@ -538,11 +541,18 @@ export class LocalAgent implements SDKAgent {
     userText: string,
     options: SendOptions,
     memoryFacts: ReadonlyArray<MemoryFact>,
+    skills: ResolvedSendSkills,
   ): Promise<string | undefined> {
     const base = await resolveSystemPromptForSend(
       this.options.systemPrompt,
       options.systemPrompt,
-      () => buildSystemPromptContextHelper(this.assemblyInputs(), userText, memoryFacts),
+      () =>
+        buildSystemPromptContextHelper(
+          this.assemblyInputs(),
+          userText,
+          memoryFacts,
+          skills.manager,
+        ),
     );
     this.personalityRegistry = await ensurePersonalityRegistryIfNeeded({
       agentId: this.agentId,

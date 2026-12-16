@@ -27,6 +27,7 @@ import { normalizeModel } from "../runtime/model-selection.js";
 import { runInputProcessors } from "../runtime/processors/run-processors.js";
 import { createTripwireRun } from "../runtime/processors/tripwire-run.js";
 import { wrapRunWithOutputProcessors } from "../runtime/processors/wrap-output-run.js";
+import type { ResolvedSendSkills } from "../runtime/system-prompt/local-assembly.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
 import { validateSendOptions } from "../runtime/validation/validate-agent-options.js";
 import {
@@ -76,10 +77,17 @@ export interface SendLockedInputs {
   telemetry: TelemetryHandle;
   lifecycleAbortController: AbortController;
   runPreHook: (userText: string) => Promise<void>;
+  /** This send's skills: the static settings, or what a `skills` resolver answers for this send. */
+  resolveSendSkills: (
+    userText: string,
+    memoryFacts: ReadonlyArray<MemoryFact>,
+  ) => Promise<ResolvedSendSkills>;
+  /** `skills` is this send's resolution, so a custom prompt function lists only enabled skills. */
   resolveSystemPromptForSend: (
     userText: string,
     options: SendOptions,
     memoryFacts: ReadonlyArray<MemoryFact>,
+    skills: ResolvedSendSkills,
   ) => Promise<string | undefined>;
   /** The system prompt and the skill tools (`skills.search`) for one send, from one skills resolution. */
   assembleSystemPromptForSend: (
@@ -101,6 +109,7 @@ export interface SendAssemblyRequest {
   readonly memoryFacts: ReadonlyArray<MemoryFact>;
   readonly activeMemorySummary: string | undefined;
   readonly contextPaths: readonly string[] | undefined;
+  readonly resolvedSkills: ResolvedSendSkills;
 }
 
 /**
@@ -302,8 +311,17 @@ export async function executeSendLocked(
   const activeMemorySummary = undefined;
   const effectiveMemoryProvider =
     inputs.options.memoryProvider ?? inputs.defaultMemoryProviderForLoop;
-  const baseSystemPrompt = await inputs.resolveSystemPromptForSend(userText, options, memoryFacts);
+  // Resolved once and shared: the custom prompt function and the `<skills>` block must agree on
+  // which skills exist, or a resolver's exclusions leak through `ctx.skills`.
+  const sendSkills = await inputs.resolveSendSkills(userText, memoryFacts);
+  const baseSystemPrompt = await inputs.resolveSystemPromptForSend(
+    userText,
+    options,
+    memoryFacts,
+    sendSkills,
+  );
   const assembled = await inputs.assembleSystemPromptForSend({
+    resolvedSkills: sendSkills,
     userText,
     baseSystemPrompt,
     memoryFacts,

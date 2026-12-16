@@ -149,6 +149,8 @@ function build(overrides: Partial<SendLockedInputs> = {}): {
       rec.order.push("runPreHook");
       return Promise.resolve();
     },
+    resolveSendSkills: () =>
+      Promise.resolve({ manager: undefined, autoInject: true, search: undefined }),
     resolveSystemPromptForSend: () => Promise.resolve("BASE"),
     assembleSystemPromptForSend: ({ userText, baseSystemPrompt }) => {
       rec.assembled.push({ base: baseSystemPrompt, userText });
