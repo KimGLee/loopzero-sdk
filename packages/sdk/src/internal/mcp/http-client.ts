@@ -63,7 +63,12 @@ export class HttpMcpClient extends BaseMcpClient<HttpLink> {
     const { auth, headers } = this.config as McpHttpServerConfig;
     const bearer =
       auth?.oauth === undefined ? undefined : await resolveBearer(this.name, auth, this.url);
-    return { ...(bearer === undefined ? {} : { authorization: bearer }), ...headers };
+    // Merged through `Headers` so a configured `Authorization` replaces the bearer whatever its
+    // case. A plain spread kept both keys, and the notification GET, which spreads this record into
+    // its own headers, sent the two values joined.
+    const merged = new Headers(bearer === undefined ? {} : { authorization: bearer });
+    for (const [name, value] of Object.entries(headers ?? {})) merged.set(name, value);
+    return Object.fromEntries(merged);
   }
 
   private async streamHeaders(): Promise<Record<string, string>> {
