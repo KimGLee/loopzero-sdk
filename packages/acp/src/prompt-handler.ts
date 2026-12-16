@@ -13,6 +13,7 @@ import type { RunLike } from "loopzero-sdk";
 import { ACP_ERR, type AcpError } from "./lifecycle.js";
 import { installPermissionPlugin } from "./permission-plugin.js";
 import { extractPrompt } from "./prompt-extract.js";
+import { runInSession } from "./session-scope.js";
 import { type AcpSession, armTurn, type SessionStore } from "./session-store.js";
 import { translateStream } from "./translator.js";
 import type { PermissionMode } from "./types.js";
@@ -122,7 +123,10 @@ async function runPrompt(
   // #349 — a fresh abort scope per turn. Both the send and the translator read THIS signal, so a
   // cancel of an earlier turn cannot reach into this one.
   const signal = armTurn(session);
-  const run: RunLike = await session.agent.send(text, { signal });
+  // The run's tool calls inherit this session's scope, so only this session's veto asks about them.
+  const run: RunLike = await runInSession(params.sessionId, () =>
+    session.agent.send(text, { signal }),
+  );
   try {
     await translateStream({
       messages: run.stream(),

@@ -19,6 +19,7 @@
 import { randomUUID } from "node:crypto";
 import type * as acp from "@agentclientprotocol/sdk";
 import { type AgentLike, ConfigurationError, Plugin } from "loopzero-sdk";
+import { belongsToAnotherSession } from "./session-scope.js";
 import { toolKind } from "./translator.js";
 import type { PermissionMode } from "./types.js";
 
@@ -137,6 +138,9 @@ export async function installPermissionPlugin(
     register(ctx) {
       ctx.on("pre_tool_call", async (rawCtx) => {
         const event = rawCtx as { name: string; args: Record<string, unknown> };
+        // The agent may serve other sessions too; their prompts are gated by their own veto, and
+        // this session's client has no say over them.
+        if (belongsToAnotherSession(args.sessionId)) return undefined;
         if (args.mode === "deny") {
           return { block: true, message: "denied (permissionDefault=deny)" };
         }
