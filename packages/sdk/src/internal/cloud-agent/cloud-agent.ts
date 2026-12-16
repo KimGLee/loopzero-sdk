@@ -36,8 +36,10 @@ import {
 } from "../runtime/registry/agent-registry.js";
 import { resolveSystemPromptForSend } from "../runtime/system-prompt/system-prompt.js";
 import { PathTraversalError, validateArtifactPath } from "../security/path-guard.js";
+import { createTelemetry, type TelemetryHandle } from "../telemetry/tracer.js";
 import { serializeCloudAgentConfig } from "./cloud-config-serializer.js";
 import { createCloudRun } from "./cloud-run.js";
+import { CloudSendSpan } from "./cloud-send-span.js";
 import { createRealCloudRun } from "./real-cloud-run.js";
 import type { CloudAgentPayload } from "./types.js";
 
@@ -89,6 +91,7 @@ export class CloudAgent implements SDKAgent {
   private readonly options: AgentOptions;
   /** Idempotency guard for dispose() (EC-3). */
   private disposed = false;
+  private readonly telemetry: TelemetryHandle;
 
   constructor(options: AgentOptions, providedAgentId?: string) {
     this.agentId = providedAgentId ?? options.agentId ?? generateCloudAgentId();
@@ -96,6 +99,7 @@ export class CloudAgent implements SDKAgent {
     this.model = normalizeModel(options.model);
     this.options = options;
     this.cloudPayload = serializeCloudAgentConfig({ ...options, agentId: this.agentId });
+    this.telemetry = createTelemetry(options.telemetry);
 
     const repoUrls = (options.cloud?.repos ?? []).map((repo) => repo.url);
     registerAgent({
@@ -174,15 +178,18 @@ export class CloudAgent implements SDKAgent {
     }
     // ADR D19: same per-agent send mutex as LocalAgent. Holds until the run
     // completes so concurrent sends to the same agentId serialize end-to-end.
+    const sendSpan = new CloudSendSpan(this.telemetry, this.agentId, this.model?.id);
     return new Promise<Run>((resolve, reject) => {
       void withCwdMutex(`agent-send:${this.agentId}`, async () => {
         let run: Run;
         try {
           run = await this.sendLocked(message, options);
         } catch (err) {
+          sendSpan.fail(err);
           reject(err);
           return;
         }
+        sendSpan.endWith(readRunResolving(run));
         resolve(this.options.throwOnError === true ? wrapRunWithThrowOnError(run) : run);
         // T1.10 — bound the mutex hold on run.wait() so a hanging cloud
         // run (pre-release runtime is unreliable) doesn't block all
