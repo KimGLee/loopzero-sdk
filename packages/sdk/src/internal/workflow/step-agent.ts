@@ -44,9 +44,7 @@ function watchAbort(
 
 function resultText(result: { status: string; result?: string }): string {
   if (result.status === "finished") return result.result ?? "";
-  if (result.status === "error") {
-    throw (result as { error?: Error }).error ?? new Error("agent.send errored");
-  }
+  if (result.status === "error") throw runError((result as { error?: unknown }).error);
   throw new Error(`Unexpected agent status: ${result.status}`);
 }
 
@@ -201,4 +199,16 @@ export async function runAgentStep(
   } catch (err) {
     return errorResult(err, step, startedAt, ctx.signal);
   }
+}
+
+/**
+ * The error of a failed run, as an `Error`. A run reports a plain `RunErrorDetail`, and the step
+ * result flattened that to "[object Object]", losing the provider's message.
+ */
+function runError(detail: unknown): Error {
+  if (detail instanceof Error) return detail;
+  const { message, code } = (detail ?? {}) as { message?: unknown; code?: unknown };
+  const error = new Error(typeof message === "string" ? message : "agent.send errored");
+  if (typeof code === "string") Object.assign(error, { code });
+  return error;
 }

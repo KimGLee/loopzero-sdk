@@ -15,6 +15,7 @@
  * override lets a host inject a refresh-aware fetch (dynamic `ChatGPT-Account-Id` / `session-id`, mid-turn
  * token refresh) — mirroring `OpenAIClient`.
  */
+
 import { netOfCache } from "../budget/normalize-usage.js";
 import { mapOpenAICompatibleError } from "../error-mappers/openai-compatible.js";
 import { boundFetch } from "../runtime-fetch.js";
@@ -28,6 +29,7 @@ import {
 import { refuseUnsupportedServiceTier } from "./service-tier.js";
 import { parseSseStream, withResponseHeadersTimeout } from "./sse.js";
 import { describeMcpResultImages, toStringToolResultContent } from "./tool-result-content.js";
+import { wrapTransportError } from "./transport-error.js";
 import type {
   LlmClient,
   LlmEvent,
@@ -510,6 +512,14 @@ export class ResponsesApiClient implements LlmClient {
 
   /** Issues the streaming request. Separated so `stream()` reads as fetch → check → consume. */
   private async post(request: LlmRequest, signal: AbortSignal): Promise<Response> {
+    try {
+      return await this.send(request, signal);
+    } catch (err) {
+      throw wrapTransportError(err, { providerId: this.name, endpoint: "/responses" });
+    }
+  }
+
+  private async send(request: LlmRequest, signal: AbortSignal): Promise<Response> {
     return await this.fetchImpl(`${this.baseUrl}/responses`, {
       method: "POST",
       signal,

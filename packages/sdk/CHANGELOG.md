@@ -370,6 +370,11 @@
 
 ### Fixed
 
+- Memory with embeddings works on the built-in `node:sqlite` driver: the database opens with extension loading allowed, so `sqlite-vec` loads and `memory_search` and `memory_get` are registered. Without `better-sqlite3`, both tools were silently left out ([#72](https://github.com/getloopscale/loopzero-sdk/issues/72)).
+- `Agent.create` accepts a provider plugin with `authType: "none"` without a caller key. The key check ran before the plugin's profile was registered and refused it with `missing_api_key` ([#83](https://github.com/getloopscale/loopzero-sdk/issues/83)).
+- A failed agent step in a `Workflow` or a `Squad` keeps the provider's error message in `StepResult.error`. It read `[object Object]` ([#85](https://github.com/getloopscale/loopzero-sdk/issues/85)).
+- A refused connection to Bedrock, Vertex Anthropic or the Responses API is a `NetworkError` with code `transport_failure`, so `isTransientError` says so and the request is retried. It was an `UnknownAgentError` without a code ([#87](https://github.com/getloopscale/loopzero-sdk/issues/87)).
+- `LocalFilesystem.writeFile` runs one write per path at a time, so of two writes holding the same `expectedMtime` one lands and the other throws `StaleFileError`. Both used to succeed and one change was lost ([#93](https://github.com/getloopscale/loopzero-sdk/issues/93)).
 - `Agent.get` and `Agent.list` report a local agent created with a custom `agentId` as local, with its `cwd`. An id without the `agent-` prefix was reported as cloud ([#64](https://github.com/getloopscale/loopzero-sdk/issues/64)).
 - A cloud run keeps the `git` branches and pull requests of the server's `result` event on `run.git` and on the result of `wait()`. They were dropped ([#68](https://github.com/getloopscale/loopzero-sdk/issues/68)).
 - A fallback provider receives the model id its own API expects: OpenAI gets `gpt-4o-mini` after OpenRouter took `openai/gpt-4o-mini`. Every fallback got the primary's id and refused it ([#74](https://github.com/getloopscale/loopzero-sdk/issues/74)).

@@ -181,13 +181,16 @@ async function loadDriver<T extends ResilientSqliteDb>(filePath: string): Promis
       ))) as {
       DatabaseSync: new (
         path: string,
+        options?: { allowExtension?: boolean },
       ) => {
         prepare(sql: string): unknown;
         exec(sql: string): void;
         close(): void;
       };
     };
-    return adaptNodeSqlite(new mod.DatabaseSync(filePath)) as T;
+    // `allowExtension`: Node refuses `loadExtension` without it, and the memory index loads
+    // `sqlite-vec` through that call when embeddings are on.
+    return adaptNodeSqlite(new mod.DatabaseSync(filePath, { allowExtension: true })) as T;
   } catch (nodeSqliteCause) {
     const b =
       betterSqliteCause instanceof Error ? betterSqliteCause.message : String(betterSqliteCause);

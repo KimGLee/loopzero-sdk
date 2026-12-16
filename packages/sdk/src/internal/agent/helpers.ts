@@ -33,6 +33,7 @@ import type {
 } from "../../types/agent.js";
 import { presentProviderCredentialEnvVars } from "../auth/credential-availability.js";
 import { getConfiguredBaseUrl } from "../base-url.js";
+import { extractCodePlugins } from "../plugins/plugin-guards.js";
 
 // ───── agent creation helpers ─────────────────────────────────────────
 
@@ -216,9 +217,18 @@ function missingApiKeyMessage(): string {
  * keyless" for a name we do not know would turn every mistyped prefix into a silent free pass, and
  * the failure would surface as a 401 from wherever the request happened to land.
  */
-function providerNeedsCallerKey(provider: string | undefined): boolean {
+function providerNeedsCallerKey(
+  provider: string | undefined,
+  plugins: AgentOptions["plugins"],
+): boolean {
   if (provider === undefined) return true;
-  const profile = getProviderProfile(provider);
+  // A provider plugin of this create counts before the registry: the run registers it only at its
+  // first send, which is after this check, so a keyless plugin was refused here.
+  const fromPlugin = extractCodePlugins(plugins).find(
+    (plugin) => plugin.kind === "model-provider" && plugin.profile.name.toLowerCase() === provider,
+  );
+  const profile =
+    fromPlugin?.kind === "model-provider" ? fromPlugin.profile : getProviderProfile(provider);
   if (profile === undefined) return true;
   return profile.authType === "api_key";
 }
@@ -246,7 +256,7 @@ async function createLocalAgent(options: AgentOptions): Promise<SDKAgent> {
     // loopzero#501 — this gate used to run BEFORE the provider was resolved, so a provider declaring
     // `authType: "none"` was refused for lacking a credential it does not use. The descriptor that
     // says so was read two lines below the `throw` that guaranteed we never got there.
-    if (providerNeedsCallerKey(provider)) {
+    if (providerNeedsCallerKey(provider, options.plugins)) {
       throw new AuthenticationError(missingApiKeyMessage(), { code: "missing_api_key" });
     }
   } else {

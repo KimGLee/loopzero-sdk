@@ -1,4 +1,4 @@
-import { writeFile as fsWriteFile, mkdtemp, rm, symlink } from "node:fs/promises";
+import { writeFile as fsWriteFile, mkdtemp, rm, symlink, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -100,6 +100,23 @@ describe("SE31 — LocalFilesystem backend", () => {
     ).rejects.toBeInstanceOf(StaleFileError);
     // the failed write did NOT clobber
     expect(await fs.readFile("doc.txt")).toBe("v2");
+  });
+
+  it("of two writes holding the same expectedMtime, one lands and one is stale", async () => {
+    const fs = new LocalFilesystem({ basePath: base });
+    await fs.writeFile("shared.txt", "v1");
+    const old = new Date("2020-01-01T00:00:00Z");
+    await utimes(join(base, "shared.txt"), old, old);
+    const { mtimeMs } = await fs.stat("shared.txt");
+
+    const outcomes = await Promise.allSettled([
+      fs.writeFile("shared.txt", "mine", { expectedMtime: mtimeMs }),
+      fs.writeFile("shared.txt", "theirs", { expectedMtime: mtimeMs }),
+    ]);
+
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(["fulfilled", "rejected"]);
+    expect((outcomes[1] as PromiseRejectedResult).reason).toBeInstanceOf(StaleFileError);
+    expect(await fs.readFile("shared.txt")).toBe("mine");
   });
 
   it("writeFile with expectedMtime on a NEW file is allowed (nothing to be stale)", async () => {

@@ -89,6 +89,7 @@ export class VertexAnthropicClient implements LlmClient {
     const url = `${baseUrl}${endpoint}`;
 
     const response = await postAnthropicRequest({
+      providerId: this.name,
       fetchImpl: this.fetchImpl,
       url,
       token: accessToken,

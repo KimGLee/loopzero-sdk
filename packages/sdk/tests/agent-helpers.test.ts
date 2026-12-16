@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AuthenticationError, ConfigurationError } from "../src/errors.js";
-import { Agent } from "../src/index.js";
+import { Agent, Provider } from "../src/index.js";
 import { API_KEY_ENV_VAR } from "../src/internal/env.js";
 import {
   clearAgentRegistry,
@@ -77,6 +77,24 @@ describe("agent-helpers.ts — create-time refusals", () => {
   it("test_a_local_agent_on_an_oauth_device_code_provider_is_built_without_a_static_key", async () => {
     const agent = await Agent.create({ model: { id: "openai-chatgpt/gpt-5" }, local: { cwd } });
     expect(agent).toBeDefined();
+  });
+
+  it("test_a_local_agent_on_a_keyless_provider_plugin_is_built_without_a_key", async () => {
+    const own = Provider.create({
+      name: "own-endpoint",
+      apiMode: "chat_completions",
+      authType: "none",
+      envVars: [],
+      baseUrl: "http://127.0.0.1:9/v1",
+      fallbackModels: [],
+    });
+    const agent = await Agent.create({
+      model: { id: "own-endpoint/some-model" },
+      plugins: [own],
+      local: { cwd },
+    });
+    expect(agent).toBeDefined();
+    await agent.dispose();
   });
 
   it("test_a_local_agent_on_an_unregistered_provider_prefix_is_still_refused_without_a_key", async () => {

@@ -81,6 +81,30 @@ export class LocalFilesystem extends FilesystemBackend {
     // report the security error, not the read-only one — fail-clear).
     const abs = this.resolve(path);
     this.assertWritable();
+    // One write per path at a time: two writers holding the same `expectedMtime` both passed the
+    // check before either wrote, and the second silently replaced the first.
+    const previous = this.writing.get(abs) ?? Promise.resolve();
+    const mine = previous.then(() => this.writeChecked(path, abs, content, opts));
+    const settled = mine.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.writing.set(abs, settled);
+    try {
+      return await mine;
+    } finally {
+      if (this.writing.get(abs) === settled) this.writing.delete(abs);
+    }
+  }
+
+  private readonly writing = new Map<string, Promise<void>>();
+
+  private async writeChecked(
+    path: string,
+    abs: string,
+    content: string,
+    opts: WriteFileOptions | undefined,
+  ): Promise<FileStat> {
     // SE32 — stale-write guard: if the caller passed the mtime it last read,
     // reject when the file changed underneath it (never a silent clobber).
     if (opts?.expectedMtime !== undefined) {

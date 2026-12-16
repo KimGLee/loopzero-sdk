@@ -9,6 +9,7 @@
 import { applyPromptCache } from "./anthropic-prompt-cache.js";
 import { parseToolArguments } from "./finish.js";
 import { toBlockToolResultContent } from "./tool-result-content.js";
+import { wrapTransportError } from "./transport-error.js";
 import type {
   LlmContentPart,
   LlmMessage,
@@ -123,7 +124,26 @@ export function toAnthropicWireMessage(message: LlmMessage): Record<string, unkn
  * standard auth + content-type headers. Caller maps non-2xx via its own
  * dialect-specific error mapper.
  */
-export function postAnthropicRequest(args: {
+export async function postAnthropicRequest(args: {
+  /** Names the provider in a transport failure, which is wrapped so the retrying client sees it. */
+  providerId: string;
+  fetchImpl: typeof fetch;
+  url: string;
+  token: string;
+  body: Record<string, unknown>;
+  signal: AbortSignal;
+}): Promise<Response> {
+  try {
+    return await sendAnthropicRequest(args);
+  } catch (err) {
+    throw wrapTransportError(err, {
+      providerId: args.providerId,
+      endpoint: new URL(args.url).pathname,
+    });
+  }
+}
+
+function sendAnthropicRequest(args: {
   fetchImpl: typeof fetch;
   url: string;
   token: string;
