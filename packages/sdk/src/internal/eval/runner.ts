@@ -146,13 +146,29 @@ function makeRowSink(
       return doneKeys.has(persist.key(probeRow(entry, index)));
     },
     async finalize(row) {
-      const outcome = classify?.(row);
-      const finalRow = outcome !== undefined ? { ...row, outcome } : row;
+      const finalRow = classifyRow(row, classify);
       if (persist !== undefined) appendRowSafely(persist.path, finalRow);
       await journal?.save(finalRow);
       return finalRow;
     },
   };
+}
+
+/**
+ * The row with its `outcome`, or with `classifyError` when `classify` threw: one row's classifier
+ * failure stays on that row, as a scorer's does, and the run goes on.
+ */
+function classifyRow(
+  row: EvalRowResult,
+  classify: ((row: EvalRowResult) => string) | undefined,
+): EvalRowResult {
+  if (classify === undefined) return row;
+  try {
+    const outcome = classify(row);
+    return outcome !== undefined ? { ...row, outcome } : row;
+  } catch (err) {
+    return { ...row, classifyError: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 type RowScore = EvalRowResult["scores"][number];

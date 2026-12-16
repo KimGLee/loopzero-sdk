@@ -187,6 +187,11 @@ export interface EvalRowResult {
    */
   readonly outcome?: string;
   /**
+   * Why `EvalRunOptions.classify` threw on this row. The row has no `outcome` then; its output and
+   * scores are kept, and the run goes on with the other rows.
+   */
+  readonly classifyError?: string;
+  /**
    * How many trials produced this row (SE41). Present only when
    * `EvalOptions.trials > 1`: the row is a COLLAPSE of `trialCount` executions
    * of the same dataset entry — each scorer's `score` is the mean over the
