@@ -180,6 +180,9 @@ const WHITELIST = new Set<string>([
   // callsites (agentId + workspaceCwd) on pre-wrapped tracer spans. Moved under
   // internal/ when the public root stopped holding implementation modules.
   "internal/agent/helpers.ts",
+  // The `agent.send` span of a cloud send comes from `telemetry.startSpan`, which `wrapSpan` in
+  // `internal/telemetry/tracer.ts` routes through `redactAttrValue` and `redactSecrets`.
+  "internal/cloud-agent/cloud-send-span.ts",
   // G8 subscription server-integration: `fs.writeFile` persists the
   // SubscriptionManifest (declarative registry — version + subscription names
   // + zod-derived input/output schemas). No user payload, no PII, no secrets.
