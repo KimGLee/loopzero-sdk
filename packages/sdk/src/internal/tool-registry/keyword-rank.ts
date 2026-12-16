@@ -19,13 +19,28 @@ export interface RankableEntry {
 /** Prefix of a query that selects entries by exact name instead of ranking them. */
 export const SELECT_PREFIX = "select:";
 
-/** Splits text into lowercase terms on punctuation, whitespace, `_`, `-` and camelCase boundaries. */
+/**
+ * Splits text into lowercase terms on punctuation, whitespace, `_`, `-` and camelCase boundaries.
+ * A term is a run of letters, combining marks and digits in any script, so Chinese, Cyrillic or
+ * Devanagari words survive; the marks matter because a Devanagari vowel sign is part of its word.
+ */
 export function termsOf(text: string): string[] {
   return text
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter((term) => term.length > 0);
+}
+
+/**
+ * Scripts written without spaces between words. A run of them is one term for `termsOf`, so a
+ * word of the query can only be found inside it, never as a whole term or a prefix.
+ */
+const UNSPACED_SCRIPT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+
+function partOfWord(word: string, term: string): boolean {
+  return word.startsWith(term) || (UNSPACED_SCRIPT.test(term) && word.includes(term));
 }
 
 function scoreTerm(term: string, entry: RankableEntry, nameTerms: readonly string[]): number {
@@ -36,7 +51,7 @@ function scoreTerm(term: string, entry: RankableEntry, nameTerms: readonly strin
   if (keywordTerms.includes(term)) score += 3;
   const descriptionTerms = termsOf(entry.description);
   if (descriptionTerms.includes(term)) score += 2;
-  else if (descriptionTerms.some((word) => word.startsWith(term))) score += 1;
+  else if (descriptionTerms.some((word) => partOfWord(word, term))) score += 1;
   return score;
 }
 

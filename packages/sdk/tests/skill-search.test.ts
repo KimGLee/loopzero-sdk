@@ -98,6 +98,36 @@ describe("searchSkills ranks skills by the words of a query", () => {
   it("caps the answer at the limit", () => {
     expect(searchSkills(SKILLS, "the", { limit: 1 })).toHaveLength(1);
   });
+
+  it("finds a skill by a Chinese word of its description", () => {
+    const billing = [{ name: "billing", description: "发票 invoice" }];
+
+    expect(searchSkills(billing, "发票").map((s) => s.name)).toEqual(["billing"]);
+  });
+
+  it("finds a Chinese word inside an unspaced Chinese description", () => {
+    const billing = [{ name: "billing", description: "开具增值税发票并发送给客户" }];
+
+    expect(searchSkills(billing, "发票").map((s) => s.name)).toEqual(["billing"]);
+  });
+
+  it("finds a skill by a Cyrillic word whatever its case", () => {
+    const billing = [{ name: "billing", description: "Выставить Счёт клиенту" }];
+
+    expect(searchSkills(billing, "счёт").map((s) => s.name)).toEqual(["billing"]);
+  });
+
+  it("finds a skill by a Devanagari word", () => {
+    const billing = [{ name: "billing", description: "ग्राहक का बिल बनाओ" }];
+
+    expect(searchSkills(billing, "बिल").map((s) => s.name)).toEqual(["billing"]);
+  });
+
+  it("does not match a Devanagari word that differs only by a vowel sign", () => {
+    const strength = [{ name: "strength", description: "बल" }];
+
+    expect(searchSkills(strength, "बिल")).toEqual([]);
+  });
 });
 
 describe("the <skills> block under skill search", () => {
@@ -218,6 +248,17 @@ describe("skill tools in the run's tool catalog", () => {
 });
 
 describe("SkillSearchTool", () => {
+  it("finds a skill by a query written in Chinese", async () => {
+    const billing = [
+      Skill.create({ name: "billing", description: "发票 invoice", instructions: "x" }),
+    ];
+
+    const answer = await SkillSearchTool.create(billing).handler({ query: "发票" });
+
+    expect(answer).toContain("billing");
+    expect(answer).not.toContain("No skill matches");
+  });
+
   it("answers a query that matches nothing with a sentence, not an error", async () => {
     const answer = await SkillSearchTool.create(SKILLS).handler({ query: "astronomy" });
 
