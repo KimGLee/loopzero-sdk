@@ -172,12 +172,9 @@ describe("agent.generate (SE9) — integrated structured output", () => {
     agent.dispose();
   });
 
-  it("surfaces a typed error when a pre-aborted signal stops the run before an answer", async () => {
-    // MEASURED, and it is not what this test used to claim. Its comment said "the phase-1 run
-    // resolves `cancelled` ... exercising the `cancelled` guard branch"; the run actually resolves
-    // `error`, so the guard reached is the upstream-failure one. Nothing could tell while all three
-    // guards threw the same `no_tool_call` code — which is the finding this fix comes from, showing
-    // up in the opposite direction. The `cancelled` branch is covered directly below instead.
+  it("reports run_cancelled when a pre-aborted signal stops the run before an answer", async () => {
+    // A run stopped by the caller's own signal ends `cancelled`, so generate reaches its cancelled
+    // guard. It used to end `error` with no code and reach the upstream-failure guard instead.
     const stub = await startStub([{ kind: "text", text: "unreached" }]);
     server = stub.server;
     process.env.ANTHROPIC_API_KEY = "sk-stub";
@@ -191,7 +188,7 @@ describe("agent.generate (SE9) — integrated structured output", () => {
     controller.abort();
     await expect(
       agent.generate("x", { output: z.object({ a: z.string() }), signal: controller.signal }),
-    ).rejects.toMatchObject({ name: "GenerateObjectError", code: "upstream_run_failed" });
+    ).rejects.toMatchObject({ name: "GenerateObjectError", code: "run_cancelled" });
     agent.dispose();
   });
 
@@ -225,10 +222,8 @@ describe("structurableAnswerOrThrow — one code per cause", () => {
    * three tests green. Only the free-text message differed, and `docs/error-codes.md` states this
    * SDK's codes are contract without qualification.
    *
-   * Driven directly because one of the three is unreachable from an integration test: a pre-aborted
-   * signal produces `status: "error"`, not `"cancelled"` — measured, after the codes were split. The
-   * integration test above asserts what that path really does; this covers the branch it does not
-   * reach.
+   * Driven directly so each guard is pinned on its own; the integration test above reaches the
+   * cancelled guard through a pre-aborted signal.
    */
   class Ctor extends Error {
     constructor(

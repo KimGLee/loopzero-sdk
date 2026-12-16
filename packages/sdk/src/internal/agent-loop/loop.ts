@@ -104,7 +104,9 @@ export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOu
         continue;
       }
       if (decision === "error") {
-        ctx.finalStatus = "error";
+        // A turn that failed because the caller aborted its own signal was stopped on request: it
+        // ends as cancelled, the status the RunStatus contract gives a cancel, not as a codeless error.
+        ctx.finalStatus = inputs.signal?.aborted === true ? "cancelled" : "error";
         break;
       }
       budget.consume();
