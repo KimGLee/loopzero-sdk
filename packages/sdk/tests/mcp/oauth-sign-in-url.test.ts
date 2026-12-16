@@ -58,6 +58,27 @@ describe("the URL of an MCP sign-in", () => {
     expect((await flow()).accessToken).toBe("t");
   });
 
+  it("names the port of localhostPort, which has to be free", async () => {
+    const taken = createServer();
+    await new Promise<void>((resolve) => taken.listen(0, "127.0.0.1", resolve));
+    const localhostPort = (taken.address() as AddressInfo).port;
+    let redirect = "";
+    const signIn = () =>
+      flow({
+        localhostPort,
+        onAuthorizationUrl: async (url) => {
+          redirect = new URL(url).searchParams.get("redirect_uri") ?? "";
+          await fetch(url);
+        },
+      });
+
+    await expect(signIn()).rejects.toMatchObject({ code: "oauth_bind_failed" });
+    await new Promise((resolve) => taken.close(resolve));
+    await signIn();
+
+    expect(redirect).toBe(`http://127.0.0.1:${localhostPort}/callback`);
+  });
+
   it("is refused at once when nobody would see it", async () => {
     setDiagnosticsSink(undefined);
 

@@ -95,9 +95,10 @@ export function createTokenLimiter(opts: TokenLimiterOptions): Processor {
     if (strategy === "block") {
       controls.abort(`exceeds token limit ${limit} (~${estimated} estimated)`);
     }
-    // Truncate on CODE POINTS (not UTF-16 code units) so a cut never splits a
-    // surrogate pair into a lone surrogate (invalid UTF-8 → rejected by LLM APIs).
-    return [...text].slice(0, limit * CHARS_PER_TOKEN).join("");
+    // The estimate counts UTF-16 code units. A cut between the two of a surrogate pair moves back
+    // one: a lone surrogate is invalid UTF-8, which LLM APIs reject.
+    const end = limit * CHARS_PER_TOKEN;
+    return text.slice(0, (text.codePointAt(end - 1) ?? 0) > 0xffff ? end - 1 : end);
   };
   return {
     id: "token-limiter",

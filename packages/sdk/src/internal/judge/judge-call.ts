@@ -180,6 +180,7 @@ Last agent response: ${ctx.lastResponse}
 Respond with EXACTLY one of:
 - DONE: <reason>
 - CONTINUE: <what's left>
+- BLOCKED: <why the goal cannot be reached>
 - SKIPPED: <why not applicable>
 
 Be strict. If unclear, prefer CONTINUE.`;

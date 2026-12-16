@@ -130,7 +130,10 @@ export interface McpOAuthConfig {
    * URL: check it before handing it to a shell.
    */
   onAuthorizationUrl?: (url: string) => void | Promise<void>;
-  /** Localhost callback port (0 = random free port, default). */
+  /**
+   * Localhost callback port (0 = random free port, default). A port that is taken ends the flow with
+   * `ConfigurationError` code `oauth_bind_failed`.
+   */
   localhostPort?: number;
   /** Flow timeout in ms (default 300_000 = 5min). */
   timeoutMs?: number;

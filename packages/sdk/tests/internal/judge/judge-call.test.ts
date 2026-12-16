@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { composeJudgePrompt, judgeCallImpl } from "../../../src/internal/judge/judge-call.js";
+import { parseVerdict } from "../../../src/internal/judge/parse-verdict.js";
 import { normalizeModel } from "../../../src/internal/runtime/model-selection.js";
 import type { AgentOptions, SDKAgent } from "../../../src/types/agent.js";
 
@@ -154,6 +155,13 @@ describe("judgeCallImpl (T2.2)", () => {
 });
 
 describe("composeJudgePrompt (T2.2)", () => {
+  it("offers every verdict the parser reads", () => {
+    const prompt = composeJudgePrompt({ goal: "g", lastResponse: "r" });
+    const offered = [...prompt.matchAll(/^- ([A-Z]+): </gm)].map(([, name]) => name);
+    const verdicts = offered.map((name) => parseVerdict(`${name}: why`).verdict);
+    expect(verdicts).toEqual(["done", "continue", "blocked", "skipped"]);
+  });
+
   it("includes goal, subgoals and lastResponse", () => {
     const prompt = composeJudgePrompt({
       goal: "ship the feature",

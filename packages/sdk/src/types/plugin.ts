@@ -167,6 +167,10 @@ export type PreToolCallDecision = PreToolCallBlock | PreToolCallDefer;
  */
 export interface ToolContext {
   signal?: AbortSignal;
+  /** `SendOptions.context` of the run, as the caller passed it. */
+  context?: unknown;
+  /** The conversation the run belongs to. */
+  threadId?: string;
 }
 
 /** #65 — context for the `post_tool_call` hook (fired after a tool runs). @public */

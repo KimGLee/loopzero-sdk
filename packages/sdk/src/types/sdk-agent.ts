@@ -147,6 +147,8 @@ export type AgentOperation =
  */
 export interface SDKAgent {
   readonly agentId: string;
+  /** {@link AgentOptions.name}. A handoff to this agent is the tool `transfer_to_<name>`. */
+  readonly name?: string | undefined;
   readonly model: ModelSelection | undefined;
   /**
    * Context manager for this agent. Populated when context is enabled via

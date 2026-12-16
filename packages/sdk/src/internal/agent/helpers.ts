@@ -224,6 +224,19 @@ function providerNeedsCallerKey(provider: string | undefined): boolean {
   return profile.authType === "api_key";
 }
 
+/** Refuses a key the provider it goes to would refuse for its shape. */
+function assertKeyShape(options: AgentOptions, apiKey: string, provider: string | undefined): void {
+  const destination = keyDestination(options, apiKey, provider);
+  const willFlowToProvider = keyWillFlowToProvider(apiKey, destination);
+  const shape = validateApiKeyShape(apiKey, {
+    strict: willFlowToProvider,
+    ...(willFlowToProvider ? { provider: destination } : {}),
+  });
+  if (shape.malformed) {
+    throw new AuthenticationError(shape.message, { code: "malformed_api_key" });
+  }
+}
+
 async function createLocalAgent(options: AgentOptions): Promise<SDKAgent> {
   // `options.model` is already normalized by `runCreateUnderSpan`; `normalizeModel` here is the
   // idempotent narrowing of the widened public type (`{id}` passes through by reference) — cleaner
@@ -238,15 +251,7 @@ async function createLocalAgent(options: AgentOptions): Promise<SDKAgent> {
       throw new AuthenticationError(missingApiKeyMessage(), { code: "missing_api_key" });
     }
   } else {
-    const destination = keyDestination(options, apiKey, provider);
-    const willFlowToProvider = keyWillFlowToProvider(apiKey, destination);
-    const shape = validateApiKeyShape(apiKey, {
-      strict: willFlowToProvider,
-      ...(willFlowToProvider ? { provider: destination } : {}),
-    });
-    if (shape.malformed) {
-      throw new AuthenticationError(shape.message, { code: "malformed_api_key" });
-    }
+    assertKeyShape(options, apiKey, provider);
   }
   const agent = new LocalAgent(options);
   await agent.initialize();
@@ -291,6 +296,13 @@ async function createCloudAgent(options: AgentOptions): Promise<SDKAgent> {
 }
 
 // ───── resume/rehydrate helpers ───────────────────────────────────────
+
+/** A resumed agent's key is checked as on create; without one, the first send says what is missing. */
+function assertResumeKeyShape(options: AgentOptions): void {
+  const provider = providerFromModelId(normalizeModel(options.model)?.id);
+  const apiKey = resolveCallerApiKey(options.apiKey, options.providers?.apiKeys, provider);
+  if (apiKey !== undefined) assertKeyShape(options, apiKey, provider);
+}
 
 /** @internal */
 export function resolveAgentPersistenceCwd(options: Partial<AgentOptions>): string {
@@ -341,7 +353,9 @@ export async function rehydrateExistingAgent(
   }
   // Local resume uses the PERSISTED model (already a normalized `{ id }` from the
   // registry) — a model override on local resume is intentionally not applied.
-  const agent = new LocalAgent({ ...mergedOptions, model: existing.options.model });
+  const resumed = { ...mergedOptions, model: existing.options.model };
+  assertResumeKeyShape(resumed);
+  const agent = new LocalAgent(resumed);
   await agent.initialize();
   return agent;
 }

@@ -90,6 +90,8 @@ describe("SDKAgent capability query", () => {
       }
       // invalidateCache is the dangerous shape: it does not throw, it returns as if it worked.
       expect(agent.supports("invalidateCache")).toBe(false);
+      await expect(agent.invalidateCache?.("prompt changed")).resolves.toBeUndefined();
+      expect(agent.invalidateCache).toBeTypeOf("function");
       // Agreement with behaviour, on the runtime where the members are merely optional.
       expect(typeof agent.fork, "the feature-check a consumer would reach for first").toBe(
         "function",

@@ -39,6 +39,7 @@ import {
   ownedFactoryFor,
   type RowPolicy,
 } from "./row-attempt.js";
+import { tokensOf } from "./row-tokens.js";
 import { acquireSingleFlight, releaseSingleFlight } from "./single-flight.js";
 import { startEvalRunSpan } from "./telemetry.js";
 import { collapseTrials, expandForTrials, scoreFailuresOf } from "./trials.js";
@@ -191,14 +192,15 @@ function rowFromBatchResult(
     input: entry.input,
     expected: entry.expected,
     durationMs: batchResult.durationMs ?? 0,
+    ...(batchResult.ok ? tokensOf(batchResult.result) : {}),
     scores: scorerResults,
     meanScore,
+    ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
   };
   if (batchResult.ok === true && batchResult.result.status === "finished") {
     return {
       ...baseFields,
       output: batchResult.result.result ?? "",
-      ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
     };
   }
   return {
@@ -207,7 +209,6 @@ function rowFromBatchResult(
     error: batchResult.ok
       ? (batchResult.result.error?.message ?? `run ${batchResult.result.status}`)
       : batchResult.error.message,
-    ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
   };
 }
 
@@ -325,7 +326,11 @@ async function runOneEntry(
 ): Promise<EvalRowResult> {
   const { scorers } = ctx;
   const t0 = Date.now();
-  const { output, errorMsg, toolCalls, conversation } = await executeAgent(spec, entry, ctx.policy);
+  const { output, errorMsg, toolCalls, conversation, tokens } = await executeAgent(
+    spec,
+    entry,
+    ctx.policy,
+  );
   const durationMs = Date.now() - t0;
   const scoreEntries: RowScore[] = [];
   if (errorMsg === undefined) {
@@ -347,6 +352,7 @@ async function runOneEntry(
     scores: scoreEntries,
     meanScore: errorMsg === undefined ? meanScore : 0,
     durationMs,
+    ...tokens,
     ...(errorMsg !== undefined ? { error: errorMsg } : {}),
     ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
   };

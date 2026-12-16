@@ -22,6 +22,18 @@ describe("SE24 — processor runner", () => {
     expect(res).toEqual({ kind: "ok", value: "HI!" });
   });
 
+  it("keeps the text of an async processor that only observes", async () => {
+    const watch: Processor = {
+      id: "watch",
+      async processInput(ctx) {
+        ctx.warn("seen");
+      },
+      async processOutput() {},
+    };
+    expect(await runInputProcessors([watch], "hi", "a1")).toEqual({ kind: "ok", value: "hi" });
+    expect(await runOutputProcessors([watch], "yo", "a1")).toEqual({ kind: "ok", value: "yo" });
+  });
+
   it("abort() yields a tripwire and short-circuits the rest", async () => {
     const later = vi.fn((ctx: { message: string }) => ctx.message);
     const procs: Processor[] = [

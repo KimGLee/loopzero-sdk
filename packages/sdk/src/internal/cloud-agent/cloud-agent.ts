@@ -74,7 +74,11 @@ export class CloudAgent implements SDKAgent {
       ? undefined
       : `Operation "${operation}" is not available on a cloud agent.`;
   }
+  /** Does nothing: the cloud runtime rebuilds its state for each request. */
+  async invalidateCache(): Promise<void> {}
+
   readonly agentId: string;
+  readonly name: string | undefined;
   model: ModelSelection | undefined;
   /**
    * Canonical JSON contract payload (ADR D15) that PaaS receives at runtime.
@@ -88,6 +92,7 @@ export class CloudAgent implements SDKAgent {
 
   constructor(options: AgentOptions, providedAgentId?: string) {
     this.agentId = providedAgentId ?? options.agentId ?? generateCloudAgentId();
+    this.name = options.name;
     this.model = normalizeModel(options.model);
     this.options = options;
     this.cloudPayload = serializeCloudAgentConfig({ ...options, agentId: this.agentId });

@@ -370,6 +370,15 @@
 
 ### Fixed
 
+- The MCP sign-in listens on `auth.oauth.localhostPort` and names it in the redirect URL. The option was ignored and the port was always random ([#57](https://github.com/getloopscale/loopzero-sdk/issues/57)). A port that is taken ends the flow with `oauth_bind_failed`.
+- Eval rows carry `tokensIn` and `tokensOut`, and `tokensInTotal` and `tokensOutTotal` add them up, retries included. Both totals were always 0 ([#59](https://github.com/getloopscale/loopzero-sdk/issues/59)).
+- The exported `ToolContext` type has the `context` and `threadId` that handlers receive ([#63](https://github.com/getloopscale/loopzero-sdk/issues/63)).
+- `invalidateCache()` on a cloud agent does nothing, as documented. It threw a `TypeError` ([#69](https://github.com/getloopscale/loopzero-sdk/issues/69)).
+- An agent has the `name` it was created with, so the tool of a handoff to it is `transfer_to_<name>`. The name carried a random id ([#78](https://github.com/getloopscale/loopzero-sdk/issues/78)).
+- `Agent.getOrCreate` and `Agent.resume` refuse a malformed API key for an existing agent with `malformed_api_key`, as for a new one. The error used to come from the first send ([#99](https://github.com/getloopscale/loopzero-sdk/issues/99)).
+- The goal judge is told it can answer `BLOCKED`, so a goal that cannot be reached ends with the reason. It ran until the turns were spent ([#100](https://github.com/getloopscale/loopzero-sdk/issues/100)).
+- The `Processor` type accepts an async `processInput` or `processOutput` that returns nothing ([#102](https://github.com/getloopscale/loopzero-sdk/issues/102)).
+- `TokenLimiter` cuts text with emoji to its limit. It counted an emoji as one character where the estimate counts two ([#103](https://github.com/getloopscale/loopzero-sdk/issues/103)).
 - The servers in `.loopzero/mcp.json` start in a run. `settingSources: ["project"]` reads the file of the project and `"user"` the one in `~/.loopzero`; a server in `mcpServers` wins over one of the same name. They used to be read and left out of every run on a real model ([#56](https://github.com/getloopscale/loopzero-sdk/issues/56)). An entry with neither `command` nor `url` fails the send with `mcp_config_invalid`.
 - An MCP server with `type: "sse"` is reached over the HTTP+SSE transport: the client opens the event stream and posts to the endpoint it names. The type was ignored, and these servers refused the connection ([#108](https://github.com/getloopscale/loopzero-sdk/issues/108)).
 - `auth.oauth.onAuthorizationUrl` receives the URL where the user signs in to an MCP server, to open or show it. Without it the URL goes to the diagnostics sink, and with neither one the flow rejects at once with `oauth_url_not_shown`. It used to wait five minutes for a sign-in nobody was asked for ([#82](https://github.com/getloopscale/loopzero-sdk/issues/82)).

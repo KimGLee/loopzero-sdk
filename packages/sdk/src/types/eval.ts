@@ -176,6 +176,7 @@ export interface EvalRowResult {
   }>;
   readonly meanScore: number;
   readonly durationMs: number;
+  /** Tokens the row's messages used, retries included. Absent when the agent reports no usage. */
   readonly tokensIn?: number;
   readonly tokensOut?: number;
   readonly error?: string;

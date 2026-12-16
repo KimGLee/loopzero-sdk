@@ -50,6 +50,15 @@ describe("strict API-key validation is reachable", () => {
     });
   });
 
+  it("a malformed key is refused when the agent already exists", async () => {
+    const open = (apiKey: string) =>
+      Agent.getOrCreate("saved", { apiKey, model: { id: "openai/gpt-4o-mini" } });
+    const first = await open(`sk-${"x".repeat(40)}`);
+    await first.dispose();
+
+    await expect(open("sk-or-test")).rejects.toMatchObject({ code: "malformed_api_key" });
+  });
+
   it("test_the_refusal_names_the_provider_and_the_expected_prefix", async () => {
     // A negative case must identify WHICH guard fired, not merely that something threw.
     const err = await create("not-a-real-openai-key", "openai/gpt-4o-mini").catch(

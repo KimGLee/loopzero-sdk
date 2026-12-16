@@ -11,6 +11,7 @@ import type { ConversationMessage, DatasetEntry, ScoredToolCall } from "../../ty
 import type { Run, RunResult } from "../../types/run.js";
 import { getAgentFacade } from "../runtime/registry/agent-factory-registry.js";
 import { collectToolCalls } from "../scorers/tool-calls.js";
+import { addTokens, type RowTokens, tokensOf } from "./row-tokens.js";
 
 export function isAgentInstance(value: unknown): value is SDKAgent {
   return (
@@ -43,10 +44,12 @@ export type AttemptOutcome = {
   errorMsg?: string;
   toolCalls: readonly ScoredToolCall[];
   conversation: readonly ConversationMessage[];
+  /** What every message of the attempt used, a failed one included. */
+  tokens: RowTokens;
 };
 
 /** What one message got back. */
-type Reply = Omit<AttemptOutcome, "conversation">;
+type Reply = Omit<AttemptOutcome, "conversation" | "tokens"> & { tokens?: RowTokens };
 
 /** `run.wait()`, or `"timeout"` once `timeoutMs` passes first. */
 async function waitWithin(run: Run, timeoutMs: number | undefined): Promise<RunResult | "timeout"> {
@@ -83,8 +86,10 @@ async function sendMessage(agent: SDKAgent, message: string, timeout: Timeout): 
   // A timed-out run's event stream ends when the cancel aborts it; its calls are not awaited.
   if (result === "timeout") return timedOut(run, timeout?.ms ?? 0);
   const toolCalls = await collecting;
-  if (result.status === "finished") return { output: result.result ?? "", toolCalls };
-  return { output: "", errorMsg: result.error?.message ?? `run ${result.status}`, toolCalls };
+  const tokens = tokensOf(result);
+  if (result.status === "finished") return { output: result.result ?? "", toolCalls, tokens };
+  const errorMsg = result.error?.message ?? `run ${result.status}`;
+  return { output: "", errorMsg, toolCalls, tokens };
 }
 
 type Timeout = { readonly ms: number; readonly deadline: number } | undefined;
@@ -93,19 +98,22 @@ type Timeout = { readonly ms: number; readonly deadline: number } | undefined;
 interface Progress {
   readonly conversation: ConversationMessage[];
   readonly toolCalls: ScoredToolCall[];
+  tokens: RowTokens;
 }
 
 async function converse(
   agent: SDKAgent,
   messages: readonly string[],
   timeout: Timeout,
-  { conversation, toolCalls }: Progress,
+  progress: Progress,
 ): Promise<Reply> {
+  const { conversation, toolCalls } = progress;
   let output = "";
   for (const message of messages) {
     conversation.push({ role: "user", text: message });
     const reply = await sendMessage(agent, message, timeout);
     toolCalls.push(...reply.toolCalls);
+    progress.tokens = addTokens(progress.tokens, reply.tokens);
     if (reply.errorMsg !== undefined) return reply;
     output = reply.output;
     conversation.push({ role: "assistant", text: output });
@@ -120,7 +128,7 @@ async function attemptAgent(
   timeoutMs: number | undefined,
 ): Promise<AttemptOutcome> {
   let owned: SDKAgent | undefined;
-  const progress: Progress = { conversation: [], toolCalls: [] };
+  const progress: Progress = { conversation: [], toolCalls: [], tokens: {} };
   try {
     const agent = isAgentInstance(spec) ? spec : await spec(entry);
     if (ownedAgentFactories.has(spec)) owned = agent;
@@ -136,7 +144,10 @@ async function attemptAgent(
   }
 }
 
-/** Send the row, again while it errors and retries remain; the last attempt is the row's. */
+/**
+ * Send the row, again while it errors and retries remain; the last attempt is the row's, with the
+ * tokens of all of them.
+ */
 export async function executeAgent(
   spec: AgentSpec,
   entry: DatasetEntry,
@@ -144,7 +155,9 @@ export async function executeAgent(
 ): Promise<AttemptOutcome> {
   let outcome = await attemptAgent(spec, entry, policy.timeoutMs);
   for (let retry = 0; retry < policy.maxRetries && outcome.errorMsg !== undefined; retry += 1) {
+    const { tokens } = outcome;
     outcome = await attemptAgent(spec, entry, policy.timeoutMs);
+    outcome.tokens = addTokens(tokens, outcome.tokens);
   }
   return outcome;
 }

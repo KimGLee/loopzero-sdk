@@ -6,6 +6,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline/promises";
 
 import { ConfigurationError } from "../../errors.js";
@@ -112,7 +113,9 @@ export async function runPkceFlow(
   const state = base64url(16);
   const timeoutMs = oauth.timeoutMs ?? 300_000;
   const callback =
-    oauth.redirectMode === "localhost" ? await openLocalhostCallback(state, timeoutMs) : undefined;
+    oauth.redirectMode === "localhost"
+      ? await openLocalhostCallback(state, timeoutMs, oauth.localhostPort)
+      : undefined;
   const redirectUri = callback?.redirectUri ?? "urn:ietf:wg:oauth:2.0:oob";
 
   try {
@@ -197,7 +200,7 @@ async function showAuthorizationUrl(
 }
 
 /**
- * Start a localhost HTTP server on a free port; return the redirect URI,
+ * Start a localhost HTTP server on `port`, 0 for a free one; return the redirect URI,
  * a promise that resolves with the code+state from the first valid request,
  * and a close handle.
  *
@@ -206,6 +209,7 @@ async function showAuthorizationUrl(
 async function openLocalhostCallback(
   expectedState: string,
   timeoutMs: number,
+  port = 0,
 ): Promise<{
   redirectUri: string;
   waitFor: Promise<{ code: string; state: string }>;
@@ -237,25 +241,19 @@ async function openLocalhostCallback(
     res.end("Authentication successful. You can close this tab and return to the terminal.");
     resolveCode?.({ code, state });
   });
-  server.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject).listen(port, "127.0.0.1", resolve);
+  }).catch((cause: unknown) => {
+    throw new ConfigurationError(`OAuth localhost callback failed to bind to port ${port}`, {
+      code: "oauth_bind_failed",
+      cause,
+    });
+  });
   const timeoutHandle = setTimeout(() => {
     rejectCode?.(new ConfigurationError("OAuth flow timed out", { code: "oauth_timeout" }));
   }, timeoutMs);
-  // Wait for server.listen to bind so we can read the port.
-  await new Promise<void>((r) => {
-    if (server.listening) r();
-    else server.once("listening", () => r());
-  });
-  const address = server.address();
-  if (typeof address !== "object" || address === null) {
-    server.close();
-    throw new ConfigurationError("OAuth localhost callback failed to bind", {
-      code: "oauth_bind_failed",
-    });
-  }
-  const port = address.port;
   return {
-    redirectUri: `http://127.0.0.1:${port}/callback`,
+    redirectUri: `http://127.0.0.1:${(server.address() as AddressInfo).port}/callback`,
     waitFor,
     close: () => {
       clearTimeout(timeoutHandle);

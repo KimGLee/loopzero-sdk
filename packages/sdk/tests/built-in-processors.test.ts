@@ -100,10 +100,16 @@ describe("SE25 — TokenLimiter", () => {
     expect(res).toEqual({ kind: "ok", value: "x".repeat(8) }); // 2 tokens * 4 chars
   });
 
-  it("truncates on code points — never splits a surrogate pair (HIGH-1)", async () => {
-    // "a😀a😀" = 6 UTF-16 code units; a code-unit slice(0,4) would end in a lone
-    // high surrogate. Code-point truncation cuts on whole characters instead.
-    const text = `a${EMOJI}a${EMOJI}`;
+  it("cuts to the budget its own estimate counts, on whole characters", async () => {
+    const res = await runOutputProcessors([TokenLimiter.create({ limit: 2 })], "Hi 😊 there!", "a");
+    if (res.kind !== "ok") throw new Error(res.kind);
+    expect(res.value).toBe("Hi 😊 th");
+    expect(estimateTokens(res.value)).toBe(2);
+  });
+
+  it("never splits a surrogate pair (HIGH-1)", async () => {
+    // The budget of 4 code units ends between the two of the second emoji.
+    const text = `aaa${EMOJI}a`;
     const res = await runOutputProcessors([TokenLimiter.create({ limit: 1 })], text, "a1");
     expect(res.kind).toBe("ok");
     if (res.kind === "ok") {
@@ -111,7 +117,7 @@ describe("SE25 — TokenLimiter", () => {
         const cp = ch.codePointAt(0) ?? 0;
         expect(cp >= 0xd800 && cp <= 0xdfff).toBe(false); // no lone surrogate
       }
-      expect([...res.value]).toEqual(["a", EMOJI, "a", EMOJI]); // 4 whole code points
+      expect(res.value).toBe("aaa");
     }
   });
 

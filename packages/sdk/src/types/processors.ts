@@ -132,14 +132,14 @@ export interface Processor {
    * unchanged. May be `async`.
    */
   // biome-ignore lint/suspicious/noConfusingVoidType: `void` is intentional — an observe-only processor returns nothing (preserves the payload), the same shape a peer framework allows.
-  processInput?(ctx: InputProcessorContext): string | Promise<string> | void;
+  processInput?(ctx: InputProcessorContext): string | void | Promise<string | void>;
   /**
    * Transform or block the model's final text before it reaches the caller.
    * Return the (possibly redacted) text; returning nothing (void) preserves the
    * text unchanged. May be `async`.
    */
   // biome-ignore lint/suspicious/noConfusingVoidType: `void` is intentional — an observe-only processor returns nothing (preserves the payload), the same shape a peer framework allows.
-  processOutput?(ctx: OutputProcessorContext): string | Promise<string> | void;
+  processOutput?(ctx: OutputProcessorContext): string | void | Promise<string | void>;
   /**
    * Shape the request of each model call, tool rounds included. Set it on a processor of
    * `AgentOptions.inputProcessors`. It changes that one request: the stored transcript stays whole,

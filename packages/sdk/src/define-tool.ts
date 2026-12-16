@@ -10,6 +10,7 @@ import { sanitizeToolInput } from "./sanitize/sanitize-tool-input.js";
 import type { SanitizeOptions } from "./sanitize/types.js";
 import type { CustomTool } from "./types/agent.js";
 import type { ToolResultContentBlock } from "./types/content-blocks.js";
+import type { ToolContext } from "./types/plugin.js";
 
 /**
  * SE16 — the handler's return type. With no `outputSchema` the tool returns a
@@ -57,7 +58,7 @@ export interface DefineToolSpec<T extends ZodType, O extends ZodType = never> {
    */
   handler: (
     input: ZodNamespace.infer<T>,
-    ctx?: { signal?: AbortSignal; context?: unknown; threadId?: string },
+    ctx?: ToolContext,
   ) => ToolHandlerReturn<O> | Promise<ToolHandlerReturn<O>>;
   /**
    * SE17 — map the handler's (validated) output to the compact / multimodal
@@ -104,7 +105,7 @@ export interface ToolOutputSplit {
 /** @internal — a handler carrying an SE17 split resolver. */
 export type SplitResolver = (
   input: Record<string, unknown>,
-  ctx?: { signal?: AbortSignal; context?: unknown; threadId?: string },
+  ctx?: ToolContext,
 ) => Promise<ToolOutputSplit>;
 
 /**
@@ -116,7 +117,7 @@ export type SplitResolver = (
 async function runValidated<T extends ZodType, O extends ZodType>(
   spec: DefineToolSpec<T, O>,
   input: Record<string, unknown>,
-  ctx?: { signal?: AbortSignal; context?: unknown; threadId?: string },
+  ctx?: ToolContext,
 ): Promise<ToolHandlerReturn<O>> {
   const raw = spec.sanitize
     ? sanitizeToolInput(input, {
@@ -194,7 +195,7 @@ function defineTool<T extends ZodType, O extends ZodType = never>(
   });
   const handler = async (
     input: Record<string, unknown>,
-    ctx?: { signal?: AbortSignal; context?: unknown; threadId?: string },
+    ctx?: ToolContext,
   ): Promise<string | ToolResultContentBlock[]> => {
     // SE16 (validate) + SE17 (model-facing shaping). A direct caller gets the
     // MODEL-facing value — unchanged pre/post SE17-split.

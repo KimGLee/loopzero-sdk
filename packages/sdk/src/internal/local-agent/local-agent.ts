@@ -122,6 +122,7 @@ export class LocalAgent implements SDKAgent {
     return localAgentCapabilities.unsupportedReason(operation);
   }
   readonly agentId: string;
+  readonly name: string | undefined;
   model: ModelSelection | undefined;
   context?: FileContextManager;
   providers?: ProvidersManagerImpl;
@@ -194,6 +195,7 @@ export class LocalAgent implements SDKAgent {
 
   constructor(options: AgentOptions) {
     this.agentId = options.agentId ?? generateLocalAgentId();
+    this.name = options.name;
     this._telemetry = createTelemetry(options.telemetry);
     this.model = normalizeModel(options.model);
     this.options = options;
