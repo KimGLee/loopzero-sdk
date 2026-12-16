@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.1
+
+### Patch Changes
+
+- [`b8e4566`](https://github.com/getloopscale/loopzero-sdk/commit/b8e4566705288c5f587e36609608da6a9e5fd029) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The `openai-chatgpt` provider lists the nine models the ChatGPT backend offers today, from `gpt-6.3-astra` to `gpt-5.6-luna`. It listed `gpt-5.4`, `gpt-5.4-mini` and `gpt-5.5`, which the backend now refuses with `model_unavailable` ([#157](https://github.com/getloopscale/loopzero-sdk/issues/157)).
+
+- [`b4204d8`](https://github.com/getloopscale/loopzero-sdk/commit/b4204d8dbbef111e0067a0b98eee6773e3d3eb12) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Telemetry auto-detection no longer attaches the Langfuse span processor when `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_SECRET_KEY` is missing or blank, and reports Langfuse as detected but not wired. Before, an app that only had `@langfuse/otel` installed sent its spans to Langfuse Cloud and got a 401 for each export ([#156](https://github.com/getloopscale/loopzero-sdk/issues/156)).
+
 ## 0.10.0
 
 ### Minor Changes
