@@ -14,6 +14,7 @@
 import { boundFetch } from "../internal/runtime-fetch.js";
 import { isFinalHttpRefusal, SseHttpError } from "./internal/sse-http-error.js";
 import { parseSseW3C } from "./internal/sse-parser.js";
+import { hasHeaders, rejectHeadersOverWs } from "./internal/subscribe-headers.js";
 import type { WireFrame } from "./internal/subscription-runtime.js";
 import {
   SubscriptionDisconnectError,
@@ -37,7 +38,11 @@ export interface SubscribeOptions {
   retryDelayMs?: (attempt: number) => number;
   /** Caller-supplied abort signal. Cancels the subscription entirely. */
   signal?: AbortSignal;
-  /** Additional fetch-style headers (e.g., `Authorization`). */
+  /**
+   * Additional fetch-style headers (e.g., `Authorization`), sent on the SSE request. WebSocket takes
+   * no request headers, so `"auto"` picks SSE when any are set, and `"ws"` with headers throws
+   * `SubscriptionError` with code `ws_headers_unsupported`.
+   */
   headers?: Record<string, string>;
   /**
    * Override the SSE transport's `fetch`. Defaults to `globalThis.fetch`.
@@ -81,6 +86,7 @@ export async function* subscribe<TInput, TOutput>(
     });
   }
   const transport = opts.transport ?? "auto";
+  rejectHeadersOverWs(transport, opts);
   const maxReconnects = opts.maxReconnectAttempts ?? 10;
   const retry = opts.retryDelayMs ?? defaultRetry;
 
@@ -283,6 +289,8 @@ async function selectTransport(
 ): Promise<"ws" | "sse"> {
   if (pref === "ws") return "ws";
   if (pref === "sse") return "sse";
+  // The WebSocket constructor cannot send request headers, so headers keep auto on SSE.
+  if (hasHeaders(opts)) return "sse";
   // auto — prefer WS if available (injected or global), else SSE.
   const WS = opts.WebSocket ?? (globalThis as { WebSocket?: unknown }).WebSocket;
   if (typeof WS === "function") {
