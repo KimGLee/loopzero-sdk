@@ -15,26 +15,34 @@ import { providerFromApiKeyPrefix } from "../auth/api-key-prefix.js";
 import { LOCAL_RUNTIME_MOCK_KEY } from "../auth/api-key-validator.js";
 import { diag } from "../diagnostics.js";
 import { parseModelId } from "../llm/model-identifier.js";
+import { isShippedProvider } from "../providers/builtin/index.js";
 import { getProviderProfile, registerBuiltins } from "../providers/index.js";
 import { registerPluginProviderProfiles } from "../providers/register-plugin-providers.js";
 import { isFixtureApiKey } from "../runtime/fixtures/fixture-mode.js";
 import type { CreateRealLocalRunOptions } from "./real-local-run-options.js";
 
-/** Vendors whose model prefix a vendor-specific key prefix may overrule. */
-const BUILTIN_VENDORS: ReadonlySet<string> = new Set([
-  "openai",
-  "anthropic",
-  "openrouter",
-  "gemini",
-]);
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Whether a model prefix naming `provider` would send the caller's key to a remote vendor the SDK
+ * ships. A local server and a provider with its own credential flow never hand the key to a vendor.
+ */
+function sendsKeyToShippedVendor(provider: string): boolean {
+  const profile = getProviderProfile(provider);
+  if (profile === undefined || !isShippedProvider(provider)) return false;
+  return profile.authType === "api_key" && !LOOPBACK_HOSTS.has(profile.hostname ?? "");
+}
 
 /**
  * A key only outranks a model prefix when the key identifies ONE vendor (`sk-or-`, `sk-ant-`)
- * and the prefix names a built-in vendor. A bare `sk-` is shared by OpenAI and many compatible
- * gateways, and a prefix naming a provider the app registered itself is an explicit choice;
- * neither may be overruled by the key (#1115).
+ * and the prefix names a remote vendor the SDK ships: sent there, the key would reach a company that
+ * did not issue it. A bare `sk-` is shared by OpenAI and many compatible gateways, and a prefix
+ * naming a provider the app registered itself is an explicit choice; neither may be overruled by the
+ * key (#1115).
+ *
+ * @internal
  */
-function keyProviderForModel(
+export function keyProviderForModel(
   apiKey: string | undefined,
   modelProvider: string | undefined,
 ): string | undefined {
@@ -42,7 +50,7 @@ function keyProviderForModel(
   if (modelProvider === undefined) return inferred;
   const key = apiKey?.trim() ?? "";
   const vendorSpecific = key.startsWith("sk-or-") || key.startsWith("sk-ant-");
-  return vendorSpecific && BUILTIN_VENDORS.has(modelProvider) ? inferred : undefined;
+  return vendorSpecific && sendsKeyToShippedVendor(modelProvider) ? inferred : undefined;
 }
 
 /**

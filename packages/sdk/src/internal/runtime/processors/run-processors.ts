@@ -13,6 +13,7 @@ import type {
   ProcessorTripwire,
   ProcessorViolation,
 } from "../../../types/processors.js";
+import { diag } from "../../diagnostics.js";
 
 /** Sentinel thrown by `ctx.abort()`; caught by the runner to build a tripwire. */
 class ProcessorAbort {
@@ -29,10 +30,16 @@ export type ProcessorPipelineResult =
 
 /** Invoke a processor's `onViolation` safely — a throw here never breaks the pipeline. */
 function fireViolation(processor: Processor, violation: ProcessorViolation): void {
+  const failed = (cause: unknown): void => {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    diag(`[loopzero-sdk] processor "${processor.id}" onViolation failed: ${message}\n`);
+  };
+  // By contract a violation-callback bug must not break the run. An async callback satisfies the
+  // `void` signature, so its rejection is handled here too: unhandled, it would end the process.
   try {
-    processor.onViolation?.(violation);
-  } catch {
-    // Swallowed by contract — a violation-callback bug must not break the run.
+    void Promise.resolve(processor.onViolation?.(violation)).catch(failed);
+  } catch (cause) {
+    failed(cause);
   }
 }
 

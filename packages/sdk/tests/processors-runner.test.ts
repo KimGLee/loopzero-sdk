@@ -46,6 +46,37 @@ describe("SE24 — processor runner", () => {
     expect(onViolation).toHaveBeenCalledWith({ processorId: "mod", message: "hate" });
   });
 
+  it("an onViolation that rejects does not escape the pipeline", async () => {
+    const escaped: unknown[] = [];
+    const record = (reason: unknown): void => {
+      escaped.push(reason);
+    };
+    process.on("unhandledRejection", record);
+    try {
+      const result = await runInputProcessors(
+        [
+          {
+            id: "observer",
+            processInput: (ctx) => {
+              ctx.warn("heads up");
+            },
+            onViolation: async () => {
+              throw new Error("observer failed");
+            },
+          },
+        ],
+        "hi",
+        "a1",
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(result).toEqual({ kind: "ok", value: "hi" });
+      expect(escaped).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+
   it("warn() fires onViolation and continues (non-blocking)", async () => {
     const onViolation = vi.fn();
     const procs: Processor[] = [

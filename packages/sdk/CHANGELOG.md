@@ -370,6 +370,10 @@
 
 ### Fixed
 
+- An OpenRouter or Anthropic key is no longer sent to another vendor. With an `sk-or-` key, `google/gemini-2.5-flash`, `deepseek/...` and every other vendor the SDK ships now go to OpenRouter with the model id intact, and `anthropic/...` is no longer refused at `Agent.create`. An explicit `providers.routes`, a provider your app registers and a local server still win over the key ([#117](https://github.com/getloopscale/loopzero-sdk/issues/117)). Compaction follows the same rule: a plain `sk-` key stays with the provider the model names, where it used to go to OpenAI.
+- `usePersonality(name, { reset: true })` also discards the conversation for later processes. `Agent.resume` used to send the discarded messages to the model again. The older records stay in the transcript file, before a boundary that every reader starts from ([#112](https://github.com/getloopscale/loopzero-sdk/issues/112)).
+- A permission rule whose `tool` is a pattern with the `g` or `y` flag gives the same verdict on every call. It used to miss some repeated calls, so a deny rule could be skipped ([#110](https://github.com/getloopscale/loopzero-sdk/issues/110)).
+- An `onViolation` that returns a rejected promise no longer ends the process. The failure goes to the diagnostics sink and the run continues ([#101](https://github.com/getloopscale/loopzero-sdk/issues/101)).
 - The post-turn memory reviewer no longer writes a transcript of its own run. Created with no `memory` settings, it was recorded like any other agent at `<cwd>/.loopzero/memory/sessions/<runId>.md`, a copy of the reviewed turn outside the user's partition that no reset or `memory_search` scope reached (getloopscale/loopzero#90). Facts it saves still go to the parent agent's memory.
 - An agent that stays open after `Agent.compact` or `Agent.injectSessionTurn` sends the rewritten history on its next turn. Only agent init read the transcript back from disk, so that request carried just the system prompt and the new user message (#18).
 - A token refresh whose response carries no new `refresh_token` keeps the stored one instead of failing with `token response had no refresh_token` (getloopscale/loopzero#26).
@@ -1844,7 +1848,7 @@
   allow-everything would collapse into one." This adds a third fact beside them and changes only the
   message, never the verdict.
 
-- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook field this runtime does not implement is now refused instead of dropped in silence.
+- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook field this runtime does not implement is now refused instead of dropped in silence. <!-- trufflehog:ignore -->
   
   `parseClaudeCodeCommand` read `type`, `command` and `timeout` and discarded everything else on the
   entry — `if`, `args`, `statusMessage`, `once`, `async`, `asyncRewake`, `shell` — with no error and
@@ -1908,7 +1912,7 @@
   written — an honest limit rather than a guess. Leaving it says "this does not apply here"; inventing
   a path would hand the model a command that fails somewhere plausible.
 
-- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook emitting the **documented** deny shape is now honoured instead of being read as `allow`.
+- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook emitting the **documented** deny shape is now honoured instead of being read as `allow`. <!-- trufflehog:ignore -->
   
   `hooks-source.ts` advertises a config shape "identical to Claude Code's `settings.json` hooks", so a
   consumer writes the guard that documentation specifies:
@@ -1946,7 +1950,7 @@
   nothing happen and investigates. A veto that silently does not fire is indistinguishable from a veto
   that fired and approved.
 
-- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook event the runtime does not fire is now reported even when the host installed no diagnostics
+- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A hook event the runtime does not fire is now reported even when the host installed no diagnostics <!-- trufflehog:ignore -->
   sink.
   
   The loader maps four Claude Code event names and skips the rest. Skipping is honest — the runtime
@@ -1973,7 +1977,7 @@
   here removes the sink in `beforeEach` to stand in for a consumer that never called
   `setDiagnosticsSink`.
 
-- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A native hook can locate its own project, and a ported hook script receives the field names it was written against.
+- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - A native hook can locate its own project, and a ported hook script receives the field names it was written against. <!-- trufflehog:ignore -->
   
   **The project directory, in both dialects.** `CLAUDE_PROJECT_DIR` was supplied to commands imported
   from Claude Code ([#522](https://github.com/getloopscale/loopzero-sdk/issues/522), after a hook written the documented way expanded to a leading `/` and denied
@@ -2097,7 +2101,7 @@
   read" that disagree at the edges. Deciding which layer owns that boundary is a measured decision,
   not a docblock.
 
-- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - The hook loader stops claiming parity it does not have, and states the set it does.
+- [#659](https://github.com/getloopscale/loopzero-sdk/pull/659) [`820fc9c`](https://github.com/getloopscale/loopzero-sdk/commit/820fc9c74e76947f8ef1204bf9fab6e5c1367cb9) Thanks [@getloopscale](https://github.com/getloopscale)! - The hook loader stops claiming parity it does not have, and states the set it does. <!-- trufflehog:ignore -->
   
   The module docblock advertised a config shape "identical to Claude Code's `settings.json` hooks". The
   SHAPE is identical; the event COVERAGE is four of the thirty-three documented events. Measured by

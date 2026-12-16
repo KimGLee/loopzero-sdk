@@ -17,6 +17,8 @@
  * Internal module, not part of the public API.
  */
 
+import type { ModelSelection } from "../../types/agent.js";
+import type { SessionStore } from "../../types/session-store.js";
 import { withCwdMutex } from "../persistence/cwd-mutex.js";
 import {
   currentPersonalityContext,
@@ -26,7 +28,7 @@ import { PersonalityRegistry } from "../personality/registry.js";
 import type { PersonalityStore } from "../personality/store.js";
 import { performPersonalitySwitch } from "../personality/switch.js";
 import type { PersonalityPreset } from "../personality/types.js";
-import { appendSessionMessage, clearSession } from "../session/index.js";
+import { appendSessionMessage, resetSession } from "../session/index.js";
 
 /**
  * Read the active personality preset (if any) for this agent — pure read.
@@ -107,6 +109,8 @@ export interface LocalAgentPersonalityTarget {
   readonly workspaceCwd: string;
   readonly personalityStore: PersonalityStore;
   personalityRegistry: PersonalityRegistry | undefined;
+  readonly sessionStore: SessionStore;
+  readonly model: ModelSelection | undefined;
   invalidateCache(reason: string): Promise<void>;
 }
 
@@ -146,7 +150,12 @@ export async function localAgentUsePersonality(
       store: agent.personalityStore,
       invalidateCache: (reason) => agent.invalidateCache(reason),
       appendSessionMessage: (msg) => appendSessionMessage(agent.agentId, msg),
-      clearSession: () => clearSession(agent.agentId),
+      clearSession: () =>
+        resetSession(agent.sessionStore, {
+          cwd: agent.workspaceCwd,
+          agentId: agent.agentId,
+          model: agent.model?.id ?? "unknown",
+        }),
       opts: opts ?? {},
     }),
   );

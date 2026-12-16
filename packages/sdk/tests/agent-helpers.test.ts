@@ -91,6 +91,27 @@ describe("agent-helpers.ts — create-time refusals", () => {
     ).rejects.toMatchObject({ name: "AuthenticationError", code: "missing_api_key" });
   });
 
+  it("builds an agent on an OpenRouter key for a model id that starts with another vendor", async () => {
+    const agent = await Agent.create({
+      model: { id: "anthropic/claude-sonnet-4" },
+      apiKey: `sk-or-v1-${"0".repeat(64)}`,
+      local: { cwd },
+    });
+
+    expect(agent).toBeDefined();
+  });
+
+  it("refuses an OpenRouter key for a route that names anthropic", async () => {
+    await expect(
+      Agent.create({
+        model: { id: "anthropic/claude-sonnet-4" },
+        apiKey: `sk-or-v1-${"0".repeat(64)}`,
+        providers: { routes: [{ capability: "chat", provider: "anthropic" }] },
+        local: { cwd },
+      }),
+    ).rejects.toMatchObject({ name: "AuthenticationError", code: "malformed_api_key" });
+  });
+
   it("test_a_cloud_agent_with_no_api_key_anywhere_is_refused_with_a_distinct_configuration_error", async () => {
     await expect(
       Agent.create({ model: { id: "claude-sonnet-4-6" }, cloud: {} }),

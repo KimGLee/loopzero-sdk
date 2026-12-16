@@ -29,7 +29,8 @@ export interface PerformPersonalitySwitchArgs {
   store: PersonalityStore;
   invalidateCache: (reason: string) => Promise<void>;
   appendSessionMessage: (msg: { role: "user" | "assistant"; text: string }) => void;
-  clearSession?: () => void;
+  /** Discards the conversation, in memory and for every later reader of the transcript. */
+  clearSession?: () => Promise<void>;
   opts: { save?: boolean; reset?: boolean };
 }
 
@@ -69,12 +70,13 @@ export async function performPersonalitySwitch(
   // EC-18: same slug = no-op.
   if (args.prevSlug === nextSlug) return resolved;
 
-  await args.store.setActive(args.agentId, nextSlug, { save: args.opts.save === true });
-
-  // EC-19: reset BEFORE marker so marker is first in the new session.
+  // EC-19: reset BEFORE marker so marker is first in the new session. Before the store write too: a
+  // reset that cannot be recorded throws, and the agent then keeps the persona it had.
   if (args.opts.reset === true && args.clearSession !== undefined) {
-    args.clearSession();
+    await args.clearSession();
   }
+
+  await args.store.setActive(args.agentId, nextSlug, { save: args.opts.save === true });
 
   const marker = nextSlug === undefined ? "[persona cleared]" : `[persona switched to ${nextSlug}]`;
   args.appendSessionMessage({ role: "user", text: marker });

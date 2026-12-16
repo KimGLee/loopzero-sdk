@@ -21,7 +21,7 @@ import { globalSingleton } from "../global-singleton.js";
 import { resolveProviderChain } from "../llm/router.js";
 import {
   detectPrimaryProvider,
-  inferProviderFromApiKey,
+  keyProviderForModel,
 } from "../local-agent/real-local-run-provider.js";
 import { reconstructMessages, SessionTranscript } from "../persistence/session-transcript.js";
 import { getProviderProfile, registerBuiltins } from "../providers/index.js";
@@ -242,7 +242,7 @@ export async function compactSessionTranscript(opts: {
 /**
  * M50 review F6 (fixed by the probe) — the summarizer's provider route, PURE and unit-tested.
  * Precedence mirrors the run's M4 rule exactly:
- *   1. an EXPLICIT credential's provider wins (an sk-or- key + `openai/…` model must summarize via
+ *   1. an EXPLICIT credential's provider wins when the key identifies one vendor (an sk-or- key + `openai/…` model must summarize via
  *      OpenRouter — the key is the ground truth of which endpoint gets called);
  *   2. else a model prefix with a REGISTERED profile (the oauth `openai-chatgpt` builtin owns its
  *      auth; the M45 fleet resolves its own env vars) routes through that profile;
@@ -283,14 +283,18 @@ export function buildDefaultSummarizer(opts: {
       : undefined;
     const prefixProfile = modelPrefix !== undefined ? getProviderProfile(modelPrefix) : undefined;
     // A prefix profile is only USABLE when its credentials are actually resolvable here: oauth/none
-    // profiles own their auth; api_key profiles need one of their env vars set. A profile without a
+    // profiles own their auth; api_key profiles need the caller's key or one of their env vars. A profile without a
     // usable credential (e.g. `openai` builtin with only OPENROUTER_API_KEY in env) must NOT win.
     const prefixUsable =
       prefixProfile !== undefined &&
       (prefixProfile.authType !== "api_key" ||
+        opts.apiKey !== undefined ||
         prefixProfile.envVars.some((v) => (process.env[v] ?? "").length > 0));
     const route = resolveSummarizerRoute({
-      keyProvider: inferProviderFromApiKey(opts.apiKey),
+      keyProvider: keyProviderForModel(
+        opts.apiKey,
+        prefixProfile === undefined ? undefined : modelPrefix,
+      ),
       modelPrefix,
       prefixHasProfile: prefixUsable,
       envProvider: detectPrimaryProvider(),

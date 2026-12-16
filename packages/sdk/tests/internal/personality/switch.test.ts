@@ -130,7 +130,9 @@ describe("performPersonalitySwitch (T5.1)", () => {
       store,
       invalidateCache: vi.fn().mockResolvedValue(undefined),
       appendSessionMessage: (m) => events.push(`marker:${m.text}`),
-      clearSession: () => events.push("cleared"),
+      clearSession: async () => {
+        events.push("cleared");
+      },
       opts: { reset: true },
     });
     expect(events).toEqual(["cleared", "marker:[persona switched to coder]"]);

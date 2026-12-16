@@ -1,5 +1,6 @@
 import type { SessionStore } from "../../types/session-store.js";
 import {
+  appendCompactBoundaryRecord,
   type PersistTurnInput,
   persistTurn,
   readSessionMessages,
@@ -234,8 +235,8 @@ export async function flushSessionWrites(): Promise<void> {
  * `hydratedKeys` deliberately stays.
  *
  * That asymmetry is the feature, not an oversight, and it is what separates this from
- * `invalidateSessionCache`, which drops both. The single caller is the personality switch's
- * `reset: true` path (`internal/personality/switch.ts`): leaving the marker set makes
+ * `invalidateSessionCache`, which drops both. The callers are the idle reset of a send and
+ * {@link resetSession}: leaving the marker set makes
  * `hydrateSession` return early, so the next send starts from an EMPTY context instead of
  * replaying the pre-reset transcript off disk. Clearing the marker here would re-hydrate the
  * conversation the reset was asked to discard.
@@ -247,6 +248,22 @@ export async function flushSessionWrites(): Promise<void> {
  */
 export function clearSession(agentId: string): void {
   sessions.delete(agentId);
+}
+
+/**
+ * Discard the conversation for good. Clearing memory alone lasts until the process ends: the next one
+ * hydrates from the transcript and sends the discarded turns to the model again. So a boundary goes
+ * into the transcript as well, on the write chain, after the turns still being written. Like every
+ * transcript write it only appends: the older records stay on disk, before the boundary.
+ *
+ * Rejects when the boundary cannot be written, and then memory is left as it was.
+ */
+export async function resetSession(store: SessionStore, loc: TranscriptLocation): Promise<void> {
+  await enqueueSessionWrite(loc.cwd, loc.agentId, async () => {
+    if ((await store.readRecords(loc.agentId)).length === 0) return;
+    await appendCompactBoundaryRecord(store, loc, loc.agentId, { preTokens: 0, trigger: "reset" });
+  });
+  clearSession(loc.agentId);
 }
 
 /**

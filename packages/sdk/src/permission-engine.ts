@@ -129,6 +129,14 @@ export interface PermissionEngineOptions {
   readonly defaultAction?: PermissionAction;
 }
 
+function toolMatches(tool: string | RegExp, toolName: string): boolean {
+  if (typeof tool === "string") return tool === toolName;
+  // As in `argMatches`: a global or sticky pattern resumes where its last match ended, so a deny rule
+  // would miss the second identical call.
+  tool.lastIndex = 0;
+  return tool.test(toolName);
+}
+
 function argMatches(matcher: ArgMatcher, value: unknown): boolean {
   // The guard comes FIRST, for every matcher form including a predicate (#367). It used to sit
   // below the function branch, so a declared predicate was invoked with `undefined` — and both
@@ -221,9 +229,7 @@ export class PermissionEngine {
     mode: PermissionMode = "default",
   ): PermissionAction {
     for (const rule of this.rules) {
-      const nameMatches =
-        typeof rule.tool === "string" ? rule.tool === toolName : rule.tool.test(toolName);
-      if (!nameMatches) continue;
+      if (!toolMatches(rule.tool, toolName)) continue;
       if (rule.args !== undefined && !this.#argsMatch(rule.args, args)) continue;
       // SE1 — a matched rule is an EXPLICIT verdict; apply the mode with explicit=true.
       return applyMode(rule.action, mode, true);

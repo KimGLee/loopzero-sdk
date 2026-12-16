@@ -12,6 +12,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Agent } from "../src/agent.js";
 import { ConfigurationError } from "../src/errors.js";
+import { FsSessionStore } from "../src/internal/persistence/fs-session-store.js";
+import { resolveSessionDir } from "../src/internal/persistence/session-dir.js";
+import { readSessionMessages } from "../src/internal/session/agent-session-store.js";
 import { removeTempDirRobust, useTempCwd } from "./helpers/temp-workspace.js";
 
 // This file creates agents without naming a cwd — `local: {}` and an omitted `local` both fall
@@ -146,6 +149,31 @@ describe("Agent.usePersonality (T3.2)", () => {
       agents: Record<string, string>;
     };
     expect(json.agents["agent-persist"]).toBe("poet");
+  });
+
+  it.each([
+    { reset: true, expected: ["after"] },
+    { reset: false, expected: ["before", "after"] },
+  ])("a transcript reloaded from disk after reset: $reset holds $expected", async (c) => {
+    const cwd = await buildWorkspace({ coder: "Be a coder" });
+    const options = {
+      apiKey: "loopzero_test_x",
+      model: { id: "openai/gpt-4o-mini" },
+      local: { cwd, sessionDir: join(cwd, "sessions") },
+      agentId: `agent-reset-${c.reset}`,
+    };
+    const agent = await Agent.create(options);
+    await (await agent.send("before")).wait();
+    await agent.usePersonality?.("coder", { save: true, reset: c.reset });
+    await (await agent.send("after")).wait();
+    await agent.dispose();
+
+    const stored = await readSessionMessages(
+      new FsSessionStore({ baseDir: resolveSessionDir(options.local), cwd }),
+      options.agentId,
+    );
+
+    expect(stored.filter((m) => m.role === "user").map((m) => m.text)).toEqual(c.expected);
   });
 
   it("returns the preset object on activation, null on clear", async () => {

@@ -9,7 +9,8 @@
 
 import { globalSingleton } from "../../global-singleton.js";
 import { registerCatalogProviders } from "../catalog-loader.js";
-import { listProviders, registerProvider } from "../registry.js";
+import { getProviderProfile, listProviders, registerProvider } from "../registry.js";
+import type { ProviderProfile } from "../types.js";
 import { ABLITERATION } from "./abliteration.js";
 import { ANTHROPIC } from "./anthropic.js";
 import { BEDROCK } from "./bedrock.js";
@@ -50,6 +51,10 @@ const _builtinNames = globalSingleton(
   "loopzero-sdk.providers.builtin-names",
   () => new Set<string>(),
 );
+const _builtinProfiles = globalSingleton(
+  "loopzero-sdk.providers.builtin-profiles",
+  () => new WeakSet<ProviderProfile>(),
+);
 
 /**
  * True when `name` was registered by the SDK itself (builtins and the JSON catalog) rather than by
@@ -59,6 +64,16 @@ const _builtinNames = globalSingleton(
 export function isBuiltinProviderName(name: string): boolean {
   registerBuiltins();
   return _builtinNames.has(name.toLowerCase());
+}
+
+/**
+ * True while `name` still resolves to the profile the SDK ships. False once the app registers its own
+ * profile under that name, which makes the name the app's explicit choice. @internal
+ */
+export function isShippedProvider(name: string): boolean {
+  registerBuiltins();
+  const profile = getProviderProfile(name);
+  return profile !== undefined && _builtinProfiles.has(profile);
 }
 
 export function registerBuiltins(): void {
@@ -100,6 +115,7 @@ export function registerBuiltins(): void {
   registerCatalogProviders();
   for (const p of listProviders()) {
     _builtinNames.add(p.name);
+    _builtinProfiles.add(p);
     for (const a of p.aliases ?? []) _builtinNames.add(a);
   }
 }

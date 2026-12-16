@@ -107,6 +107,16 @@ describe("buildDefaultSummarizer — 643af0cc: an explicit key outranks the mode
     expect(r.model).toBe("openai/gpt-4o");
     expect(r.apiKeys).toEqual({ openrouter: ["sk-or-v1-b016"] });
   });
+
+  it("a plain sk- key stays with the provider the model names, not with OpenAI", async () => {
+    env({});
+
+    const r = await route({ agentModel: "deepseek/deepseek-chat", apiKey: "sk-deepseek-key" });
+
+    expect(r.provider).toBe("deepseek");
+    expect(r.apiKeys).toEqual({ deepseek: ["sk-deepseek-key"] });
+    expect(h.streamCalls).toEqual([{ model: "deepseek-chat" }]);
+  });
 });
 
 describe("buildDefaultSummarizer — 94ddd64e/e8dc12a5: an unusable prefix profile must not win", () => {

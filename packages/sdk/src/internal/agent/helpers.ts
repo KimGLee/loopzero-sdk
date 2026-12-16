@@ -10,6 +10,7 @@ import { API_KEY_ENV_VAR, resolveApiKey, resolveCallerApiKey } from "../../inter
 import { httpRequest } from "../../internal/http.js";
 import { isLocalAgentId } from "../../internal/ids.js";
 import { LocalAgent } from "../../internal/local-agent/index.js";
+import { keyProviderForModel } from "../../internal/local-agent/real-local-run-provider.js";
 import { resolveMaxFacts } from "../../internal/memory/storage/fact-ceiling.js";
 import { isBuiltinProviderName } from "../../internal/providers/builtin/index.js";
 import { discoverProviderPlugins } from "../../internal/providers/discovery.js";
@@ -163,6 +164,22 @@ function keyWillFlowToProvider(apiKey: string, provider: string | undefined): bo
 }
 
 /**
+ * The provider the run will hand `apiKey` to. The key's own vendor can outrank the model's prefix, so
+ * judging the key against the prefix refused an OpenRouter key for `anthropic/...`, which OpenRouter
+ * serves. An explicit route to another provider still wins over the key.
+ */
+function keyDestination(
+  options: AgentOptions,
+  apiKey: string,
+  modelProvider: string | undefined,
+): string | undefined {
+  if (modelProvider === undefined) return undefined;
+  const owner = keyProviderForModel(apiKey, modelProvider);
+  const route = options.providers?.routes?.[0]?.provider;
+  return owner !== undefined && (route === undefined || route === owner) ? owner : modelProvider;
+}
+
+/**
  * The "Missing API key" refusal, told from the caller's environment rather than from ours (#338).
  *
  * The message used to be the three words alone. A caller with `OPENROUTER_API_KEY` exported and no
@@ -229,10 +246,11 @@ async function createLocalAgent(options: AgentOptions): Promise<SDKAgent> {
       throw new AuthenticationError(missingApiKeyMessage(), { code: "missing_api_key" });
     }
   } else {
-    const willFlowToProvider = keyWillFlowToProvider(apiKey, provider);
+    const destination = keyDestination(options, apiKey, provider);
+    const willFlowToProvider = keyWillFlowToProvider(apiKey, destination);
     const shape = validateApiKeyShape(apiKey, {
       strict: willFlowToProvider,
-      ...(willFlowToProvider ? { provider } : {}),
+      ...(willFlowToProvider ? { provider: destination } : {}),
     });
     if (shape.malformed) {
       throw new AuthenticationError(shape.message, { code: "malformed_api_key" });

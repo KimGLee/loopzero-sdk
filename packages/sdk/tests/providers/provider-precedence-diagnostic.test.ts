@@ -69,3 +69,20 @@ it("warns once per process, not once per run", () => {
   const occurrences = stderr.join("").split("was used —").length - 1;
   expect(occurrences).toBe(1);
 });
+
+it.each([
+  "google/gemini-2.5-flash",
+  "deepseek/deepseek-chat",
+  "qwen/qwen3-coder",
+  "mistral/mistral-large",
+])("sends an OpenRouter key to OpenRouter for %s, with the id intact", (id) => {
+  const resolved = resolveRunProvider(optionsWith("sk-or-abcdefghijklmnop", id));
+
+  expect(resolved).toEqual({ primary: "openrouter", effectiveModelId: id });
+});
+
+it.each(["ollama/llama3.2", "lmstudio/qwen3"])("keeps %s on the local server it names", (id) => {
+  const { primary } = resolveRunProvider(optionsWith("sk-or-abcdefghijklmnop", id));
+
+  expect(primary).toBe(id.split("/")[0]);
+});
