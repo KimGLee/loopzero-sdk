@@ -163,7 +163,15 @@ export class IndexManager implements MemoryIndex {
     // facts move writes one operator's personal store into every repository the agent runs in.
     const filePath = opts.filePath ?? defaultIndexPath(memoryIndexRoot(opts.cwd, memoryRoot));
     const session = new SqliteIndexSession(await openMemoryDb({ filePath }));
-    if (opts.embedding !== undefined) await session.enableVectors(identityOf(opts.embedding));
+    if (opts.embedding !== undefined) {
+      try {
+        await session.enableVectors(identityOf(opts.embedding));
+      } catch (cause) {
+        // The database is open; a caller that retries without vectors opens it again.
+        session.close();
+        throw cause;
+      }
+    }
     return new IndexManager({
       memoryRoot,
       session,

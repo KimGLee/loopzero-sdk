@@ -7,12 +7,12 @@ import { runActiveMemory } from "../memory/active-memory.js";
 import { ActiveMemoryCache } from "../memory/active-memory-cache.js";
 import { MEMORY_EMBEDDING_ADAPTERS } from "../memory/adapters/catalog.js";
 import type { EmbeddingRuntime } from "../memory/embedding-adapter.js";
-import { IndexManager } from "../memory/index-manager.js";
 import type { MemoryIndex } from "../memory/memory-index.js";
 import { type MemoryRoot, resolveMemoryRoot } from "../memory/storage/memory-root.js";
 import { createMemoryGetTool, createMemorySearchTool } from "../memory/tools.js";
 import { CircuitBreaker } from "../retry/circuit-breaker.js";
 import type { TelemetryHandle } from "../telemetry/tracer.js";
+import { openIndexOrKeywordOnly } from "./memory-index-fallback.js";
 
 /**
  * Per-agent memory glue. Owns the lazy `IndexManager`, the memory tools
@@ -59,7 +59,7 @@ export class LocalAgentMemory {
       // ONE resolution per agent, shared by the index and the read tool. They used to derive a
       // root each, and `appendFact` derived a third — see `storage/memory-root.ts` (#463).
       const memoryRoot = this.memoryRoot();
-      this.index = await IndexManager.open(this.indexOpenOptions(memoryRoot, embedding));
+      this.index = await openIndexOrKeywordOnly(this.indexOpenOptions(memoryRoot, embedding));
       await this.index.sync();
       this.toolsCache = [
         createMemorySearchTool({ index: this.index }),
