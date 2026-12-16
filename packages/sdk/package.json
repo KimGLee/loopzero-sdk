@@ -1,6 +1,6 @@
 {
   "name": "loopzero-sdk",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "TypeScript SDK for the LoopScale agent harness — same surface, local or cloud.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

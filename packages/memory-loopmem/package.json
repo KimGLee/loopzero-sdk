@@ -1,6 +1,6 @@
 {
   "name": "loopzero-memory-loopmem",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "LoopMem memory adapter for loopzero-sdk: remember, recall and forget against a LoopMem server over its REST API.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

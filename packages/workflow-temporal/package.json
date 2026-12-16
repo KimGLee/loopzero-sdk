@@ -1,6 +1,6 @@
 {
   "name": "loopzero-workflow-temporal",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Run a loopzero-sdk workflow on Temporal, with the same run and resume results as the SDK's own engine.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

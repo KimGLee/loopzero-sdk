@@ -1,5 +1,12 @@
 # loopzero-workflow-temporal
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [[`f44d76d`](https://github.com/getloopscale/loopzero-sdk/commit/f44d76dc1d62750614bfc4264aca4f3e264b63c1), [`9a107fc`](https://github.com/getloopscale/loopzero-sdk/commit/9a107fcf0b2211b43697916d1f4bea65893fc279), [`a76ed0d`](https://github.com/getloopscale/loopzero-sdk/commit/a76ed0d76d3b28b057a22633640c484bfc15ec8b), [`4fc45fb`](https://github.com/getloopscale/loopzero-sdk/commit/4fc45fba411d922622a8f8a53b0dd6fb62730e8c), [`3e300e5`](https://github.com/getloopscale/loopzero-sdk/commit/3e300e5fee1514fe2616f4ea52c2039ee893d483), [`8fc8938`](https://github.com/getloopscale/loopzero-sdk/commit/8fc8938a1c31cf362d205906e0283f0a2591fd98), [`ff9ee26`](https://github.com/getloopscale/loopzero-sdk/commit/ff9ee2649e80ed16698c2de9737305c3174cdd84), [`e4814c7`](https://github.com/getloopscale/loopzero-sdk/commit/e4814c77c01e1ae0ed9e5876e05efed310643805), [`de9a32b`](https://github.com/getloopscale/loopzero-sdk/commit/de9a32b8e55e11bb25799c7465d4faaaed4368d3), [`9272dff`](https://github.com/getloopscale/loopzero-sdk/commit/9272dff62507cba38937224d1430d6d0a26883eb), [`71a6ad1`](https://github.com/getloopscale/loopzero-sdk/commit/71a6ad12951c8ead5499893789116e5c0d624abf), [`3595c01`](https://github.com/getloopscale/loopzero-sdk/commit/3595c013bf98568fcdbed1e506522bc15dfc3cb8), [`98e8028`](https://github.com/getloopscale/loopzero-sdk/commit/98e8028e04cfa67e5ea1dfe355869e7624f460ad), [`22deb8c`](https://github.com/getloopscale/loopzero-sdk/commit/22deb8c796df1c7a10f8b511d97acb52ae3b0e54), [`88738dc`](https://github.com/getloopscale/loopzero-sdk/commit/88738dc6fc800942cb1e9cee6bedfc100531b066), [`612cb0a`](https://github.com/getloopscale/loopzero-sdk/commit/612cb0a2594ee7533e77836ba110722ce03670b2)]:
+  - loopzero-sdk@0.10.0
+
 ## 0.1.1
 
 ### Patch Changes
