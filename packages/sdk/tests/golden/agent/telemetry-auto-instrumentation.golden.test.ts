@@ -59,7 +59,7 @@ describe("telemetry auto-instrumentation registry", () => {
   it("disable list filters out named adapters (case-insensitive)", () => {
     // Even if they were detected, "langfuse" is in disable list.
     tryAutoRegisterAdapters({ enabled: true, disable: ["langfuse"] });
-    expect(_isRegistered("@langfuse/node")).toBe(false);
+    expect(_isRegistered("@langfuse/otel")).toBe(false);
   });
 
   it("undefined settings is a no-op (does not throw)", () => {
@@ -118,7 +118,7 @@ describe("the registry reports what an adapter wired, not that it ran", () => {
   it("distinguishes an adapter that wired something from one that only loaded a module", () => {
     const byName = new Map(_getAllAdapters().map((a) => [a.moduleName, a]));
     const braintrust = byName.get("braintrust");
-    const langfuse = byName.get("@langfuse/node") ?? byName.get("langfuse");
+    const langfuse = byName.get("@langfuse/otel");
 
     expect(braintrust, "the hollow adapter under test must still be in the registry").toBeDefined();
     expect(

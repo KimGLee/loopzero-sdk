@@ -2,6 +2,8 @@
 export interface SpanProcessorHost {
   addSpanProcessor?: (processor: unknown) => void;
   getActiveSpanProcessor?: () => unknown;
+  forceFlush?: () => Promise<void>;
+  shutdown?: () => Promise<void>;
 }
 
 /** The part of `trace` from `@opentelemetry/api` that the vendor adapters use. */

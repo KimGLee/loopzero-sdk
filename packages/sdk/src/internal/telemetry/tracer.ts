@@ -14,6 +14,7 @@ import type { TelemetrySettings } from "../../types/agent.js";
 import { diag } from "../diagnostics.js";
 import { redactSecrets } from "../security/index.js";
 import { tryAutoRegisterAdapters } from "./adapter-registry.js";
+import { forwardSpanEnd, forwardSpanStart } from "./vendor-span-processors.js";
 
 /** Minimal shape of `@opentelemetry/api` consumed by this wrapper. */
 interface OTelApi {
@@ -215,6 +216,7 @@ export function createTelemetry(settings: TelemetrySettings | undefined): Teleme
       NOOP_SPAN,
     );
     if (span !== NOOP_SPAN) openSpans.add(span);
+    safe(() => forwardSpanStart(span, otel.context.active()), undefined);
     return wrapSpan(span, openSpans);
   };
   // T0.1: lazy-load metrics namespace separately — `@opentelemetry/api` ships
@@ -264,21 +266,27 @@ export function createTelemetry(settings: TelemetrySettings | undefined): Teleme
       const redactedAttrs = attrs === undefined ? undefined : redactAttrs(attrs);
       const opts = redactedAttrs ? { attributes: redactedAttrs } : undefined;
       const pctx = safe(() => parent?.spanContext(), undefined);
+      let parentCtx: OTelContext | undefined;
       const span = safe(() => {
+        parentCtx = otel.context.active();
         if (pctx !== undefined && pctx.spanId !== "0".repeat(16)) {
           // Pass the parent context EXPLICITLY (3rd arg) so the child links to it
           // without needing a registered ContextManager.
-          const childCtx = otel.trace.setSpanContext(otel.context.active(), pctx);
-          return tracer.startSpan(name, opts, childCtx);
+          parentCtx = otel.trace.setSpanContext(parentCtx, pctx);
+          return tracer.startSpan(name, opts, parentCtx);
         }
         return tracer.startSpan(name, opts);
       }, NOOP_SPAN);
       if (span !== NOOP_SPAN) openSpans.add(span);
+      safe(() => forwardSpanStart(span, parentCtx), undefined);
       return wrapSpan(span, openSpans);
     },
     recordHistogram,
     endAll: () => {
-      for (const span of openSpans) safe(() => span.end(), undefined);
+      for (const span of openSpans) {
+        safe(() => span.end(), undefined);
+        safe(() => forwardSpanEnd(span), undefined);
+      }
       openSpans.clear();
     },
   };
@@ -311,6 +319,7 @@ function wrapSpan(span: OTelSpan, openSpans: Set<OTelSpan>): OTelSpan {
     end: (endTime) => {
       safe(() => span.end(endTime), undefined);
       openSpans.delete(span);
+      safe(() => forwardSpanEnd(span), undefined);
     },
     spanContext: () =>
       safe(() => span.spanContext(), { traceId: "0".repeat(32), spanId: "0".repeat(16) }),

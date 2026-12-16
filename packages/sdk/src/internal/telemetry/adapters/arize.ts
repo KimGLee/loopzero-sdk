@@ -1,32 +1,39 @@
 import { type OTelTraceApi, registeredTracerProvider } from "../registered-provider.js";
 import { safeRequire, type TelemetryAdapter, type TelemetryWiring } from "../safe-require.js";
+import {
+  attachSpanProcessor,
+  canHostSpanProcessors,
+  type VendorSpanProcessor,
+} from "../vendor-span-processors.js";
 
 /**
- * Arize Phoenix OTel adapter (T10.2, ADR D449). Detects `arize-phoenix-otel`
- * and registers its span processor on the active OTel provider.
+ * Arize Phoenix OTel adapter (T10.2, ADR D449). Detects `@arizeai/phoenix-otel` and attaches the
+ * span processor its `getDefaultSpanProcessor` builds from `PHOENIX_COLLECTOR_ENDPOINT` and
+ * `PHOENIX_API_KEY` to the registered OTel provider.
  *
  * @internal
  */
 
 interface ArizeModule {
-  PhoenixSpanProcessor: new (opts?: Record<string, unknown>) => unknown;
+  getDefaultSpanProcessor: (params: Record<string, never>) => VendorSpanProcessor;
 }
+
+const MODULE_NAME = "@arizeai/phoenix-otel";
 
 let registeredHere = false;
 
 export const arizeAdapter: TelemetryAdapter = {
-  moduleName: "arize-phoenix-otel",
+  moduleName: MODULE_NAME,
   displayName: "Arize Phoenix",
-  detect: () => safeRequire<ArizeModule>("arize-phoenix-otel") !== undefined,
+  detect: () => safeRequire<ArizeModule>(MODULE_NAME) !== undefined,
   register: (): TelemetryWiring => {
     if (registeredHere) return "instrumented";
-    const arize = safeRequire<ArizeModule>("arize-phoenix-otel");
+    const arize = safeRequire<ArizeModule>(MODULE_NAME);
     const otel = safeRequire<{ trace: OTelTraceApi }>("@opentelemetry/api");
     if (arize === undefined || otel === undefined) return "not-wired";
     const provider = registeredTracerProvider(otel.trace);
-    if (provider.addSpanProcessor === undefined) return "not-wired";
-    const processor = new arize.PhoenixSpanProcessor();
-    provider.addSpanProcessor(processor);
+    if (!canHostSpanProcessors(provider)) return "not-wired";
+    attachSpanProcessor(provider, arize.getDefaultSpanProcessor({}));
     registeredHere = true;
     return "instrumented";
   },

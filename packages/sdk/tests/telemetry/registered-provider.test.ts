@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 it("attaches Langfuse to the provider behind the proxy", async () => {
-  modules.set("@langfuse/node", { Langfuse: class {}, LangfuseSpanProcessor: class {} });
+  modules.set("@langfuse/otel", { LangfuseSpanProcessor: class {} });
   const { langfuseAdapter } = await import("../../src/internal/telemetry/adapters/langfuse.js");
 
   expect(langfuseAdapter.register()).toBe("instrumented");
@@ -45,7 +45,7 @@ it("attaches PostHog to the provider behind the proxy", async () => {
 });
 
 it("attaches Arize Phoenix to the provider behind the proxy", async () => {
-  modules.set("arize-phoenix-otel", { PhoenixSpanProcessor: class {} });
+  modules.set("@arizeai/phoenix-otel", { getDefaultSpanProcessor: () => ({}) });
   const { arizeAdapter } = await import("../../src/internal/telemetry/adapters/arize.js");
 
   expect(arizeAdapter.register()).toBe("instrumented");

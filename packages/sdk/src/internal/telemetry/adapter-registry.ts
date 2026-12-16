@@ -1,7 +1,7 @@
 /**
  * Auto-instrumentation adapter registry (ADR D42).
  *
- * Each adapter feature-detects a vendor lib (`@langfuse/node`, `@sentry/node`,
+ * Each adapter feature-detects a vendor lib (`@langfuse/otel`, `@sentry/node`,
  * `posthog-node`) via `createRequire` and wires it into the active OTel
  * tracer provider. Errors in any adapter are caught — they never propagate
  * to `agent.send`.

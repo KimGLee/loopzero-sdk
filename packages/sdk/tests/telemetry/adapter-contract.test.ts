@@ -32,7 +32,7 @@ const ADAPTERS: ReadonlyArray<
     canInstrument: boolean,
   ]
 > = [
-  ["arize", arizeAdapter, "arize-phoenix-otel", "Arize Phoenix", true],
+  ["arize", arizeAdapter, "@arizeai/phoenix-otel", "Arize Phoenix", true],
   ["braintrust", braintrustAdapter, "braintrust", "Braintrust", false],
   ["datadog", datadogAdapter, "dd-trace", "Datadog", true],
   ["langsmith", langsmithAdapter, "langsmith", "LangSmith", false],

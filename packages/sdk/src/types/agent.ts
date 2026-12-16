@@ -699,8 +699,10 @@ export interface TelemetrySettings {
   serviceName?: string;
   /**
    * Auto-detect and register OTel exporters for installed observability
-   * libs (Langfuse, Sentry, PostHog) via `createRequire` feature-detect.
-   * Default `true`. See ADR D42.
+   * libs (Langfuse from `@langfuse/otel`, Arize Phoenix from `@arizeai/phoenix-otel`, Sentry,
+   * PostHog) via `createRequire` feature-detect. On an OpenTelemetry 2.x provider, which takes its
+   * span processors only in its constructor, the SDK hands its own spans to the vendor processor
+   * and the provider's `forceFlush` and `shutdown` reach it. Default `true`. See ADR D42.
    */
   autoDetect?: boolean;
   /**
