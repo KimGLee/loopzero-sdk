@@ -80,6 +80,8 @@ async function runOneSend(): Promise<void> {
 }
 
 it("sends the agent's spans to the Langfuse processor and flushes it with the provider", async () => {
+  vi.stubEnv("LANGFUSE_PUBLIC_KEY", "pk-lf-local");
+  vi.stubEnv("LANGFUSE_SECRET_KEY", "sk-lf-local");
   const langfuse = new RecordingProcessor();
   vendorModules.set("@langfuse/otel", {
     LangfuseSpanProcessor: class {

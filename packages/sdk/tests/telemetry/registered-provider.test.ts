@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 /* `@opentelemetry/api` answers a proxy for the provider the app registered. The vendor adapters have
    to reach the registered one, where `addSpanProcessor` is. */
@@ -26,7 +26,13 @@ beforeEach(async () => {
   modules.set("@opentelemetry/api", { trace: { getTracerProvider: () => proxy } });
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 it("attaches Langfuse to the provider behind the proxy", async () => {
+  vi.stubEnv("LANGFUSE_PUBLIC_KEY", "pk-lf-local");
+  vi.stubEnv("LANGFUSE_SECRET_KEY", "sk-lf-local");
   modules.set("@langfuse/otel", { LangfuseSpanProcessor: class {} });
   const { langfuseAdapter } = await import("../../src/internal/telemetry/adapters/langfuse.js");
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Langfuse adapter (ADR D42). Its `register` carries four decision points that
@@ -31,6 +31,12 @@ async function loadAdapter() {
 beforeEach(() => {
   modules.clear();
   diag.mockClear();
+  vi.stubEnv("LANGFUSE_PUBLIC_KEY", "pk-lf-test");
+  vi.stubEnv("LANGFUSE_SECRET_KEY", "sk-lf-test");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("langfuse adapter — identity", () => {
@@ -83,6 +89,26 @@ describe("langfuse adapter — registration", () => {
 
     expect(addSpanProcessor).toHaveBeenCalledTimes(1);
     expect(addSpanProcessor.mock.calls[0]?.[0]).toBeInstanceOf(LangfuseSpanProcessor);
+  });
+
+  it.each([
+    ["no key at all", "", ""],
+    ["only the public key", "pk-lf-test", ""],
+    ["only the secret key", "", "sk-lf-test"],
+    ["blank keys", "  ", "  "],
+  ])("attaches nothing and reports not-wired with %s, so no span leaves for Langfuse", async (_, pk, sk) => {
+    // The processor exports to Langfuse Cloud by default. Without credentials every export is a 401,
+    // and the run's spans have already left the machine (getloopscale/loopzero-sdk#156).
+    vi.stubEnv("LANGFUSE_PUBLIC_KEY", pk);
+    vi.stubEnv("LANGFUSE_SECRET_KEY", sk);
+    const addSpanProcessor = vi.fn();
+    modules.set("@langfuse/otel", { LangfuseSpanProcessor });
+    modules.set("@opentelemetry/api", makeOtel({ addSpanProcessor }));
+
+    const adapter = await loadAdapter();
+
+    expect(adapter.register()).toBe("not-wired");
+    expect(addSpanProcessor).not.toHaveBeenCalled();
   });
 
   it("registers only once across repeated calls", async () => {

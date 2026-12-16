@@ -13,6 +13,10 @@ import {
  *
  * EC-12: if a Langfuse processor is already attached, skips silently.
  *
+ * Without both keys it attaches nothing and reports `not-wired`. The processor exports to Langfuse
+ * Cloud when `LANGFUSE_BASE_URL` is unset, so an app that merely has `@langfuse/otel` installed
+ * would send its spans there and get a 401 for each export (getloopscale/loopzero-sdk#156).
+ *
  * @internal
  */
 
@@ -23,6 +27,23 @@ interface LangfuseModule {
 const MODULE_NAME = "@langfuse/otel";
 
 let registeredHere = false;
+
+/** A blank value, the usual way to leave a variable unset in a `.env` or CI config, counts as absent. */
+function present(value: string | undefined): boolean {
+  return value !== undefined && value.trim().length > 0;
+}
+
+/** Both keys the processor authenticates with. */
+function hasLangfuseKeys(): boolean {
+  return present(process.env.LANGFUSE_PUBLIC_KEY) && present(process.env.LANGFUSE_SECRET_KEY);
+}
+
+/** EC-12: the user already attached a Langfuse processor to this provider. */
+function hasLangfuseProcessor(provider: { getActiveSpanProcessor?: () => unknown }): boolean {
+  const existing = provider.getActiveSpanProcessor?.();
+  if (typeof existing !== "object" || existing === null) return false;
+  return (existing.constructor?.name ?? "").toLowerCase().includes("langfuse");
+}
 
 export const langfuseAdapter: TelemetryAdapter = {
   moduleName: MODULE_NAME,
@@ -36,16 +57,11 @@ export const langfuseAdapter: TelemetryAdapter = {
     const provider = registeredTracerProvider(otel.trace);
     // No provider is registered: the API's no-op provider records nothing a processor could read.
     if (!canHostSpanProcessors(provider)) return "not-wired";
-    // EC-12: detect existing Langfuse processor on the provider.
-    const existing = provider.getActiveSpanProcessor?.();
-    if (typeof existing === "object" && existing !== null) {
-      const ctor = existing.constructor?.name ?? "";
-      if (ctor.toLowerCase().includes("langfuse")) {
-        // Already wired — skip.
-        registeredHere = true;
-        return "instrumented";
-      }
+    if (hasLangfuseProcessor(provider)) {
+      registeredHere = true;
+      return "instrumented";
     }
+    if (!hasLangfuseKeys()) return "not-wired";
     attachSpanProcessor(provider, new lf.LangfuseSpanProcessor());
     registeredHere = true;
     return "instrumented";
