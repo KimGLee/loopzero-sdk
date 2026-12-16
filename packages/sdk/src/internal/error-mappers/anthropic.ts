@@ -91,11 +91,16 @@ function mapAnthropicStatusToCode(status: number, body: unknown): ErrorCode {
   return httpStatusToErrorCode(status);
 }
 
+/** Anthropic's oversized-prompt message names the counts, not the context: "N tokens > M maximum". */
+const TOKENS_OVER_MAXIMUM = /\d+\s*tokens\s*>\s*\d+\s*maximum/;
+
 function classify400(body: unknown): ErrorCode {
   const text = JSON.stringify(body ?? "").toLowerCase();
   if (
-    text.includes("context") &&
-    (text.includes("too long") || text.includes("too_long") || text.includes("length"))
+    (text.includes("context") &&
+      (text.includes("too long") || text.includes("too_long") || text.includes("length"))) ||
+    text.includes("prompt is too long") ||
+    TOKENS_OVER_MAXIMUM.test(text)
   ) {
     return "context_too_long";
   }
