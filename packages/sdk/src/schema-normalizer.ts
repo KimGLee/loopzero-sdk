@@ -28,8 +28,9 @@ function isJsonSchemaObject(s: unknown): s is NormalizedJsonSchema {
 
 /** ArkType (and any lib) exposing its own `.toJsonSchema()`. */
 function hasToJsonSchemaMethod(s: unknown): s is { toJsonSchema: () => NormalizedJsonSchema } {
+  // An ArkType schema is a function (a callable validator), so both kinds of value are accepted.
   return (
-    typeof s === "object" &&
+    (typeof s === "object" || typeof s === "function") &&
     s !== null &&
     typeof (s as { toJsonSchema?: unknown }).toJsonSchema === "function"
   );
