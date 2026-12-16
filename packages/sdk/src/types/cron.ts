@@ -10,10 +10,10 @@ import type { SDKUserMessage } from "./run.js";
 /**
  * Runtime hosting a cron job. Mirrors the agent runtime split.
  *
- * - `local` — the in-process scheduler activated via `Cron.start()` fires the
+ * - `local`: the in-process scheduler activated via `Cron.start()` fires the
  *   job while the host process is alive.
- * - `cloud` — LoopScale PaaS schedules the job server-side; fires independent of
- *   any SDK process.
+ * - `cloud`: a job for a cloud agent. `Cron.create` refuses it with
+ *   `cron_cloud_unsupported`, because no scheduler of this SDK can fire it.
  *
  * @public
  */
@@ -27,7 +27,8 @@ export type CronRuntime = "local" | "cloud";
 export type CronJobStatus = "scheduled" | "running" | "paused" | "errored";
 
 /**
- * Persistent cron-scheduled invocation of the LoopScale agent or a workflow.
+ * Cron-scheduled invocation of the LoopScale agent or a workflow, kept in the memory of the
+ * process that created it.
  *
  * Exactly one target is set: {@link CronJob.agent} (ephemeral agent created on
  * each fire), {@link CronJob.agentId} (bound to an existing agent for context

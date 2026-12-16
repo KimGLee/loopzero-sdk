@@ -5,7 +5,6 @@ import { assertGoldenHasContractSignal, normalizeForGolden } from "../helpers/no
 import { createTempWorkspace, type TempWorkspace, useTempCwd } from "../helpers/temp-workspace.js";
 import localDownloadUnsupportedErrorGolden from "./artifacts/local-download-unsupported-error.json";
 import localListEmptyGolden from "./artifacts/local-list-empty.json";
-import cloudJobGolden from "./cron/cloud-job.json";
 import localJobGolden from "./cron/local-job.json";
 import meGolden from "./loopzero/me.json";
 import modelsGolden from "./loopzero/models.json";
@@ -62,26 +61,6 @@ describe("catalog, cron, and artifacts golden contracts", () => {
 
     assertGoldenHasContractSignal(normalized);
     expect(normalized).toEqual(localJobGolden);
-  });
-
-  it("matches normalized cloud cron job golden", async () => {
-    const agent = await Agent.create({
-      apiKey: "loopzero_test_contract_key",
-      model: { id: "google/gemini-2.0-flash-001" },
-      cloud: { repos: [{ url: "https://github.com/getloopscale/example" }] },
-    });
-
-    const job = await Cron.create({
-      cron: "0 9 * * *",
-      timezone: "America/Sao_Paulo",
-      message: "Run cloud scheduled task",
-      agentId: agent.agentId,
-      apiKey: "loopzero_test_contract_key",
-    });
-    const normalized = normalizeForGolden(job);
-
-    assertGoldenHasContractSignal(normalized);
-    expect(normalized).toEqual(cloudJobGolden);
   });
 
   it("matches normalized local artifacts goldens", async () => {

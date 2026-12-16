@@ -1,9 +1,8 @@
 import type { CronJob } from "../../types/cron.js";
 
 /**
- * Process-wide cron job store. In Phase 1 we keep all jobs in memory
- * (across local + cloud runtimes). Local-runtime persistence to
- * `.loopzero/cron/jobs.json` lands when the local runtime adapter is wired.
+ * Process-wide cron job store. Jobs live in memory and end with the process; `Cron.create`
+ * says so in its documentation.
  *
  * @internal
  */

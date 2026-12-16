@@ -370,6 +370,7 @@
 
 ### Fixed
 
+- `Cron.create` refuses a job for a cloud agent with `ConfigurationError` code `cron_cloud_unsupported`. Such a job was accepted and never fired. The documentation of `Cron.create`, `CronJob` and `CronRuntime` says that jobs live in the memory of the process and end with it ([#62](https://github.com/getloopscale/loopzero-sdk/issues/62)).
 - Steps inside `parallel`, `branch`, `foreach` and `dowhile` get their own `workflow.step.<id>` span with status and attempts. Only top-level steps had one ([#81](https://github.com/getloopscale/loopzero-sdk/issues/81)).
 - The `context_files_truncated` and `context_files_total_truncated` counters are recorded on the global OpenTelemetry meter. They went to a hook nothing installed, so they never reached a meter ([#88](https://github.com/getloopscale/loopzero-sdk/issues/88)).
 - The `AgentRunError` that `Agent.prompt` throws with `throwOnError` carries the provider's metadata, so `provider`, `requestId`, `retryAfterMs` and `providerError` are set. `ErrorMetadata` gains `requestId`, read from the `x-request-id` or `request-id` header. All four were undefined ([#95](https://github.com/getloopscale/loopzero-sdk/issues/95)).

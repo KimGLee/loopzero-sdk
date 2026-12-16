@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { Agent, Cron } from "../../src/index.js";
-import cloudJobGolden from "../golden/cron/cloud-job.json";
 import localJobGolden from "../golden/cron/local-job.json";
 import { normalizeForGolden } from "../helpers/normalize.js";
 import { createTempWorkspace, type TempWorkspace } from "../helpers/temp-workspace.js";
@@ -36,8 +35,9 @@ describe("Cron contract", () => {
     });
   });
 
-  it("creates a cloud cron job with valid POSIX cron and IANA timezone", async () => {
-    const job = await Cron.create({
+  // A cloud job was accepted, listed and never fired: no scheduler of the SDK reaches a cloud agent.
+  it("refuses a cron job for a cloud agent", async () => {
+    const created = Cron.create({
       cron: "0 9 * * *",
       timezone: "America/Sao_Paulo",
       message: "Run cloud scheduled task",
@@ -45,7 +45,11 @@ describe("Cron contract", () => {
       apiKey: "loopzero_test_contract_key",
     });
 
-    expect(normalizeForGolden(job)).toEqual(cloudJobGolden);
+    await expect(created).rejects.toMatchObject({
+      name: "ConfigurationError",
+      code: "cron_cloud_unsupported",
+    });
+    expect((await Cron.list()).items.some((job) => job.runtime === "cloud")).toBe(false);
   });
 
   // B-044. These three were one `it` named "validates invalid cron, invalid timezone, and
@@ -144,7 +148,6 @@ describe("Cron contract", () => {
   it("counts only the jobs the local scheduler has a timer for", async () => {
     workspace = await createTempWorkspace("simple-node-project");
     const base = { cron: "@hourly", message: "hi", apiKey: "loopzero_test_contract_key" };
-    await Cron.create({ ...base, agentId: "bc-00000000-0000-4000-8000-000000000002" });
     const off = await Cron.create({
       ...base,
       agentId: "agent-00000000-0000-4000-8000-000000000002",

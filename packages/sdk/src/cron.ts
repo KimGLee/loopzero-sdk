@@ -81,8 +81,11 @@ export class Cron {
   }
 
   /**
-   * Create and persist a cron job.
+   * Create a cron job. Jobs live in the memory of this process: the local scheduler fires them
+   * while it runs, and they are gone when it exits.
    *
+   * @throws ConfigurationError with code `cron_cloud_unsupported` when the target is a cloud agent,
+   * which no scheduler of this SDK can fire.
    * @public
    */
   static async create(options: CronCreateOptions): Promise<CronJob> {
@@ -211,7 +214,7 @@ async function createCronJob(options: CronCreateOptions): Promise<CronJob> {
   // apiKey is accepted but not required for cron-create in fixture mode.
   resolveApiKey(options.apiKey);
 
-  const runtime = detectRuntime(options);
+  const runtime = localRuntimeOnly(detectRuntime(options));
   const now = Date.now();
   // Computed, not estimated. The predecessor returned now+1h for every expression, so a @yearly job
   // reported that it would run within the hour until the scheduler corrected it — and forever if the
@@ -270,6 +273,17 @@ function validateCronTarget(options: CronCreateOptions): void {
       code: "cron_missing_message",
     });
   }
+}
+
+/** No scheduler of the SDK can fire a cloud agent, so a cloud job is refused, not kept unfired. */
+function localRuntimeOnly(runtime: CronRuntime): CronRuntime {
+  if (runtime === "cloud") {
+    throw new ConfigurationError(
+      "Cron jobs run in the local scheduler of this process, which cannot fire a cloud agent",
+      { code: "cron_cloud_unsupported" },
+    );
+  }
+  return runtime;
 }
 
 function detectRuntime(options: CronCreateOptions): CronRuntime {
