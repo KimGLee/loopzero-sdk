@@ -17,7 +17,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { writeFile as fsWriteFile, mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, resolve as resolvePath } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import { resolveChildEnv } from "../internal/runtime/lifecycle/env-policy.js";
@@ -65,7 +65,12 @@ export class LocalSandbox extends SandboxBackend {
   override readonly networkPolicy: SandboxNetworkPolicy = { mode: "unrestricted" };
 
   constructor(config: SandboxConfig = {}) {
-    super(config);
+    // A relative workDir is resolved once, here, against the process's working directory. Left
+    // relative, the derived helpers would resolve it again from inside workDir, where the child
+    // already runs, and `glob` would search `scratch/scratch`.
+    super(
+      config.workDir === undefined ? config : { ...config, workDir: resolvePath(config.workDir) },
+    );
   }
 
   async execute(command: string, opts?: { timeoutMs?: number }): Promise<ExecuteResult> {
