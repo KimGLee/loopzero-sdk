@@ -57,9 +57,11 @@ export async function runCreateUnderSpan(options: AgentOptions, span: OTelSpan):
 }
 
 async function guardAgainstIdCollision(options: AgentOptions): Promise<void> {
-  if (options.agentId === undefined) return;
+  // Hydrate even without an agentId: the save that registers the new agent writes the in-memory
+  // entries of its cwd as the whole file, so an unread registry would lose every earlier agent.
   const persistenceCwd = resolveAgentPersistenceCwd(options);
   await hydrateRegistryFromDisk(persistenceCwd);
+  if (options.agentId === undefined) return;
   if (getRegisteredAgent(options.agentId) !== undefined) {
     throw new ConfigurationError(
       `Agent "${options.agentId}" already exists. Use Agent.resume("${options.agentId}") to reattach, or pick a different agentId.`,
