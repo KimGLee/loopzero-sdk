@@ -1,3 +1,4 @@
+import { ConfigurationError } from "../../errors.js";
 import type { AgentOptions } from "../../types/agent.js";
 import { diag } from "../diagnostics.js";
 import { enabledPluginNames } from "../plugins/enabled-names.js";
@@ -128,15 +129,19 @@ function serializeMcp(
   if (mcpServers === undefined) return undefined;
   const result: Record<string, McpHttpRedacted | McpStdioRedacted> = {};
   for (const [name, raw] of Object.entries(mcpServers)) {
-    const entry = serializeMcpEntry(raw);
+    const entry = serializeMcpEntry(name, raw);
     if (entry !== undefined) result[name] = entry;
   }
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-function serializeMcpEntry(raw: unknown): McpHttpRedacted | McpStdioRedacted | undefined {
+function serializeMcpEntry(
+  name: string,
+  raw: unknown,
+): McpHttpRedacted | McpStdioRedacted | undefined {
   const config = raw as { type?: string; url?: string; command?: string; args?: unknown };
-  if (config.type === "http" && typeof config.url === "string") {
+  // A URL server without `type` is Streamable HTTP, the documented default.
+  if ((config.type === "http" || config.type === undefined) && typeof config.url === "string") {
     // EC-2: only `url` + `type` cross to PaaS. Drop headers (Authorization),
     // any other caller-side fields.
     return { type: "http", url: config.url, ...serializeToolFilter(raw) };
@@ -150,6 +155,15 @@ function serializeMcpEntry(raw: unknown): McpHttpRedacted | McpStdioRedacted | u
     if (Array.isArray(config.args)) entry.args = config.args.map((a) => String(a));
     Object.assign(entry, serializeToolFilter(raw));
     return entry;
+  }
+  if (typeof config.url === "string") {
+    // `validateCloudToolParity` refuses this at creation; a payload rebuilt later must not drop the
+    // server silently either.
+    throw new ConfigurationError(
+      `MCP server "${name}" uses transport "${config.type}", which a cloud agent cannot send. ` +
+        `Use type "http" (Streamable HTTP) or run the agent locally.`,
+      { code: "cloud_incompatible_mcp_transport" },
+    );
   }
   return undefined;
 }

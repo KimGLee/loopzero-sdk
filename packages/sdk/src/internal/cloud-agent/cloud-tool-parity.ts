@@ -39,6 +39,7 @@ export function validateCloudToolParity(options: AgentOptions): void {
   rejectUnsendableSkillsSettings(options);
   rejectProcessors(options);
   rejectStdioMcpLocalPaths(options);
+  rejectUnsendableMcpTransports(options);
 }
 
 function rejectProcessors(options: AgentOptions): void {
@@ -103,6 +104,22 @@ function rejectStdioMcpLocalPaths(options: AgentOptions): void {
         { code: "cloud_incompatible_mcp_stdio_local" },
       );
     }
+  }
+}
+
+/**
+ * The cloud run request carries http and stdio MCP servers only. A URL server on another transport
+ * (the older HTTP+SSE) would be dropped from the payload, so it is refused here, before the agent is
+ * created on the service.
+ */
+function rejectUnsendableMcpTransports(options: AgentOptions): void {
+  for (const [name, config] of Object.entries(options.mcpServers ?? {})) {
+    const { type, url } = config as { type?: string; url?: unknown };
+    if (typeof url !== "string" || type === undefined || type === "http") continue;
+    throw new ConfigurationError(
+      `MCP server "${name}" uses transport "${type}", which a cloud agent cannot send. Use type "http" (Streamable HTTP) or run the agent locally.`,
+      { code: "cloud_incompatible_mcp_transport" },
+    );
   }
 }
 
