@@ -1,5 +1,15 @@
 # loopzero-skills-registry
 
+## 0.2.1
+
+### Patch Changes
+
+- [`3363d07`](https://github.com/getloopscale/loopzero-sdk/commit/3363d072ee725afc31c9ccbfd44c94e5aea9d1f4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - The registry handler's default `onError` writes one stderr line per failure, the error name and message without the stack trace, as its documentation says ([#131](https://github.com/getloopscale/loopzero-sdk/issues/131)).
+
+- [`3363d07`](https://github.com/getloopscale/loopzero-sdk/commit/3363d072ee725afc31c9ccbfd44c94e5aea9d1f4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `buildSkillPackage` rejects a missing folder with `SkillsRegistryError` code `not_found`, and `installSkill` rejects a skills folder it cannot create with `install_failed`; both threw a native filesystem error before ([#130](https://github.com/getloopscale/loopzero-sdk/issues/130)).
+
+- [`3363d07`](https://github.com/getloopscale/loopzero-sdk/commit/3363d072ee725afc31c9ccbfd44c94e5aea9d1f4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `publishSkill` reports a registry's 413 answer as `too_large`, with the registry's message, instead of `unreachable` ([#129](https://github.com/getloopscale/loopzero-sdk/issues/129)).
+
 ## 0.2.0
 
 ### Minor Changes
