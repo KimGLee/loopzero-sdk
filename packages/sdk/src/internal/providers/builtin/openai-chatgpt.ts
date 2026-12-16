@@ -94,10 +94,20 @@ export const OPENAI_CHATGPT: ProviderProfile = {
   authType: "oauth_device_code",
   baseUrl: CHATGPT_CODEX_BASE_URL,
   envVars: [],
+  // getloopscale/loopzero-sdk#157 — the backend retires models: gpt-5.4, gpt-5.4-mini and gpt-5.5 now
+  // answer `model_unavailable`. These are the listed models of `GET /models` on 2026-12-16, in the
+  // backend's order, and each one finished a turn on a ChatGPT account that day. Any other id the
+  // backend accepts still works when passed by hand.
   fallbackModels: [
-    "openai-chatgpt/gpt-5.4",
-    "openai-chatgpt/gpt-5.4-mini",
-    "openai-chatgpt/gpt-5.5",
+    "openai-chatgpt/gpt-6.3-astra",
+    "openai-chatgpt/gpt-6.2-astra",
+    "openai-chatgpt/gpt-6.2-sol",
+    "openai-chatgpt/gpt-6.1-terra",
+    "openai-chatgpt/gpt-6.1-sol",
+    "openai-chatgpt/gpt-6-astra",
+    "openai-chatgpt/gpt-6-sol",
+    "openai-chatgpt/gpt-6-luna",
+    "openai-chatgpt/gpt-5.6-luna",
   ],
   // #165 — this shipped as `codex_cli_rs`, another vendor's client identifier. Claiming to be a different
   // vendor's client is a false statement of identity. Third-party clients send their OWN name against

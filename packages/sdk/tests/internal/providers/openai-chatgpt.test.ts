@@ -70,7 +70,24 @@ describe("openai-chatgpt builtin (M43)", () => {
       p?.extraHeaders?.originator,
       "the SDK must not present itself as another vendor's client",
     ).not.toBe("codex_cli_rs");
-    expect(p?.fallbackModels).toContain("openai-chatgpt/gpt-5.4");
+  });
+
+  it("lists the models the ChatGPT backend accepts, not the ones it refuses", () => {
+    // getloopscale/loopzero-sdk#157: the backend answers `model_unavailable` (HTTP 400) for gpt-5.4,
+    // gpt-5.4-mini and gpt-5.5, the three ids this profile listed. On 2026-12-16 its model list
+    // showed the nine below, and each finished a turn on a ChatGPT account.
+    const p = getProviderProfile("openai-chatgpt");
+    expect(p?.fallbackModels).toEqual([
+      "openai-chatgpt/gpt-6.3-astra",
+      "openai-chatgpt/gpt-6.2-astra",
+      "openai-chatgpt/gpt-6.2-sol",
+      "openai-chatgpt/gpt-6.1-terra",
+      "openai-chatgpt/gpt-6.1-sol",
+      "openai-chatgpt/gpt-6-astra",
+      "openai-chatgpt/gpt-6-sol",
+      "openai-chatgpt/gpt-6-luna",
+      "openai-chatgpt/gpt-5.6-luna",
+    ]);
   });
 
   it("transform.fetch sets a fresh Bearer + dynamic ChatGPT-Account-Id (single authorization header)", async () => {
