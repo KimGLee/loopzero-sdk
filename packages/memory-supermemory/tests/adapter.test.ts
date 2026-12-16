@@ -92,8 +92,8 @@ describe("SupermemoryAdapter (T3.2)", () => {
 
   it("recall calls search.memories with primary containerTag and returns typed facts", async () => {
     sdkState.searchResults = [
-      { memory: { id: "m-1", content: "fact A", createdAt: "2026-01-01" }, score: 0.9 },
-      { memory: { id: "m-2", content: "fact B" }, score: 0.5 },
+      { id: "m-1", memory: "fact A", similarity: 0.9, updatedAt: "2026-01-01" },
+      { id: "m-2", memory: "fact B", similarity: 0.5, updatedAt: "2026-01-01" },
     ];
     const adapter = new SupermemoryAdapter({ apiKey: "sk-test" });
     const facts = await adapter.recall("music", { userId: "alice" }, 5);
@@ -107,7 +107,18 @@ describe("SupermemoryAdapter (T3.2)", () => {
     expect(facts[0]?.id).toBe("supermemory:m-1");
     expect(facts[0]?.content).toBe("fact A");
     expect(facts[0]?.score).toBe(0.9);
-    expect(facts[0]?.createdAt).toBe("2026-01-01");
+  });
+
+  it("recall throws a typed adapter error for a result with no memory or chunk text", async () => {
+    sdkState.searchResults = [{ id: "m-3", similarity: 0.7, updatedAt: "2026-01-01" }];
+    const adapter = new SupermemoryAdapter({ apiKey: "sk-test" });
+
+    const recall = adapter.recall("music", { userId: "alice" }, 5);
+
+    await expect(recall).rejects.toBeInstanceOf(MemoryAdapterError);
+    await expect(adapter.recall("music", { userId: "alice" }, 5)).rejects.toThrow(
+      'Supermemory recall result "m-3" carries neither a memory nor a chunk text',
+    );
   });
 
   it("recall with k=0 returns empty without HTTP", async () => {

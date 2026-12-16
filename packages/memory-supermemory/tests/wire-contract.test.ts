@@ -112,6 +112,34 @@ describe("supermemory — the request the vendor SDK actually builds", () => {
     expect(id, "the returned id is derived from the vendor's `id` field").toContain("doc-42");
   });
 
+  it("recall reads the fact from the string memory field and the score from similarity", async () => {
+    // The search response shape declared by the vendor SDK (resources/search.d.ts): a memory result
+    // carries its text in `memory` (a string) and its relevance in `similarity`.
+    const { fetchImpl } = capture({
+      results: [
+        {
+          id: "m1",
+          memory: "The user's home city is Brasilia.",
+          similarity: 0.9,
+          updatedAt: "2026-01-01T00:00:00Z",
+          metadata: null,
+        },
+        { id: "c1", chunk: "A chunk from a document.", similarity: 0.4, updatedAt: "" },
+      ],
+      total: 2,
+      timing: 1,
+    });
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const adapter = new SupermemoryAdapter({ apiKey: "sk-test", baseUrl: "https://sm.test" });
+    const facts = await adapter.recall("home city", ctx);
+
+    expect(facts).toEqual([
+      { id: "supermemory:m1", content: "The user's home city is Brasilia.", score: 0.9 },
+      { id: "supermemory:c1", content: "A chunk from a document.", score: 0.4 },
+    ]);
+  });
+
   it("test_a_non_2xx_from_the_real_sdk_becomes_a_typed_adapter_error", async () => {
     // The breaker reads a status off the thrown error. Under `vi.mock` that status is whatever the
     // hand-written mock chose to attach; here it is whatever the vendor SDK genuinely produces from a

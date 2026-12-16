@@ -60,6 +60,8 @@ export interface SupermemoryAdapterOptions {
   containerTagPrefix?: string;
 }
 
+type SearchResult = Supermemory.SearchMemoriesResponse.Result;
+
 const ADAPTER_ID = "supermemory";
 
 const CAPS: MemoryAdapterCapabilities = {
@@ -162,7 +164,7 @@ export class SupermemoryAdapter implements MemoryAdapter {
         name: "memory_recall",
         description:
           "Retrieve up to k semantically relevant facts from Supermemory long-term memory. " +
-          "Returns an array of {id, content, score, createdAt} objects.",
+          "Returns an array of {id, content, score} objects.",
         parameters: {
           type: "object",
           properties: {
@@ -220,19 +222,22 @@ export class SupermemoryAdapter implements MemoryAdapter {
       .trim();
   }
 
-  #mapResult = (r: unknown): MemoryFact => {
-    const obj = (r as Record<string, unknown>) ?? {};
-    // SDK shape: { memory?: { id, content, ... }, score, ... } or chunk shape.
-    const memory = (obj.memory as Record<string, unknown> | undefined) ?? obj;
-    const rawId = String(memory.id ?? obj.id ?? "");
-    const content = String(memory.content ?? memory.text ?? obj.content ?? "");
-    const score = typeof obj.score === "number" ? obj.score : undefined;
-    const createdAt = typeof memory.createdAt === "string" ? memory.createdAt : undefined;
+  /**
+   * One search result as `search.memories` declares it: a memory result carries its text in the
+   * string `memory`, a chunk result in `chunk`, and both carry their relevance in `similarity`.
+   */
+  #mapResult = (result: SearchResult): MemoryFact => {
+    const content = result.memory ?? result.chunk;
+    if (typeof content !== "string") {
+      throw new MemoryAdapterError(
+        `Supermemory recall result "${result.id}" carries neither a memory nor a chunk text`,
+        { adapterId: ADAPTER_ID, code: "unknown" },
+      );
+    }
     return {
-      id: mkMemoryId(ADAPTER_ID, rawId),
+      id: mkMemoryId(ADAPTER_ID, result.id),
       content,
-      ...(score !== undefined ? { score } : {}),
-      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(typeof result.similarity === "number" ? { score: result.similarity } : {}),
     };
   };
 
