@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.1
+
+### Patch Changes
+
+- [`1b353cc`](https://github.com/getloopscale/loopzero-sdk/commit/1b353ccb151a5b415548540c8aa6a5c6a9cfd4ec) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A cloud agent no longer drops static skills settings without a word. `Agent.create()` rejects `skills.autoInject: false`, `skills.inline`, `skills.skillsDir`, `skills.bundledDirs` and `skills.userDir` with `ConfigurationError` code `cloud_incompatible_skills_setting`, since the run request carries only `skills.enabled`. An empty `skills.enabled` is now sent as `[]`, which enables no skill; it used to produce the same request as no setting at all, which enables every skill ([#132](https://github.com/getloopscale/loopzero-sdk/issues/132)).
+
+- [`5c7304e`](https://github.com/getloopscale/loopzero-sdk/commit/5c7304e07c33f6dc2a312f3a04701d7d747f205c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A custom `systemPrompt` function receives in `ctx.skills` only the skills a `skills` resolver enables for that send. With a resolver it received every discovered skill, so a prompt that formats its own skill list could show the model names and descriptions the resolver had excluded ([#133](https://github.com/getloopscale/loopzero-sdk/issues/133)).
+
+- [`6489142`](https://github.com/getloopscale/loopzero-sdk/commit/64891428e05e301708273eb0a15156999212c99b) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `generateImage` rejects with the SDK's error classes, so `instanceof LoopZeroAgentError` catches every failure. A missing key throws `AuthenticationError` with code `image_missing_api_key`, a 429 throws a retryable `RateLimitError` whose `metadata.retryAfter` comes from the `retry-after` header, other statuses map like any OpenAI-compatible provider, and a response without image data throws `NetworkError` with code `image_no_data`. All of them were a plain `Error` before ([#134](https://github.com/getloopscale/loopzero-sdk/issues/134)).
+
+- [`e544abd`](https://github.com/getloopscale/loopzero-sdk/commit/e544abd50b36f25dd3d30af23bc98afe24dac9f1) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `searchSkills`, `skill_search` and `tool_search` match words written in any script. A query such as `发票`, `счёт` or `बिल` found nothing before, because only ASCII letters and digits counted as words, and a Chinese or Japanese word now also matches inside an unspaced description ([#135](https://github.com/getloopscale/loopzero-sdk/issues/135)).
+
+- [`826dae8`](https://github.com/getloopscale/loopzero-sdk/commit/826dae832939daff676bd82b9485eba963bac476) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Task.cancel` keeps its promise for queued and remote tasks. A task cancelled while it waited for a slot never starts, whether `Task.cancel` or `loopzero-sdk tasks cancel` from another process cancelled it, and its subscribers see one `cancelled` event. Before, the work ran once a slot freed and the task ended `finished`. For a running task that another process sharing the store owns, `Task.cancel` now writes `cancelRequested: true`, as the CLI does, so the owner stops at its next checkpoint; it used to report success and write nothing ([#136](https://github.com/getloopscale/loopzero-sdk/issues/136)).
+
+- [`ca86467`](https://github.com/getloopscale/loopzero-sdk/commit/ca864670bb95711e97c3c3dfced7e21e06ba6860) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Task.subscribe` closes after `finished`, `errored` or `cancelled` when the event reaches a consumer already waiting on it. The `for await` loop used to receive the event and then wait forever ([#137](https://github.com/getloopscale/loopzero-sdk/issues/137)).
+
 ## 0.9.0
 
 ### Minor Changes
