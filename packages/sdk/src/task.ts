@@ -148,11 +148,15 @@ export class Task {
 
   /**
    * Idempotent cancel (D365). Returns:
-   *   - `{ cancelled: true, alreadyTerminal: false }` — transitioned
-   *     queued/running task to `cancelled`. A queued task never starts
-   *     after this. A running task owned by another process sharing the
-   *     store gets `cancelRequested: true` instead, and stops when its
-   *     owner reaches its next checkpoint (start or `ctx.emit`).
+   *   - `{ cancelled: true, alreadyTerminal: false }`: stopped a task
+   *     queued or running in this process. A queued task never starts
+   *     after this.
+   *   - `{ cancelled: false, alreadyTerminal: false, requested: true }`:
+   *     the task runs in another process sharing the store, so only
+   *     `cancelRequested: true` was written. Its owner aborts the task's
+   *     signal as soon as its store reports the request (a store with
+   *     `subscribeCancelRequests`; all built-in stores have it), or else
+   *     at its next start or `ctx.emit` check.
    *   - `{ cancelled: false, alreadyTerminal: true }` — task already
    *     terminal.
    *   - `{ cancelled: false, alreadyTerminal: false }` — task unknown,

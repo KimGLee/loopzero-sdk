@@ -10,8 +10,10 @@
  *   - EC-4: pre-aborted signal short-circuits to `cancelled` without
  *     acquiring a semaphore slot.
  *   - EC-7: cross-process cancel via the `cancelRequested` flag on
- *     `TaskHandle`. Registry polls at start + each progress event, and
- *     `cancel()` writes the flag for a running task another process owns.
+ *     `TaskHandle`. Registry reads it at start + each progress event,
+ *     `cancel()` writes it for a running task another process owns, and
+ *     while this process owns a task it subscribes to the store's
+ *     `subscribeCancelRequests`, when the store has it, to abort at once.
  *   - EC-9: store-update failures are caught + logged; the event is
  *     still emitted so subscribers always observe a terminal event.
  *   - EC-10: subscribe iterator implements `return()` for leak-free
@@ -39,6 +41,7 @@ import { type AsyncSemaphore, createSemaphore } from "../concurrency/async-semap
 import { diag } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
 import { buildCancel } from "./cancel.js";
+import { type CancelRequestWatch, createCancelRequestWatch } from "./cancel-request-watch.js";
 import { RingBuffer } from "./ring-buffer.js";
 import { getTaskStoreFor, InMemoryTaskStore, type TaskStore } from "./store.js";
 import { buildSubscribe } from "./subscribe.js";
@@ -74,6 +77,7 @@ interface InternalState {
   readonly aborters: Map<string, AbortController>;
   readonly buffers: Map<string, RingBuffer<TaskEvent>>;
   readonly subscribers: Map<string, Set<(e: TaskEvent) => void>>;
+  readonly cancelWatch: CancelRequestWatch;
   retentionMs: number;
   evictTimer?: NodeJS.Timeout;
   firstSubmitSeen: boolean;
@@ -86,10 +90,12 @@ function buildState(opts: TaskRegistryOptions): InternalState {
   const store =
     opts.customStore ??
     (opts.store === undefined ? new InMemoryTaskStore() : getTaskStoreFor(opts.store));
+  const aborters = new Map<string, AbortController>();
   return {
     store,
     semaphore: createSemaphore(opts.maxConcurrent ?? DEFAULT_CONCURRENCY),
-    aborters: new Map(),
+    aborters,
+    cancelWatch: createCancelRequestWatch(store, aborters),
     buffers: new Map(),
     subscribers: new Map(),
     retentionMs: opts.retentionMs ?? DEFAULT_RETENTION_MS,
@@ -101,6 +107,7 @@ let state: InternalState = buildState({});
 
 export function __resetTaskRegistryForTests(): void {
   if (state.evictTimer !== undefined) clearInterval(state.evictTimer);
+  state.cancelWatch.dispose();
   state = buildState({});
 }
 
@@ -116,6 +123,7 @@ export function configure(opts: TaskRegistryOptions): void {
     return;
   }
   if (state.evictTimer !== undefined) clearInterval(state.evictTimer);
+  state.cancelWatch.dispose();
   state = buildState(opts);
 }
 
@@ -428,6 +436,7 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
 
   const aborter = new AbortController();
   state.aborters.set(resolvedId, aborter);
+  state.cancelWatch.sync();
   if (internal.signal !== undefined) {
     internal.signal.addEventListener("abort", () => aborter.abort(internal.signal?.reason), {
       once: true,
@@ -443,6 +452,7 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     } finally {
       release();
       state.aborters.delete(resolvedId);
+      state.cancelWatch.sync();
     }
   })();
 

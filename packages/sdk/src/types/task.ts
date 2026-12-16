@@ -167,6 +167,24 @@ export interface TaskStore {
   delete(id: string): Promise<boolean>;
   /** Removes terminal handles whose terminal-timestamp is older than `epochMs`. */
   evictTerminalOlderThan(epochMs: number): Promise<number>;
+  /**
+   * Optional. Tells the caller when `cancelRequested` becomes true for a running task, whichever
+   * process or store instance wrote it, so the process that owns the task can stop it without
+   * waiting for the task to report progress.
+   *
+   * The registry calls it while it owns at least one task and calls the returned function when it
+   * owns none. `listener` receives the task id. It may fire more than once for one request (a
+   * store that reconnects reports the requests still pending), so listeners must be idempotent.
+   * `onError` receives every failure of the subscription itself (a watcher that died, a lost
+   * connection) and must not throw; a store reports there instead of dropping the failure.
+   *
+   * A store without this method keeps the older behavior: the owner sees the request only when the
+   * task starts and each time it calls `ctx.emit`.
+   */
+  subscribeCancelRequests?(
+    listener: (taskId: string) => void,
+    onError: (error: Error) => void,
+  ): () => void;
 }
 
 /** Options shape for `TaskStore` factory (D364). */
@@ -176,6 +194,13 @@ export type TaskStoreOptions =
 
 /** Result of `Task.cancel` (D365 — idempotent). */
 export interface TaskCancelResult {
+  /** True when this call stopped the task: it was queued or running in this process. */
   readonly cancelled: boolean;
   readonly alreadyTerminal: boolean;
+  /**
+   * True when the task runs in another process sharing the store, so this call only recorded
+   * `cancelRequested` for its owner; `cancelled` is false then. The task becomes `cancelled` once
+   * its owner stops it.
+   */
+  readonly requested?: boolean;
 }

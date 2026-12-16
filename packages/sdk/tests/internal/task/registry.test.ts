@@ -216,7 +216,7 @@ describe("TaskRegistry — cancel", () => {
     expect(events).toEqual(["submitted", "cancelled"]);
   });
 
-  it("asks the owner to stop a running task this process does not own", async () => {
+  it("reports a cancel of a task another process runs as requested, not cancelled", async () => {
     const shared = new InMemoryTaskStore();
     configure({ customStore: shared });
     // A task another process started: it is in the shared store, with no controller here.
@@ -230,7 +230,7 @@ describe("TaskRegistry — cancel", () => {
 
     const result = await cancel("elsewhere", "operator asked");
 
-    expect(result).toEqual({ cancelled: true, alreadyTerminal: false });
+    expect(result).toEqual({ cancelled: false, alreadyTerminal: false, requested: true });
     const stored = await shared.get("elsewhere");
     expect(stored?.cancelRequested).toBe(true);
     expect(stored?.cancelReason).toBe("operator asked");

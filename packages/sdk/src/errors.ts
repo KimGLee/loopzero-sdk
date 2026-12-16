@@ -783,13 +783,14 @@ export class StructuredOutputError extends LoopZeroAgentError {
   }
 }
 
-// The three Task-API errors live beside the API they belong to (`task-errors.ts`), and are
+// The Task-API errors live beside the API they belong to (`task-errors.ts`), and are
 // re-exported here so `loopzero-sdk/errors` keeps naming every error in one place. They are one
 // ACTOR — the Task surface — not a slice cut to fit a line budget; the budget is what made the
 // grouping visible, and `StructuredOutputError` above shows the opposite case, a class that must
 // stay in this file because rollup-plugin-dts could not resolve it elsewhere.
 export {
   InvalidTaskIdError,
+  TaskCancelWatchError,
   TaskNotFoundError,
   UnsupportedTaskOperationError,
 } from "./task-errors.js";

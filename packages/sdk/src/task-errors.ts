@@ -1,7 +1,7 @@
 /**
  * Errors raised by the Task API (`src/task.ts`).
  *
- * One actor, one module: these three are about task identity and task lifecycle, and they change
+ * One actor, one module: these are about task identity and task lifecycle, and they change
  * when the Task surface changes rather than when the agent-run surface does. They extend
  * `LoopZeroAgentError` like every other error in this package — the hierarchy is the contract, and
  * `tests/lint/every-error-is-in-the-hierarchy.test.ts` enforces it wherever the class lives.
@@ -79,5 +79,25 @@ export class UnsupportedTaskOperationError extends LoopZeroAgentError {
       },
     );
     this.operation = operation;
+  }
+}
+
+/**
+ * A task store could not keep watching for cancellation requests: its watcher failed, or a task
+ * file it was told about could not be read. Delivered to the `onError` callback of
+ * `TaskStore.subscribeCancelRequests`, never thrown into a running task. Until the watch is back,
+ * the owner of a task sees a request only when the task starts and each time it calls `ctx.emit`.
+ *
+ * @public
+ */
+export class TaskCancelWatchError extends LoopZeroAgentError {
+  override readonly name: string = "TaskCancelWatchError";
+
+  constructor(message: string, options: { cause?: unknown } = {}) {
+    super(message, {
+      ...options,
+      isRetryable: true,
+      code: "task_cancel_watch_failed",
+    });
   }
 }

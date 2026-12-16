@@ -3,17 +3,103 @@
  * `InMemoryTaskStore` too, so a behaviour the two engines disagree on fails here; ordering is the
  * one declared difference (`list` is newest first here, insertion order in memory).
  */
-import { InvalidTaskIdError, Task, type TaskHandle, type TaskStore } from "loopzero-sdk";
-import { InMemoryTaskStore } from "loopzero-sdk/task-store";
-import { afterAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { PostgresTaskStore } from "../src/index.js";
-import { dropCreatedSchemas, freshSchemaName, NO_PG, PG_URL } from "./_postgres.js";
+import { InvalidTaskIdError, Task, type TaskHandle, type TaskStore } from "loopzero-sdk";
+import { InMemoryTaskStore, JsonFileTaskStore } from "loopzero-sdk/task-store";
+import pg from "pg";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+import { PostgresStorageError, PostgresTaskStore } from "../src/index.js";
+import { adminQuery, dropCreatedSchemas, freshSchemaName, NO_PG, PG_URL } from "./_postgres.js";
 
 const stores: PostgresTaskStore[] = [];
+const dirs: string[] = [];
 afterAll(async () => {
   for (const s of stores.splice(0)) await s.dispose();
   await dropCreatedSchemas();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "task-store-parity-"));
+  dirs.push(dir);
+  return dir;
+}
+
+async function waitFor(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  // Under vitest's 5 s test timeout, so a miss fails with this message rather than a timeout.
+  const deadline = Date.now() + 3_000;
+  while (!(await condition())) {
+    if (Date.now() >= deadline) throw new Error(`never happened within 3s: ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+/** What every store's `subscribeCancelRequests` must do, given two views of one store. */
+function cancelRequestCases(open: () => { writer: TaskStore; watcher: TaskStore }): void {
+  it("tells a subscriber when update sets cancelRequested on a running task", async () => {
+    const { writer, watcher } = open();
+    await writer.insert(handle("c-1", { state: "running" }));
+    await writer.insert(handle("c-1-later", { state: "running" }));
+    const heard: string[] = [];
+    const errors: Error[] = [];
+    const unsubscribe = watcher.subscribeCancelRequests?.(
+      (id) => heard.push(id),
+      (e) => errors.push(e),
+    );
+    await writer.update("c-1", (h) => ({ ...h, cancelRequested: true }));
+    // A store may report requests already pending when it starts listening, so the first one
+    // could arrive that way. Only one written after it was heard proves live delivery.
+    await waitFor(() => heard.includes("c-1"), "the subscriber heard of the first request");
+
+    await writer.update("c-1-later", (h) => ({ ...h, cancelRequested: true }));
+
+    await waitFor(() => heard.includes("c-1-later"), "the subscriber heard of the later request");
+    unsubscribe?.();
+    expect(errors).toEqual([]);
+  });
+
+  it("stops telling a subscriber once it unsubscribed", async () => {
+    const { writer, watcher } = open();
+    await writer.insert(handle("c-2", { state: "running" }));
+    const gone: string[] = [];
+    const kept: string[] = [];
+    const errors: Error[] = [];
+    const unsubscribeGone = watcher.subscribeCancelRequests?.(
+      (id) => gone.push(id),
+      (e) => errors.push(e),
+    );
+    const unsubscribeKept = watcher.subscribeCancelRequests?.(
+      (id) => kept.push(id),
+      (e) => errors.push(e),
+    );
+    unsubscribeGone?.();
+
+    await writer.update("c-2", (h) => ({ ...h, cancelRequested: true }));
+
+    // The subscription still open is the proof the request was delivered at all.
+    await waitFor(() => kept.includes("c-2"), "the remaining subscriber heard of the request");
+    unsubscribeKept?.();
+    expect(gone).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+describe("InMemoryTaskStore cancel requests", () => {
+  cancelRequestCases(() => {
+    const store = new InMemoryTaskStore();
+    return { writer: store, watcher: store };
+  });
+});
+
+describe("JsonFileTaskStore cancel requests", () => {
+  cancelRequestCases(() => {
+    const dir = tempDir();
+    return { writer: new JsonFileTaskStore(dir), watcher: new JsonFileTaskStore(dir) };
+  });
 });
 
 function handle(id: string, overrides: Partial<TaskHandle> = {}): TaskHandle {
@@ -98,6 +184,105 @@ function postgresStore(schemaName = freshSchemaName("tasks")): PostgresTaskStore
   stores.push(store);
   return store;
 }
+
+describe.skipIf(NO_PG)("PostgresTaskStore cancel requests", () => {
+  cancelRequestCases(() => {
+    const schemaName = freshSchemaName("tasks_cancel");
+    return { writer: postgresStore(schemaName), watcher: postgresStore(schemaName) };
+  });
+
+  /** Sessions whose last statement was the sweep of `schemaName`'s pending cancel requests. */
+  async function listeningSessions(schemaName: string): Promise<number[]> {
+    const { rows } = await adminQuery(
+      "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() " +
+        "AND query LIKE $1 AND query LIKE '%cancelRequested%'",
+      [`%${schemaName}%`],
+    );
+    return (rows as Array<{ pid: number }>).map((r) => r.pid);
+  }
+
+  it("reports a lost listening connection and keeps delivering after it reconnects", async () => {
+    const schemaName = freshSchemaName("tasks_relisten");
+    const writer = postgresStore(schemaName);
+    const watcher = postgresStore(schemaName);
+    await writer.insert(handle("before", { state: "running" }));
+    await writer.insert(handle("after", { state: "running" }));
+    const heard: string[] = [];
+    const errors: Error[] = [];
+    const unsubscribe = watcher.subscribeCancelRequests(
+      (id) => heard.push(id),
+      (e) => errors.push(e),
+    );
+    await writer.update("before", (h) => ({ ...h, cancelRequested: true }));
+    await waitFor(() => heard.includes("before"), "the first request was heard");
+    // The listening session's last statement is its sweep of the schema's pending requests.
+    const listening = await listeningSessions(schemaName);
+    expect(listening).toHaveLength(1);
+
+    await adminQuery("SELECT pg_terminate_backend($1)", [listening[0]]);
+
+    await waitFor(() => errors.length > 0, "the lost connection was reported");
+    expect(errors[0]).toBeInstanceOf(PostgresStorageError);
+    expect((errors[0] as PostgresStorageError).operation).toBe("listenTask");
+    await writer.update("after", (h) => ({ ...h, cancelRequested: true }));
+    await waitFor(() => heard.includes("after"), "a request after the reconnect was heard");
+    unsubscribe();
+  });
+
+  it("gives its connection back to the pool when the subscriber unsubscribes", async () => {
+    const schemaName = freshSchemaName("tasks_unlisten");
+    const pool = new pg.Pool({ connectionString: PG_URL });
+    const store = new PostgresTaskStore({ pool, schemaName });
+    await store.insert(handle("one", { state: "running", cancelRequested: true }));
+    const heard: string[] = [];
+    const errors: Error[] = [];
+    const unsubscribe = store.subscribeCancelRequests(
+      (id) => heard.push(id),
+      (e) => errors.push(e),
+    );
+    await waitFor(() => heard.includes("one"), "the pending request was swept");
+    expect(pool.totalCount - pool.idleCount).toBe(1);
+
+    unsubscribe();
+
+    await waitFor(() => pool.idleCount === pool.totalCount, "every client is back in the pool");
+    expect(errors).toEqual([]);
+    await pool.end();
+  });
+
+  it("stops a task that never emits when a registry in another process cancels it", async () => {
+    const schemaName = freshSchemaName("tasks_remote");
+    // Two copies of the SDK module, as two processes each load their own, sharing one schema.
+    vi.resetModules();
+    const owner = (await import("loopzero-sdk")).Task;
+    vi.resetModules();
+    const other = (await import("loopzero-sdk")).Task;
+    owner.configure({ customStore: postgresStore(schemaName) });
+    other.configure({ customStore: postgresStore(schemaName) });
+    await owner.submit(
+      "custom",
+      ({ signal }) =>
+        new Promise((resolve) => {
+          signal.addEventListener("abort", () => resolve("stopped"), { once: true });
+        }),
+      { id: "quiet" },
+    );
+    await waitFor(async () => (await owner.get("quiet"))?.state === "running", "the task started");
+    const events: string[] = [];
+    const reading = (async () => {
+      for await (const event of owner.subscribe("quiet")) events.push(event.type);
+    })();
+
+    await other.cancel("quiet");
+
+    await waitFor(
+      async () => (await owner.get("quiet"))?.state === "cancelled",
+      "the owner cancelled the task",
+    );
+    await reading;
+    expect(events).toEqual(["submitted", "started", "cancelled"]);
+  });
+});
 
 describe.skipIf(NO_PG)("PostgresTaskStore contract cases", () => {
   contractCases(() => postgresStore());

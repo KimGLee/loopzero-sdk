@@ -6,8 +6,15 @@ import {
   type TaskStore,
 } from "loopzero-sdk";
 
+import { PostgresStorageError } from "./errors.js";
 import { TASK_TRACK } from "./internal/family-tracks.js";
 import { type PostgresConnectionOptions, PostgresStoreBase } from "./internal/store-base.js";
+import {
+  type CancelListener,
+  listenForCancelRequests,
+  TASK_CANCEL_CHANNEL,
+  type TaskCancelNotice,
+} from "./internal/task-cancel-listener.js";
 
 /**
  * Options for {@link PostgresTaskStore}. Give exactly one of `connectionString` and `pool`.
@@ -47,9 +54,17 @@ function asArray<T>(value: T | readonly T[] | undefined): readonly T[] | null {
  * the next page's `submittedBefore`. `update` runs `mutate` inside a transaction holding the row
  * lock, so two processes updating one task never lose a write.
  *
+ * `subscribeCancelRequests` uses `LISTEN`/`NOTIFY`: the `update` that sets `cancelRequested` on a
+ * running task sends a notification in its own transaction, and each subscription holds one pool
+ * connection while it lasts. A lost connection reaches `onError` as `PostgresStorageError`
+ * (`listenTask`) and is replaced after a backoff, and the new one reports the requests still
+ * pending. The pool must hand out session-level connections, as for the session lease.
+ *
  * @public
  */
 export class PostgresTaskStore extends PostgresStoreBase implements TaskStore {
+  private readonly cancelListeners = new Set<CancelListener>();
+
   constructor(options: PostgresTaskStoreOptions) {
     super("PostgresTaskStore", options, [TASK_TRACK]);
   }
@@ -79,12 +94,25 @@ export class PostgresTaskStore extends PostgresStoreBase implements TaskStore {
       );
       const current = (rows as Array<{ handle: string }>)[0];
       if (current === undefined) return undefined;
-      const next = mutate(JSON.parse(current.handle) as TaskHandle);
+      const previous = JSON.parse(current.handle) as TaskHandle;
+      const next = mutate(previous);
       const [, kind, state, submittedAt, terminal, handle] = this.rowValues(next);
       await client.query(
         `UPDATE ${this.quotedSchema}.tasks SET kind = $2, state = $3, submitted_at = $4, terminal_at = $5, handle = $6 WHERE task_id = $1`,
         [id, kind, state, submittedAt, terminal, handle],
       );
+      if (
+        next.state === "running" &&
+        next.cancelRequested === true &&
+        previous.cancelRequested !== true
+      ) {
+        // Inside the transaction: PostgreSQL delivers it on commit, and drops it on rollback.
+        const notice: TaskCancelNotice = { schema: this.schemaName, taskId: id };
+        await client.query("SELECT pg_notify($1, $2)", [
+          TASK_CANCEL_CHANNEL,
+          JSON.stringify(notice),
+        ]);
+      }
       return next;
     });
   }
@@ -125,6 +153,62 @@ export class PostgresTaskStore extends PostgresStoreBase implements TaskStore {
       [id],
     );
     return rows.length > 0;
+  }
+
+  /**
+   * Reports each running task whose `cancelRequested` is set by `update`, from this or any other
+   * store on the same schema. Holds one pool connection until the returned function is called.
+   */
+  subscribeCancelRequests(
+    listener: (taskId: string) => void,
+    onError: (error: Error) => void,
+  ): () => void {
+    const subscription = listenForCancelRequests(
+      {
+        schemaName: this.schemaName,
+        connect: async () => {
+          await this.ready();
+          try {
+            return await this.pool().connect();
+          } catch (err) {
+            this.fail("listenTask", err);
+          }
+        },
+        pending: async (client) => {
+          const { rows } = await client.query(
+            `SELECT task_id FROM ${this.quotedSchema}.tasks WHERE state = 'running' ` +
+              "AND (handle::jsonb ->> 'cancelRequested') = 'true'",
+          );
+          return (rows as Array<{ task_id: string }>).map((r) => r.task_id);
+        },
+        wrap: (err) =>
+          err instanceof PostgresStorageError
+            ? err
+            : new PostgresStorageError("listenTask", this.schemaName, err),
+      },
+      listener,
+      onError,
+    );
+    this.cancelListeners.add(subscription);
+    return () => {
+      this.cancelListeners.delete(subscription);
+      void subscription.close();
+    };
+  }
+
+  /**
+   * Ends every cancel-request subscription, giving its connection back, then ends the store's own
+   * pool if it opened one.
+   */
+  override async dispose(): Promise<void> {
+    const failures: unknown[] = [];
+    const listeners = [...this.cancelListeners];
+    this.cancelListeners.clear();
+    for (const subscription of listeners) {
+      await subscription.close().catch((err: unknown) => failures.push(err));
+    }
+    await this.endOwnedPool(failures);
+    this.reportDisposeFailures(failures);
   }
 
   async evictTerminalOlderThan(epochMs: number): Promise<number> {

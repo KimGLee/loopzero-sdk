@@ -22,6 +22,8 @@ export interface CancelDeps {
 
 const NOT_FOUND: TaskCancelResult = { cancelled: false, alreadyTerminal: false };
 const CANCELLED: TaskCancelResult = { cancelled: true, alreadyTerminal: false };
+/** The owner has the request; the task is not stopped yet, so this is not reported as cancelled. */
+const REQUESTED: TaskCancelResult = { cancelled: false, alreadyTerminal: false, requested: true };
 
 export function buildCancel(deps: CancelDeps) {
   async function cancelQueued(id: string, reason?: string): Promise<TaskCancelResult> {
@@ -44,8 +46,10 @@ export function buildCancel(deps: CancelDeps) {
 
   /**
    * A running task with no controller here belongs to another process sharing the store. Write
-   * the same `cancelRequested` flag `loopzero-sdk tasks cancel` writes; the owner honors it at its
-   * next checkpoint (EC-7). `cancelled: false` when the store could not take the request.
+   * the same `cancelRequested` flag `loopzero-sdk tasks cancel` writes. The owner aborts the task
+   * as soon as its store reports the request (`subscribeCancelRequests`), or at its next start or
+   * emit check on a store without it (EC-7). Reported as `requested`, never `cancelled`: nothing
+   * has stopped yet. All false when the store could not take the request.
    */
   async function requestCancelFromOwner(id: string, reason?: string): Promise<TaskCancelResult> {
     const withReason = reason !== undefined ? { cancelReason: reason } : {};
@@ -53,7 +57,7 @@ export function buildCancel(deps: CancelDeps) {
       h.state === "running" ? { ...h, cancelRequested: true, ...withReason } : h,
     );
     if (updated === undefined) return NOT_FOUND;
-    if (updated.state === "running") return CANCELLED;
+    if (updated.state === "running") return REQUESTED;
     return { cancelled: false, alreadyTerminal: updated.state !== "queued" };
   }
 

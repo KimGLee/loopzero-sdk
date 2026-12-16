@@ -26,7 +26,7 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
-import { InvalidTaskIdError } from "../../errors.js";
+import { InvalidTaskIdError, TaskCancelWatchError } from "../../errors.js";
 import type {
   TaskFilter,
   TaskHandle,
@@ -36,9 +36,15 @@ import type {
 } from "../../types/task.js";
 import { diag } from "../diagnostics.js";
 import { atomicWriteText } from "../persistence/atomic-write.js";
+import { watchCancelRequests } from "./json-file-cancel-watch.js";
 import { isValidTaskId } from "./task-id.js";
 
 export type { TaskStore } from "../../types/task.js";
+
+interface CancelWatcher {
+  readonly listener: (taskId: string) => void;
+  readonly onError: (error: Error) => void;
+}
 
 const JSON_LOAD_CAP = 256;
 const DEFAULT_LIST_LIMIT = 100;
@@ -135,6 +141,7 @@ function applyFilter(values: Iterable<TaskHandle>, filter: TaskFilter): TaskHand
  */
 export class InMemoryTaskStore implements TaskStore {
   private readonly map = new Map<string, TaskHandle>();
+  private readonly cancelWatchers = new Set<CancelWatcher>();
 
   async insert(handle: TaskHandle): Promise<void> {
     assertValidIdForStore(handle.id);
@@ -147,7 +154,34 @@ export class InMemoryTaskStore implements TaskStore {
     if (existing === undefined) return undefined;
     const next = mutate(existing);
     this.map.set(id, next);
+    if (existing.cancelRequested !== true && next.cancelRequested === true) {
+      this.notifyCancelRequested(id);
+    }
     return next;
+  }
+
+  /** Reports to every subscriber, in this call, each `update` that sets `cancelRequested`. */
+  subscribeCancelRequests(
+    listener: (taskId: string) => void,
+    onError: (error: Error) => void,
+  ): () => void {
+    const watcher: CancelWatcher = { listener, onError };
+    this.cancelWatchers.add(watcher);
+    return () => {
+      this.cancelWatchers.delete(watcher);
+    };
+  }
+
+  private notifyCancelRequested(id: string): void {
+    for (const { listener, onError } of [...this.cancelWatchers]) {
+      try {
+        listener(id);
+      } catch (err) {
+        onError(
+          new TaskCancelWatchError(`cancel request listener threw for task ${id}`, { cause: err }),
+        );
+      }
+    }
   }
 
   async get(id: string): Promise<TaskHandle | undefined> {
@@ -327,6 +361,19 @@ export class JsonFileTaskStore implements TaskStore {
       if (newest.length > limit) newest.pop();
     });
     return newest;
+  }
+
+  /**
+   * Watches `dir` with `fs.watch` and reports each task whose file is written with
+   * `state: "running"` and `cancelRequested: true`, by this or any other process. A failed watch
+   * or an unreadable task file reaches `onError` as `TaskCancelWatchError`; a watch that failed
+   * stops reporting.
+   */
+  subscribeCancelRequests(
+    listener: (taskId: string) => void,
+    onError: (error: Error) => void,
+  ): () => void {
+    return watchCancelRequests(this.dir, listener, onError);
   }
 
   async delete(id: string): Promise<boolean> {

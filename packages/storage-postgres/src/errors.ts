@@ -74,6 +74,7 @@ export type PostgresStorageOperation =
   | "readUsage"
   | "writeTask"
   | "readTask"
+  | "listenTask"
   | "backup"
   | "restore"
   | "importSessions"

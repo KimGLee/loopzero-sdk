@@ -1884,6 +1884,10 @@
         "tier": "stable",
         "declaration": "type StructuredOutputErrorCode = \"no_text_answer\" | \"no_tool_call\" | \"parse_failed\" | \"run_cancelled\" | \"upstream_run_failed\";"
       },
+      "TaskCancelWatchError": {
+        "tier": "stable",
+        "declaration": "declare class TaskCancelWatchError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, options?: {\n        cause?: unknown;\n    });\n}"
+      },
       "TaskNotFoundError": {
         "tier": "stable",
         "declaration": "declare class TaskNotFoundError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
@@ -2033,6 +2037,10 @@
       "StructuredOutputErrorCode": {
         "tier": "stable",
         "declaration": "type StructuredOutputErrorCode = \"no_text_answer\" | \"no_tool_call\" | \"parse_failed\" | \"run_cancelled\" | \"upstream_run_failed\";"
+      },
+      "TaskCancelWatchError": {
+        "tier": "stable",
+        "declaration": "declare class TaskCancelWatchError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "TaskNotFoundError": {
         "tier": "stable",
@@ -5168,15 +5176,15 @@
     "./task-store#import": {
       "InMemoryTaskStore": {
         "tier": "stable",
-        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "JsonFileTaskStore": {
         "tier": "stable",
-        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "getTaskStoreFor": {
         "tier": "stable",
@@ -5186,15 +5194,15 @@
     "./task-store#require": {
       "InMemoryTaskStore": {
         "tier": "stable",
-        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "JsonFileTaskStore": {
         "tier": "stable",
-        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "getTaskStoreFor": {
         "tier": "stable",
@@ -7573,7 +7581,11 @@
       },
       "TaskCancelResult": {
         "tier": "stable",
-        "declaration": "interface TaskCancelResult {\n    readonly cancelled: boolean;\n    readonly alreadyTerminal: boolean;\n}"
+        "declaration": "interface TaskCancelResult {\n    readonly cancelled: boolean;\n    readonly alreadyTerminal: boolean;\n    readonly requested?: boolean;\n}"
+      },
+      "TaskCancelWatchError": {
+        "tier": "stable",
+        "declaration": "declare class TaskCancelWatchError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "TaskConfigureOptions": {
         "tier": "stable",
@@ -7605,7 +7617,7 @@
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "TaskStoreOptions": {
         "tier": "stable",
@@ -9784,7 +9796,11 @@
       },
       "TaskCancelResult": {
         "tier": "stable",
-        "declaration": "interface TaskCancelResult {\n    readonly cancelled: boolean;\n    readonly alreadyTerminal: boolean;\n}"
+        "declaration": "interface TaskCancelResult {\n    readonly cancelled: boolean;\n    readonly alreadyTerminal: boolean;\n    readonly requested?: boolean;\n}"
+      },
+      "TaskCancelWatchError": {
+        "tier": "stable",
+        "declaration": "declare class TaskCancelWatchError extends LoopZeroAgentError {\n    readonly name: string;\n    constructor(message: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "TaskConfigureOptions": {
         "tier": "stable",
@@ -9816,7 +9832,7 @@
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "TaskStoreOptions": {
         "tier": "stable",

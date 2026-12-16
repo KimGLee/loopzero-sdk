@@ -101,6 +101,7 @@ export {
   PluginManifestError,
   RateLimitError,
   SessionPoolClosedError,
+  TaskCancelWatchError,
   TaskNotFoundError,
   ToolCallBlockedError,
   TrustRecordError,
