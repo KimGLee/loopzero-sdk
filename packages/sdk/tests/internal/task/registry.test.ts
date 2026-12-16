@@ -204,6 +204,32 @@ describe("TaskRegistry — subscribe", () => {
     expect(() => subscribe("no-such-task")).toThrow(TaskNotFoundError);
   });
 
+  it("closes a live iterator that was waiting when the terminal event arrived", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const handle = await submit({ kind: "custom", work: () => gate });
+    const it = subscribe(handle.id)[Symbol.asyncIterator]();
+    const seen: string[] = [];
+    for (;;) {
+      const step = await it.next();
+      if (step.done) break;
+      seen.push(step.value.type);
+      if (step.value.type === "started") break;
+    }
+    // The iterator is now parked on next(); the terminal event is delivered to it directly.
+    const pending = it.next();
+    release();
+    expect((await pending).value?.type).toBe("finished");
+    const after = await Promise.race([
+      it.next(),
+      new Promise<"hung">((r) => setTimeout(() => r("hung"), 500)),
+    ]);
+    expect(after).toEqual({ value: undefined, done: true });
+    expect(__getSubscribersCountForTests(handle.id)).toBe(0);
+  });
+
   it("EC-10: iterator return() cleans up subscriber set", async () => {
     const handle = await submit({
       kind: "custom",

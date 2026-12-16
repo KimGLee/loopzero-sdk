@@ -54,6 +54,9 @@ class TaskIterator implements AsyncIterator<TaskEvent> {
     if (this.pendingResolve !== undefined) {
       const r = this.pendingResolve;
       this.pendingResolve = undefined;
+      // A terminal event handed straight to a parked next() closes the stream too, the same
+      // way dequeue() does for one read from the queue.
+      if (isTerminalEvent(e)) queueMicrotask(() => this.cleanup());
       r({ value: e, done: false });
     } else {
       this.queue.push(e);
