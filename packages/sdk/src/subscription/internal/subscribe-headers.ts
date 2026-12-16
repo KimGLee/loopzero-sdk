@@ -1,8 +1,7 @@
-import type { SubscribeOptions } from "../loopzero-subscribe.js";
 import { SubscriptionError, type SubscriptionTransport } from "../types.js";
 
 /** True when the caller passed at least one request header. */
-export function hasHeaders(opts: SubscribeOptions): boolean {
+export function hasHeaders(opts: { readonly headers?: Record<string, string> }): boolean {
   return opts.headers !== undefined && Object.keys(opts.headers).length > 0;
 }
 
@@ -15,7 +14,7 @@ export function hasHeaders(opts: SubscribeOptions): boolean {
  */
 export function rejectHeadersOverWs(
   transport: SubscriptionTransport,
-  opts: SubscribeOptions,
+  opts: { readonly headers?: Record<string, string> },
 ): void {
   if (transport !== "ws" || !hasHeaders(opts)) return;
   throw new SubscriptionError(
