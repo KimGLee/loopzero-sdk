@@ -251,7 +251,10 @@ async function route(
 
 function defaultOnError(token: string) {
   return (error: unknown, request: { method: string; path: string }): void => {
-    const text = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    // One line per failure: the message, never the stack, so a log collector sees one record.
+    const text = (error instanceof Error ? `${error.name}: ${error.message}` : String(error))
+      .replace(/\s*\n\s*/g, " ")
+      .trim();
     const clean = token === "" ? text : text.split(token).join("[redacted]");
     process.stderr.write(`skills-registry: ${request.method} ${request.path} failed: ${clean}\n`);
   };

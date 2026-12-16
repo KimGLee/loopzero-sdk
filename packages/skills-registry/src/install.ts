@@ -178,9 +178,16 @@ export async function installSkill(
 ): Promise<{ dir: string }> {
   revalidate(pkg);
   const root = resolve(skillsDir);
-  await fs.mkdir(root, { recursive: true });
   const finalDir = join(root, pkg.name);
-  const work = await fs.mkdtemp(join(root, `.install-${pkg.name}-`));
+  let work: string;
+  try {
+    await fs.mkdir(root, { recursive: true });
+    work = await fs.mkdtemp(join(root, `.install-${pkg.name}-`));
+  } catch (cause) {
+    throw new SkillsRegistryError("install_failed", `could not prepare the skills folder ${root}`, {
+      cause,
+    });
+  }
   try {
     const stage = join(work, "new");
     await fs.mkdir(stage);

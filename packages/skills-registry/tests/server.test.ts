@@ -147,6 +147,8 @@ describe("createSkillsRegistryHandler", () => {
       const out = write.mock.calls.map((c) => String(c[0])).join("");
       expect(out).toContain("PUT /v1/skills/demo/1.0.0");
       expect(out).not.toContain(TOKEN);
+      expect(write).toHaveBeenCalledOnce();
+      expect(out.trimEnd().split("\n")).toHaveLength(1);
     } finally {
       write.mockRestore();
     }

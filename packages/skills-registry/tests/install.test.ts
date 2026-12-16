@@ -198,6 +198,15 @@ describe("install", () => {
     return verifySkillPackage(body, { name: "demo", version, sha256: sha(body) });
   };
 
+  it("reports a skills folder that is a file as install_failed", async () => {
+    const file = join(dir, "SKILL.md");
+    await realFs.writeFile(file, "x");
+    await expect(installSkill(file, verified("1.0.0"), { registry: URL_ })).rejects.toMatchObject({
+      name: "SkillsRegistryError",
+      code: "install_failed",
+    });
+  });
+
   it("writes files and .origin.json, and a second install replaces it", async () => {
     const skills = join(dir, "skills");
     const { dir: out } = await installSkill(

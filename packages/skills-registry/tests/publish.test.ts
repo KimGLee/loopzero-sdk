@@ -120,3 +120,26 @@ describe("publishSkill", () => {
     ).rejects.toMatchObject({ code: "unreachable" });
   });
 });
+
+describe("failures carry a registry error code", () => {
+  it("reports a 413 as too_large with the registry's message", async () => {
+    const f = (async () =>
+      Response.json({ error: "package exceeds 262144 bytes" }, { status: 413 })) as typeof fetch;
+    const pkg: SkillPackage = {
+      name: "demo",
+      version: "1.0.0",
+      description: "A demo",
+      files: [{ path: "SKILL.md", contentBase64: Buffer.from(md()).toString("base64") }],
+    };
+    await expect(
+      publishSkill("https://registry.example", pkg, { token: TOKEN, fetch: f }),
+    ).rejects.toMatchObject({ code: "too_large", message: "package exceeds 262144 bytes" });
+  });
+
+  it("reports a missing folder as not_found", async () => {
+    await expect(buildSkillPackage(join(dir, "absent"))).rejects.toMatchObject({
+      name: "SkillsRegistryError",
+      code: "not_found",
+    });
+  });
+});

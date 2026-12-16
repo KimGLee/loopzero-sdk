@@ -61,7 +61,18 @@ function tooLarge(): SkillsRegistryError {
  */
 export async function buildSkillPackage(dir: string): Promise<SkillPackage> {
   const files: { path: string; bytes: Buffer }[] = [];
-  await walk(dir, "", files, { left: MAX_PACKAGE_BYTES });
+  try {
+    await walk(dir, "", files, { left: MAX_PACKAGE_BYTES });
+  } catch (cause) {
+    if (cause instanceof SkillsRegistryError) throw cause;
+    const code = (cause as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      throw new SkillsRegistryError("not_found", `skill folder not found: ${dir}`, { cause });
+    }
+    throw new SkillsRegistryError("invalid_package", `could not read the skill folder ${dir}`, {
+      cause,
+    });
+  }
   checkFileSet(files.map((f) => f.path));
   const md = files.find((f) => f.path === "SKILL.md");
   if (!md) throw new SkillsRegistryError("invalid_skill_md", "folder has no SKILL.md");
@@ -108,13 +119,16 @@ async function mapStatus(res: Response, pkg: SkillPackage, token: string): Promi
   if (res.status === 400) {
     throw new SkillsRegistryError("rejected", await serverError(res, token));
   }
+  if (res.status === 413) {
+    throw new SkillsRegistryError("too_large", await serverError(res, token));
+  }
   throw new SkillsRegistryError("unreachable", `registry answered ${res.status} to publish`);
 }
 
 /**
  * Publishes a package: `PUT <registry>/v1/skills/<name>/<version>` with a bearer token.
  * The registry URL follows the install guard (https, or http on loopback). Default timeout 30 s.
- * A 201 resolves; 409 is `version_exists`, 401 `unauthorized`, 400 `rejected`. The token never
+ * A 201 resolves; 409 is `version_exists`, 401 `unauthorized`, 400 `rejected`, 413 `too_large`. The token never
  * appears in an error message.
  */
 export async function publishSkill(
