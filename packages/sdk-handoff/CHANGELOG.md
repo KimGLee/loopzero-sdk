@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+### Minor Changes
+
+- [`50c73b7`](https://github.com/getloopscale/loopzero-sdk/commit/50c73b7b801c82423c017e453c44d6b8c6bc5591) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A handoff ends the sender's run with the receiver's answer. The sender used to get it as a tool result, call its model again and could replace it. When the receiver fails, the sender's model sees a failed tool call and carries on ([#105](https://github.com/getloopscale/loopzero-sdk/issues/105)).
+
+### Patch Changes
+
+- [`00e83f6`](https://github.com/getloopscale/loopzero-sdk/commit/00e83f62b3292c7ecfa5ac5e9bdd21de3a07e8ae) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `maxHandoffDepth` and the pair check stop a loop of handoffs. The count started again at every transfer, so two agents could send the work to each other without end. A transfer made by the receiver of another one now continues its chain, through `handoffTo` too, and the smallest limit in the chain applies ([#58](https://github.com/getloopscale/loopzero-sdk/issues/58)).
+
 ## 0.2.0
 
 ### Minor Changes

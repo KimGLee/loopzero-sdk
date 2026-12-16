@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+### Patch Changes
+
+- [`5934f2a`](https://github.com/getloopscale/loopzero-sdk/commit/5934f2a6e4238bd68b34c9cd5821474a82b4dd2c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Cache.semantic` with the `json` backend reads its snapshot before it returns, so `clear()` right after opening forgets the entries on disk, and `stats()` and `evictExpired()` count them. A read finishing after `clear()` brought the entries back ([#65](https://github.com/getloopscale/loopzero-sdk/issues/65)).
+
 ## 0.2.0
 
 ### Minor Changes
