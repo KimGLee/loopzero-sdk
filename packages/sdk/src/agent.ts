@@ -195,8 +195,11 @@ export class Agent {
   }
 
   /**
-   * Reattach to an existing agent by ID.
+   * Reattach to an existing agent by ID. The agent is looked up in this process, then in the
+   * registry on disk, then in `local.sessionStore`: when the store holds the conversation and the
+   * options name a model, the agent is created again with that ID and its history.
    *
+   * @throws UnknownAgentError with code `unknown_agent` when none of the three knows the agent.
    * @public
    */
   static async resume(agentId: string, options: Partial<AgentOptions> = {}): Promise<SDKAgent> {
@@ -210,6 +213,11 @@ export class Agent {
     }
     if (existing !== undefined) {
       return await rehydrateExistingAgent(agentId, existing, options);
+    }
+    // A fresh host has no registry, only the shared store (getloopscale/loopzero-sdk#84). A store
+    // that holds the conversation and full options are enough to bring the agent back.
+    if (await sessionStoreHolds(agentId, options)) {
+      return Agent.create({ ...(options as AgentOptions), agentId });
     }
     // Cold miss: throw UnknownAgentError so chat-assistant bots can
     // explicitly branch to `Agent.create({ agentId, ...full options })` on
@@ -816,4 +824,14 @@ async function openLocalStore(reg: {
   const baseDir =
     configuredSessionDir !== undefined ? expandTilde(configuredSessionDir) : defaultBaseDir();
   return { cwd, model, store: new FsSessionStore({ baseDir, cwd }) };
+}
+
+/** Whether `local.sessionStore` has records for `agentId` and the options name a model to run them. */
+async function sessionStoreHolds(
+  agentId: string,
+  options: Partial<AgentOptions>,
+): Promise<boolean> {
+  const store = options.local?.sessionStore;
+  if (store === undefined || options.model === undefined) return false;
+  return (await store.readRecords(agentId)).length > 0;
 }

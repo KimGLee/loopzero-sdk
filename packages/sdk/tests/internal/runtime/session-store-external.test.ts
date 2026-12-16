@@ -98,6 +98,48 @@ describe("SE41 — external SessionStore resume across a cold start", () => {
     expect(after).toBeGreaterThan(before);
   });
 
+  // getloopscale/loopzero-sdk#84: the case above keeps `cwd`, so the agent registry on disk still
+  // knows the agent. A fresh host has neither the registry nor the disk, only the shared store.
+  it("a fresh host with only the shared store resumes the agent from it", async () => {
+    const store = new MapSessionStore();
+    const agentId = "agent-se41-fresh-host";
+    const first = await Agent.create({
+      agentId,
+      apiKey: "loopzero_test_se41_host1",
+      model: { id: "openai/gpt-4o-mini" },
+      local: { cwd, sessionStore: store },
+    });
+    await (await first.send("remember: the vault code is 4821")).wait();
+    await first.dispose();
+    coldRestart();
+    const otherHost = mkdtempSync(join(tmpdir(), "se41-other-host-"));
+    try {
+      const resumed = await Agent.resume(agentId, {
+        apiKey: "loopzero_test_se41_host2",
+        model: { id: "openai/gpt-4o-mini" },
+        local: { cwd: otherHost, sessionStore: store },
+      });
+
+      expect(resumed.agentId).toBe(agentId);
+      expect(
+        getSessionMessages(agentId).some((m) => m.role === "user" && m.text.includes("4821")),
+      ).toBe(true);
+      await resumed.dispose();
+    } finally {
+      rmSync(otherHost, { recursive: true, force: true });
+    }
+  });
+
+  it("a fresh host still refuses an agent the shared store has never seen", async () => {
+    const resumed = Agent.resume("agent-se41-never-seen", {
+      apiKey: "loopzero_test_se41_host2",
+      model: { id: "openai/gpt-4o-mini" },
+      local: { cwd, sessionStore: new MapSessionStore() },
+    });
+
+    await expect(resumed).rejects.toMatchObject({ name: "UnknownAgentError" });
+  });
+
   it("compact_boundary records flow through the external store's appendRecords (M50 size-driven)", async () => {
     const store = new MapSessionStore();
     const agentId = "agent-se41-compact";

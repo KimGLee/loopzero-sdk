@@ -371,6 +371,7 @@
 
 ### Fixed
 
+- `Agent.resume` brings an agent back on a fresh host from `local.sessionStore` when the store holds the conversation and the options name a model. It threw `UnknownAgentError` because it looked only at the registry of the process and the one on disk ([#84](https://github.com/getloopscale/loopzero-sdk/issues/84)).
 - A local `agent.send` makes one `agent.send` span. The loop stamps the run, the model and the GenAI attributes on the span `LocalAgent.send` opened, in place of opening a second span with the same name, so a trace no longer counts each send twice ([#71](https://github.com/getloopscale/loopzero-sdk/issues/71)).
 - `Cron.create` refuses a job for a cloud agent with `ConfigurationError` code `cron_cloud_unsupported`. Such a job was accepted and never fired. The documentation of `Cron.create`, `CronJob` and `CronRuntime` says that jobs live in the memory of the process and end with it ([#62](https://github.com/getloopscale/loopzero-sdk/issues/62)).
 - Steps inside `parallel`, `branch`, `foreach` and `dowhile` get their own `workflow.step.<id>` span with status and attempts. Only top-level steps had one ([#81](https://github.com/getloopscale/loopzero-sdk/issues/81)).
