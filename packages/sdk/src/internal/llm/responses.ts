@@ -16,6 +16,7 @@
  * token refresh) — mirroring `OpenAIClient`.
  */
 
+import { NetworkError } from "../../errors.js";
 import { netOfCache } from "../budget/normalize-usage.js";
 import { mapOpenAICompatibleError } from "../error-mappers/openai-compatible.js";
 import { boundFetch } from "../runtime-fetch.js";
@@ -306,6 +307,8 @@ class ResponsesStreamAccumulator {
   private text = "";
   private readonly toolCalls: LlmToolCallPart[] = [];
   private stopReason: LlmStopReason = "end_turn";
+  /** A `response.completed` or `response.incomplete` arrived: the stream was not cut off. */
+  terminalSeen = false;
   private inputTokens?: number;
   private outputTokens?: number;
   private reasoningTokens?: number;
@@ -379,6 +382,7 @@ class ResponsesStreamAccumulator {
   ): void {
     this.applyUsage(event.response?.usage);
     this.stopReason = t === "response.incomplete" ? "max_tokens" : "end_turn";
+    this.terminalSeen = true;
   }
 
   finish(): LlmFinish {
@@ -569,9 +573,13 @@ export class ResponsesApiClient implements LlmClient {
   private async *decode(
     body: NonNullable<Response["body"]>,
     signal: AbortSignal,
+    ended: { done: boolean },
   ): AsyncGenerator<ResponsesEvent, void, void> {
     for await (const record of parseSseStream(body, signal)) {
-      if (record.data === "[DONE]") return;
+      if (record.data === "[DONE]") {
+        ended.done = true;
+        return;
+      }
       let event: ResponsesEvent;
       try {
         event = JSON.parse(record.data) as ResponsesEvent;
@@ -595,8 +603,9 @@ export class ResponsesApiClient implements LlmClient {
       this.rememberReasoning(callId, items),
     );
 
+    const ended = { done: false };
     if (response.body !== null) {
-      for await (const event of this.decode(response.body, signal)) {
+      for await (const event of this.decode(response.body, signal, ended)) {
         const failure = readStreamFailure(event);
         if (failure !== undefined) {
           // Never echo a raw provider body — report the message only, then map to a typed error.
@@ -607,7 +616,13 @@ export class ResponsesApiClient implements LlmClient {
         yield* acc.consume(event);
       }
     }
-
+    // A stream with neither a terminal event nor `[DONE]` was cut off (dropped connection, proxy
+    // hiccup): the partial text must not reach the caller as a finished answer.
+    if (!ended.done && !acc.terminalSeen) {
+      throw new NetworkError("Responses API stream truncated (no response.completed / [DONE])", {
+        code: "stream_truncated",
+      });
+    }
     return acc.finish();
   }
 }
