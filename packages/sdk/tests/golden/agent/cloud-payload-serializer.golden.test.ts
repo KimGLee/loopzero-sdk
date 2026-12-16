@@ -46,9 +46,9 @@ describe("serializeCloudAgentConfig — shape", () => {
     expect(out.skills).toEqual({ enabled: ["deploy", "review"] });
   });
 
-  it("omits skills when enabled is empty array", () => {
+  it("sends an empty enabled list, because it enables no skill where omitting enables all", () => {
     const out = serializeCloudAgentConfig({ ...minimal(), skills: { enabled: [] } });
-    expect(out.skills).toBeUndefined();
+    expect(out.skills).toEqual({ enabled: [] });
   });
 
   it("serializes plugins.enabled when non-empty", () => {

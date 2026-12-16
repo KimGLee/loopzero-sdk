@@ -109,7 +109,8 @@ function serializeSkills(skills: AgentOptions["skills"]): CloudAgentPayload["ski
   // SE22 — a SkillsResolver function is rejected for cloud upstream
   // (validateCloudToolParity); guard here too so the type narrows cleanly.
   if (typeof skills === "function") return undefined;
-  if (skills?.enabled === undefined || skills.enabled.length === 0) return undefined;
+  // An empty list is sent as is: it enables no skill, while an absent list enables every one.
+  if (skills?.enabled === undefined) return undefined;
   return { enabled: [...skills.enabled] };
 }
 

@@ -24,6 +24,10 @@ import type { McpServerConfig } from "../../types/mcp.js";
  *   - `cloud_incompatible_function_resolver` — `systemPrompt` as a
  *     `SystemPromptResolver` function (must be a serializable string for
  *     cloud).
+ *   - `cloud_incompatible_skills_setting`: a static skills setting other
+ *     than `enabled` that changes the agent (`autoInject: false`, `inline`,
+ *     `skillsDir`, `bundledDirs`, `userDir`); the payload carries only
+ *     `enabled`.
  *
  * @internal
  */
@@ -32,6 +36,7 @@ export function validateCloudToolParity(options: AgentOptions): void {
   if (options.cloud === undefined) return;
   rejectFunctionSystemPrompt(options);
   rejectFunctionSkills(options);
+  rejectUnsendableSkillsSettings(options);
   rejectProcessors(options);
   rejectStdioMcpLocalPaths(options);
 }
@@ -63,6 +68,28 @@ function rejectFunctionSkills(options: AgentOptions): void {
       { code: "cloud_incompatible_function_resolver" },
     );
   }
+}
+
+/**
+ * The cloud payload carries `skills.enabled` and nothing else. Each other static setting either
+ * names something on this machine (inline skill bodies, local skill directories) or changes prompt
+ * assembly the platform does on its own, so sending the request without it would change the agent
+ * without telling anyone. `skills.search` is refused by `validateOnDemandCatalogs`.
+ */
+function rejectUnsendableSkillsSettings(options: AgentOptions): void {
+  const skills = options.skills;
+  if (skills === undefined || typeof skills === "function") return;
+  const unsendable: string[] = [];
+  if (skills.autoInject === false) unsendable.push("autoInject: false");
+  if ((skills.inline?.length ?? 0) > 0) unsendable.push("inline");
+  if (skills.skillsDir !== undefined) unsendable.push("skillsDir");
+  if ((skills.bundledDirs?.length ?? 0) > 0) unsendable.push("bundledDirs");
+  if (skills.userDir !== undefined) unsendable.push("userDir");
+  if (unsendable.length === 0) return;
+  throw new ConfigurationError(
+    `Cloud agents send only skills.enabled to the platform, so skills.${unsendable.join(", skills.")} would be lost. Install those skills where the cloud agent runs and name them in skills.enabled, or run the agent locally.`,
+    { code: "cloud_incompatible_skills_setting" },
+  );
 }
 
 function rejectStdioMcpLocalPaths(options: AgentOptions): void {

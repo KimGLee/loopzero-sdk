@@ -439,6 +439,10 @@ export type SystemPromptResolver = (ctx: SystemPromptContext) => string | Promis
  * Skills are discovered from `.loopzero/skills/<name>/SKILL.md` when
  * `local.settingSources` includes `"project"`.
  *
+ * A cloud agent sends only `enabled` (an empty list included) to the platform. It rejects
+ * `autoInject: false`, `inline`, `skillsDir`, `bundledDirs` and `userDir` at `Agent.create()` with
+ * `cloud_incompatible_skills_setting`, and `search` with `cloud_on_demand_catalog_rejected`.
+ *
  * @public
  */
 export interface SkillsSettings {

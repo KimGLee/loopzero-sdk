@@ -133,6 +133,59 @@ describe("validateCloudToolParity (ADR D15/D16)", () => {
     });
   });
 
+  describe("rejections: static skills settings the cloud payload cannot carry", () => {
+    const UNSENDABLE: ReadonlyArray<[string, Record<string, unknown>]> = [
+      ["autoInject: false", { autoInject: false }],
+      [
+        "inline",
+        {
+          inline: [{ name: "release", description: "Release", instructions: "Check versions." }],
+        },
+      ],
+      ["skillsDir", { skillsDir: "skills" }],
+      ["bundledDirs", { bundledDirs: ["/opt/app/skills"] }],
+      ["userDir", { userDir: "/home/me/.loopzero/skills" }],
+    ];
+
+    it.each(UNSENDABLE)("rejects skills.%s instead of dropping it", async (_label, extra) => {
+      await expect(
+        Agent.create({
+          apiKey: FIXTURE_KEY,
+          model: MODEL,
+          cloud: { repos: REPOS },
+          skills: { enabled: ["release"], ...extra },
+        }),
+      ).rejects.toMatchObject({
+        name: "ConfigurationError",
+        code: "cloud_incompatible_skills_setting",
+      });
+    });
+
+    it("accepts the settings the payload carries or that change nothing", async () => {
+      const agent = await Agent.create({
+        apiKey: FIXTURE_KEY,
+        model: MODEL,
+        cloud: { repos: REPOS },
+        skills: { enabled: ["release"], autoInject: true, inline: [], bundledDirs: [] },
+      });
+
+      expect(payloadOf(agent).skills).toEqual({ enabled: ["release"] });
+      await agent.dispose();
+    });
+
+    it("sends an empty enabled list, which means no skill, instead of omitting it", async () => {
+      const agent = await Agent.create({
+        apiKey: FIXTURE_KEY,
+        model: MODEL,
+        cloud: { repos: REPOS },
+        skills: { enabled: [] },
+      });
+
+      expect(payloadOf(agent).skills).toEqual({ enabled: [] });
+      await agent.dispose();
+    });
+  });
+
   describe("rejections — guardrail processors (SE24)", () => {
     it("rejects a cloud agent that declares inputProcessors", async () => {
       await expect(
