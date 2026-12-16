@@ -20,7 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigurationError } from "../../src/errors.js";
 import { LoopZero } from "../../src/index.js";
 import { providerFromApiKeyPrefix } from "../../src/internal/auth/api-key-prefix.js";
-import { _resetNoAuthApiKeyWarnings, resolveProviderChain } from "../../src/internal/llm/router.js";
+import { resolveProviderChain } from "../../src/internal/llm/router.js";
+import { _resetNoAuthApiKeyWarnings } from "../../src/internal/llm/router-warnings.js";
 import type { LlmClient, LlmEvent, LlmMessage } from "../../src/internal/llm/types.js";
 import {
   _resetBuiltinsRegistered,

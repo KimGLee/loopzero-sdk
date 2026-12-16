@@ -22,11 +22,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FaultInjectingLlmClient } from "../../../src/internal/llm/fault-injection.js";
 import type { OpenAIClient } from "../../../src/internal/llm/openai.js";
 import { RetryingLlmClient } from "../../../src/internal/llm/retrying-client.js";
-import {
-  _resetNoAuthApiKeyWarnings,
-  _resolveApiKeyForTests,
-  resolveProviderChain,
-} from "../../../src/internal/llm/router.js";
+import { _resolveApiKeyForTests, resolveProviderChain } from "../../../src/internal/llm/router.js";
+import { _resetNoAuthApiKeyWarnings } from "../../../src/internal/llm/router-warnings.js";
 import type { LlmClient } from "../../../src/internal/llm/types.js";
 import {
   _resetBuiltinsRegistered,

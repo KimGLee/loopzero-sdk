@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Agent } from "../../src/agent.js";
-import { _resetCredentialPoolWarnings } from "../../src/internal/llm/router.js";
+import { _resetCredentialPoolWarnings } from "../../src/internal/llm/router-warnings.js";
 import { useTempCwd } from "../helpers/temp-workspace.js";
 
 // This file creates agents without naming a cwd — `local: {}` and an omitted `local` both fall

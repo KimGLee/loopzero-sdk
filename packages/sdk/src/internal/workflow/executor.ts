@@ -33,6 +33,7 @@ import {
   makeStateController,
   validateWorkflowSchema,
 } from "./executor-helpers.js";
+import { traceNestedSteps } from "./nested-step-spans.js";
 import { mintRunId } from "./run-id.js";
 import { acquireRunLease, type RunLease } from "./run-lease.js";
 import { type AcquiredFlight, acquireSingleFlight } from "./single-flight.js";
@@ -526,29 +527,8 @@ export async function executeWorkflow<TInput, TOutput>(
 /**
  * Dispatch single step to the right handler. Exhaustive over `step.kind`.
  */
-/**
- * Runs a step that a composite step (parallel, branch, foreach, dowhile) holds, in its own
- * `workflow.step.<id>` span. Only the top-level steps had one, so a trace showed nothing of what
- * ran inside them.
- */
-async function dispatchNestedStep(
-  step: Step,
-  input: unknown,
-  exec: StepExecution,
-): Promise<StepResult> {
-  const span = startWorkflowStepSpan({ stepId: step.id, kind: step.kind, attempt: 1 });
-  try {
-    const result = await dispatchStep(step, input, { ...exec, dispatch: dispatchNestedStep });
-    span.setAttribute("step.status", result.status);
-    span.setAttribute("step.attempts", result.attempts);
-    return result;
-  } catch (err) {
-    span.setAttribute("step.status", "failed");
-    throw err;
-  } finally {
-    span.end();
-  }
-}
+/** Dispatches the steps a composite step holds, each in its own span. */
+const dispatchNestedStep = traceNestedSteps(dispatchStep);
 
 export async function dispatchStep(
   step: Step,

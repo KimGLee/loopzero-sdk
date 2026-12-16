@@ -30,10 +30,8 @@ import { ConfigurationError } from "../../../src/errors.js";
 import { FaultInjectingLlmClient } from "../../../src/internal/llm/fault-injection.js";
 import { PoolAwareLlmClient } from "../../../src/internal/llm/pool-aware-client.js";
 import { RetryingLlmClient } from "../../../src/internal/llm/retrying-client.js";
-import {
-  _resetCredentialPoolWarnings,
-  resolveProviderChain,
-} from "../../../src/internal/llm/router.js";
+import { resolveProviderChain } from "../../../src/internal/llm/router.js";
+import { _resetCredentialPoolWarnings } from "../../../src/internal/llm/router-warnings.js";
 import type { LlmClient } from "../../../src/internal/llm/types.js";
 
 /**

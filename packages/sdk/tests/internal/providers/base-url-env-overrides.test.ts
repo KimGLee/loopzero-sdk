@@ -19,7 +19,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { _resetNoAuthApiKeyWarnings } from "../../../src/internal/llm/router.js";
+import { _resetNoAuthApiKeyWarnings } from "../../../src/internal/llm/router-warnings.js";
 import {
   _resetBuiltinsRegistered,
   registerBuiltins,

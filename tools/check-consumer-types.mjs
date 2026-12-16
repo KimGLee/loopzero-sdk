@@ -183,13 +183,19 @@ function loadPackages() {
 }
 
 /** The optional peer dependencies outside this workspace, as `name@range`. */
+// Optional peers whose newest release a sibling peer refuses. `@opentelemetry/sdk-trace-base` 2.x
+// asks for `@opentelemetry/api` below 1.10, and npm picks api 1.10 for `^1.9.0`, so the install
+// fails before a declaration is read. The narrowed range is one both accept. Drop an entry once
+// the sibling accepts the newest release.
+const PEER_RANGE_NARROWED = { "@opentelemetry/api": ">=1.9.0 <1.10.0" };
+
 function optionalPeerSpecs(manifests) {
   const ours = new Set(manifests.map((manifest) => manifest.name));
   const specs = new Map();
   for (const manifest of manifests) {
     for (const [name, range] of Object.entries(manifest.peerDependencies ?? {})) {
       if (!ours.has(name) && manifest.peerDependenciesMeta?.[name]?.optional) {
-        specs.set(name, `${name}@${range}`);
+        specs.set(name, `${name}@${PEER_RANGE_NARROWED[name] ?? range}`);
       }
     }
   }

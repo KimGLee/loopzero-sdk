@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { ConfigurationError } from "../../errors.js";
-import { diag } from "../diagnostics.js";
 import {
   getProviderProfile,
   listProviders,
@@ -21,6 +20,12 @@ import { PoolAwareLlmClient, type PoolResilienceOptions } from "./pool-aware-cli
 import { assertBaseUrlResolved, resolveBaseUrlEnvOverride } from "./provider-base-url.js";
 import { ResponsesApiClient } from "./responses.js";
 import { RetryingLlmClient } from "./retrying-client.js";
+import {
+  normalizeProviderName,
+  warnNoAuthApiKeysIgnoredOnce,
+  warnUnknownFallback,
+  warnUnknownProvidersInApiKeys,
+} from "./router-warnings.js";
 import type { LlmClient } from "./types.js";
 import { VertexRouterClient } from "./vertex-router.js";
 
@@ -148,10 +153,6 @@ function buildChain(options: ProviderRouterOptions): NamedLlmClient[] {
 }
 
 /** Routes look every provider name up in lowercase; this is the one place that rule lives. */
-function normalizeProviderName(name: string): string {
-  return name.toLowerCase();
-}
-
 /**
  * The primary names no profile, so no key could have helped: say so, and list the names that do
  * resolve. Read at throw time, so a profile registered by a plugin for this send is listed too.
@@ -348,21 +349,6 @@ function buildPoolOrSingle(args: {
   return selectTransport(profile, apiKey, perCallBaseUrl, routerOptions.muse);
 }
 
-// EC-C: one-shot warn keyed by provider name.
-const warnedNoAuthApiKeys = new Set<string>();
-function warnNoAuthApiKeysIgnoredOnce(provider: string): void {
-  if (warnedNoAuthApiKeys.has(provider)) return;
-  warnedNoAuthApiKeys.add(provider);
-  diag(
-    `[loopzero-sdk] provider "${provider}" has authType: "none" — apiKeys ignored (no auth required for local runtime).\n`,
-  );
-}
-
-/** Test-only reset. @internal */
-export function _resetNoAuthApiKeyWarnings(): void {
-  warnedNoAuthApiKeys.clear();
-}
-
 /**
  * The key an environment variable of the profile holds. Google's variable holds the path of a
  * credentials file, which the client exchanges for a token: sent as the key, that path would go out
@@ -405,37 +391,6 @@ function filterPoolKeys(keys: string[] | undefined): string[] | undefined {
   if (keys === undefined) return undefined;
   const cleaned = keys.filter((k) => typeof k === "string" && k.length > 0);
   return cleaned.length === 0 ? undefined : cleaned;
-}
-
-const warnedProviders = new Set<string>();
-function warnUnknownProvidersInApiKeys(apiKeys: Record<string, string[]> | undefined): void {
-  if (apiKeys === undefined) return;
-  for (const name of Object.keys(apiKeys)) {
-    if (warnedProviders.has(name)) continue;
-    const profile = getProviderProfile(name);
-    if (profile === undefined) {
-      warnedProviders.add(name);
-      diag(
-        `[loopzero-sdk] credential-pool: unknown provider "${name}" in apiKeys (no profile registered)\n`,
-      );
-    }
-  }
-}
-
-/** A fallback naming no registered profile is dropped by `addClient`; say so, once per name. */
-function warnUnknownFallback(name: string): void {
-  const key = `fallback:${normalizeProviderName(name)}`;
-  if (warnedProviders.has(key)) return;
-  if (getProviderProfile(normalizeProviderName(name)) !== undefined) return;
-  warnedProviders.add(key);
-  diag(
-    `[loopzero-sdk] providers.fallback: unknown provider "${name}" (no profile registered) — dropped from the fallback chain\n`,
-  );
-}
-
-/** Test-only reset. @internal */
-export function _resetCredentialPoolWarnings(): void {
-  warnedProviders.clear();
 }
 
 /**

@@ -68,12 +68,3 @@ export function generateCronId(): string {
 export function generateRequestId(): string {
   return `${PREFIX.request}${randomUUID()}`;
 }
-
-/**
- * Detect whether an agent ID belongs to the local runtime.
- *
- * @internal
- */
-export function isLocalAgentId(id: string): boolean {
-  return id.startsWith(PREFIX.localAgent);
-}

@@ -17,7 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthenticationError, type LoopZeroAgentError, RateLimitError } from "../../src/errors.js";
 import { providerFromApiKeyPrefix } from "../../src/internal/auth/api-key-prefix.js";
 import { OpenAIClient } from "../../src/internal/llm/openai.js";
-import { _resetNoAuthApiKeyWarnings, resolveProviderChain } from "../../src/internal/llm/router.js";
+import { resolveProviderChain } from "../../src/internal/llm/router.js";
+import { _resetNoAuthApiKeyWarnings } from "../../src/internal/llm/router-warnings.js";
 import type { LlmClient } from "../../src/internal/llm/types.js";
 import {
   _resetBuiltinsRegistered,
