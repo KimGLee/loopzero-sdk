@@ -156,7 +156,7 @@ describe("createWhisperCliTranscriber", () => {
 
     const after = (await readdir(tmpdir())).filter((n) => n.startsWith("loopzero-whisper-"));
     expect(after.filter((n) => !before.includes(n))).toEqual([]);
-  });
+  }, 30_000); // spawns a process; a full validate run took longer than the 5 s default
 
   it("rejects binary_not_found when whisper-cli is not installed", async () => {
     const transcribe = createWhisperCliTranscriber({

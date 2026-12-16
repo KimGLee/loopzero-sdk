@@ -135,7 +135,7 @@ describe("declaration-emit", () => {
 
     expect(compiled.stdout).not.toMatch(/error TS/);
     expect(compiled.status).toBe(0);
-  });
+  }, 60_000); // a TypeScript compile; a busy machine took longer than the 5 s default
 
   it("test_an_entry_named_apart_from_its_file_gets_an_entry_file_that_re_exports_it", () => {
     const dir = fixture({
