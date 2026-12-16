@@ -190,6 +190,11 @@ export class LocalAgent implements SDKAgent {
   // implementation surface, and saying so beats handing it over as a closure.
   personalityRegistry: PersonalityRegistry | undefined;
   readonly personalityStore: PersonalityStore;
+  /**
+   * The `agent.send` span of the send holding the lock, handed to the loop so one send makes one
+   * span. Sends are serialized by the send mutex, so there is at most one.
+   */
+  private activeSendSpan: OTelSpan | undefined;
   /** T0.1 — telemetry handle shared with sendLocked + memory recall path. */
   private readonly _telemetry: TelemetryHandle;
 
@@ -431,6 +436,7 @@ export class LocalAgent implements SDKAgent {
     });
     turnRun.catch(() => undefined); // only steering callers observe this
     this.activeTurn = { steer, run: turnRun };
+    this.activeSendSpan = turn.sendSpan;
     try {
       run = await this.sendLocked(message, options);
     } catch (err) {
@@ -441,6 +447,7 @@ export class LocalAgent implements SDKAgent {
       });
       turn.sendSpan.end();
       this.activeTurn = undefined;
+      this.activeSendSpan = undefined;
       rej(err);
       reject(err);
       return;
@@ -477,6 +484,7 @@ export class LocalAgent implements SDKAgent {
     } finally {
       turn.sendSpan.end();
       this.activeTurn = undefined;
+      this.activeSendSpan = undefined;
       this.followUpUnsteered(steer.closeAndTake());
     }
   }
@@ -600,6 +608,7 @@ export class LocalAgent implements SDKAgent {
     return dispatchLocalRun({
       inputs: {
         agentId: this.agentId,
+        ...(this.activeSendSpan !== undefined ? { sendSpan: this.activeSendSpan } : {}),
         model: model ?? this.model,
         options: effectiveAgentOptions,
         workspaceCwd: this.workspaceCwd,

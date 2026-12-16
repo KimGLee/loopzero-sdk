@@ -8,7 +8,7 @@ import { genAiModelAttributes } from "../telemetry/gen-ai-attributes.js";
 import { evaluateBudgetGate } from "./budget-gate.js";
 import { firstDoomLoopVerdict } from "./doom-loop-tracker.js";
 import { initLoopContext, type LoopContext } from "./loop-context-init.js";
-import { finalizeLoopOutput, runUsageAndCost } from "./loop-finalize.js";
+import { finalizeLoopOutput, runUsageAndCost, type SendSpan } from "./loop-finalize.js";
 import { type LlmTurnOutput, streamLlmTurn } from "./loop-llm-stream.js";
 import { applyResume } from "./loop-resume.js";
 import { recordThinkingOnSilentToolRound, thinkingStep } from "./loop-thinking-steps.js";
@@ -43,16 +43,7 @@ export const MAX_STOP_FEEDBACK_ATTEMPTS = 2;
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: what remains is the round trip itself — context build, LLM turn, tool dispatch, stop condition — deliberately co-located so the streaming contract reads linearly. The post-loop tail this used to cover (termination diagnosis, span stamping, usage/cost, memory flush) moved to finalizeLoopOutput: none of it runs during a turn, so it was never part of what this argues for. Measured 2026-09-01: 57 -> 34 cognitive, 123 -> 70 lines.
 export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOutput> {
-  const sendSpan = inputs.telemetry?.startSpan("agent.send", {
-    agentId: inputs.agentId,
-    runId: inputs.runId,
-    "model.id": inputs.model.id ?? "auto",
-    ...genAiModelAttributes(
-      "invoke_agent",
-      inputs.model.id,
-      inputs.providerName ?? inputs.llm.name,
-    ),
-  });
+  const sendSpan = openSendSpan(inputs);
   if (sendSpan !== undefined && inputs.telemetry?.includeContent === true) {
     sendSpan.addEvent("prompt", { content: inputs.userMessage });
   }
@@ -156,8 +147,26 @@ export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOu
         });
       }
     }
-    sendSpan?.end();
+    // A span the caller opened is the caller's to end, after its post-run work.
+    if (inputs.sendSpan === undefined) sendSpan?.end();
   }
+}
+
+/** The `agent.send` span of this run: the caller's when it opened one, else a new one. */
+function openSendSpan(inputs: AgentLoopInputs): SendSpan {
+  const attributes = {
+    agentId: inputs.agentId,
+    runId: inputs.runId,
+    "model.id": inputs.model.id ?? "auto",
+    ...genAiModelAttributes(
+      "invoke_agent",
+      inputs.model.id,
+      inputs.providerName ?? inputs.llm.name,
+    ),
+  };
+  if (inputs.sendSpan === undefined) return inputs.telemetry?.startSpan("agent.send", attributes);
+  inputs.sendSpan.setAttributes(attributes);
+  return inputs.sendSpan;
 }
 
 /**

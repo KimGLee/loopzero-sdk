@@ -278,6 +278,11 @@ export interface AgentLoopInputs {
   /** Telemetry handle (D34). No-op when disabled. */
   telemetry?: import("../telemetry/tracer.js").TelemetryHandle;
   /**
+   * The `agent.send` span the caller opened for this send and ends itself. The loop stamps the run
+   * on it in place of opening a second `agent.send` span (getloopscale/loopzero-sdk#71).
+   */
+  sendSpan?: import("../telemetry/tracer.js").OTelSpan;
+  /**
    * Pluggable budget tracker (SDK 2.0 Phase 2 / T2.1 — ADR D1 interface
    * inversion). When provided, the loop calls `track()` after each LLM
    * completion AND gates each iteration through `evaluateBudgetGate`. When

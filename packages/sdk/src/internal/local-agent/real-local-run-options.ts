@@ -42,6 +42,8 @@ import type { HooksExecutor } from "../runtime/hooks/hooks-executor.js";
 
 export interface CreateRealLocalRunOptions {
   agentId: string;
+  /** The `agent.send` span `LocalAgent.send` opened; the loop stamps it and leaves it open. */
+  sendSpan?: import("../telemetry/tracer.js").OTelSpan | undefined;
   model: ModelSelection | undefined;
   message: string | SDKUserMessage;
   agentOptions: AgentOptions;

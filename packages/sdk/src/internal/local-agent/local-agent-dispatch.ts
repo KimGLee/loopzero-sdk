@@ -28,6 +28,8 @@ import { createRealLocalRun } from "./real-local-run.js";
 
 export interface DispatchInputs {
   agentId: string;
+  /** The `agent.send` span of the send being dispatched, when `LocalAgent.send` opened one. */
+  sendSpan?: import("../telemetry/tracer.js").OTelSpan | undefined;
   model: ModelSelection | undefined;
   options: AgentOptions;
   workspaceCwd: string;
@@ -53,6 +55,7 @@ export function buildRealRunOptions(args: {
 }): Parameters<typeof createRealLocalRun>[0] {
   return {
     agentId: args.inputs.agentId,
+    sendSpan: args.inputs.sendSpan,
     model: args.inputs.model,
     message: args.message,
     agentOptions: args.inputs.options,

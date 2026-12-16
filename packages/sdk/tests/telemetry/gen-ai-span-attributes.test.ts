@@ -78,6 +78,40 @@ describe("GenAI span attributes through registerTelemetry", () => {
       "gen_ai.usage.output_tokens": 1,
     });
   });
+
+  it("one send makes one agent.send span, with the run and the agent on it", async () => {
+    const spanExporter = new InMemorySpanExporter();
+    active = await registerTelemetry({
+      endpoint: "http://localhost:4318/",
+      serviceName: "gen-ai-test",
+      spanExporter,
+      metricExporter: new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE),
+    });
+    _resetTelemetryCacheForTests();
+    const server = await startFakeModelServer({ reply: "pong" });
+    try {
+      const agent = await Agent.create({
+        apiKey: "local",
+        model: server.model,
+        local: { cwd: process.cwd() },
+        telemetry: { enabled: true, autoDetect: false },
+      });
+      await (await agent.send("hi")).wait();
+      await agent.dispose();
+      await active.flush();
+    } finally {
+      await server.close();
+    }
+
+    const sends = spanExporter.getFinishedSpans().filter((s) => s.name === "agent.send");
+    expect(sends).toHaveLength(1);
+    expect(sends[0]?.attributes).toMatchObject({
+      agentId: expect.any(String),
+      runId: expect.any(String),
+      "gen_ai.operation.name": "invoke_agent",
+      "gen_ai.usage.input_tokens": 1,
+    });
+  });
 });
 
 /** One tool call on the first turn, then a text answer. */

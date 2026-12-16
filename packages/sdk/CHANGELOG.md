@@ -371,6 +371,7 @@
 
 ### Fixed
 
+- A local `agent.send` makes one `agent.send` span. The loop stamps the run, the model and the GenAI attributes on the span `LocalAgent.send` opened, in place of opening a second span with the same name, so a trace no longer counts each send twice ([#71](https://github.com/getloopscale/loopzero-sdk/issues/71)).
 - `Cron.create` refuses a job for a cloud agent with `ConfigurationError` code `cron_cloud_unsupported`. Such a job was accepted and never fired. The documentation of `Cron.create`, `CronJob` and `CronRuntime` says that jobs live in the memory of the process and end with it ([#62](https://github.com/getloopscale/loopzero-sdk/issues/62)).
 - Steps inside `parallel`, `branch`, `foreach` and `dowhile` get their own `workflow.step.<id>` span with status and attempts. Only top-level steps had one ([#81](https://github.com/getloopscale/loopzero-sdk/issues/81)).
 - The `context_files_truncated` and `context_files_total_truncated` counters are recorded on the global OpenTelemetry meter. They went to a hook nothing installed, so they never reached a meter ([#88](https://github.com/getloopscale/loopzero-sdk/issues/88)).

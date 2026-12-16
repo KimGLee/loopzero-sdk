@@ -255,6 +255,7 @@ function buildLoopInputs(
       ? { onToolError: options.agentOptions.onToolError }
       : {}),
     telemetry: createTelemetry(options.agentOptions.telemetry),
+    ...(options.sendSpan !== undefined ? { sendSpan: options.sendSpan } : {}),
     // SDK 2.0 Phase 2 / T2.1: thread the optional BudgetTracker from
     // Agent.create options down to the loop. Runtime `track()` / `check()`
     // calls land in a follow-up iteration; for now the field is plumbed
