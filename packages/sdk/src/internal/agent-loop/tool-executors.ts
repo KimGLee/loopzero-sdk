@@ -12,6 +12,8 @@ export interface ToolResult {
   stdout: string;
   stderr: string;
   exitCode?: number | null;
+  /** What the tool threw, for `onToolError`: the typed error keeps its `code`. */
+  error?: Error;
   /**
    * SE7 — authoritative tool_result content when set: a string OR structured
    * blocks (text + image). Populated by a handler that returns blocks, or a
@@ -122,10 +124,9 @@ async function runHandlerTool(
     // `onToolError` hook. A string ToolError stays a string on the wire (symmetric
     // with a string handler return), a block ToolError carries its blocks.
     if (cause instanceof ToolError) {
-      return { stdout: "", stderr: cause.message, exitCode: 1, content: cause.content };
+      return { ...failedWith(cause), content: cause.content };
     }
-    const message = cause instanceof Error ? cause.message : String(cause);
-    return { stdout: "", stderr: message, exitCode: 1 };
+    return failedWith(cause);
   }
 }
 
@@ -164,9 +165,13 @@ async function runMcpTool(
     const text = content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
     return { stdout: text, stderr: "", exitCode, content };
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    return { stdout: "", stderr: message, exitCode: 1 };
+    return failedWith(cause);
   }
+}
+
+function failedWith(cause: unknown): ToolResult {
+  const error = cause instanceof Error ? cause : new Error(String(cause));
+  return { stdout: "", stderr: error.message, exitCode: 1, error };
 }
 
 /** @internal */

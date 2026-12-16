@@ -222,10 +222,9 @@ export interface AsPluginOptions {
    * Maximum hops in one chain before `HandoffLoopError`. Default 5. `0` disables handoffs entirely
    * rather than allowing zero hops.
    *
-   * The counter is created FRESH for each tool invocation, so it bounds one dispatch, not the whole
-   * `send()` — cross-tool depth accumulation is not implemented. In practice a single invocation
-   * makes one hop, so this rarely fires; the pair guard (same sender → same receiver twice) is what
-   * actually catches ping-pong.
+   * A transfer the receiver makes continues the chain of the one that started it, and the smallest
+   * limit in the chain applies. The pair guard stops the same sender from reaching the same receiver
+   * twice in one chain.
    */
   readonly maxHandoffDepth?: number;
 }
@@ -247,9 +246,9 @@ function slugifyName(agent: SDKAgent): string {
  *
  * It THROWS, where the tool-based path swallows: a disposed receiver raises
  * `HandoffReceiverDisposedError`, `isEnabled: false` raises a plain `Error`, and an
- * `inputType` that rejects raises a plain `Error` wrapping the Zod message. Depth is fixed at 5 and
- * the chain state is fresh per call, so `HandoffLoopError` is unreachable here and only the
- * same-pair guard can fire — within a single call, never across calls.
+ * `inputType` that rejects raises a plain `Error` wrapping the Zod message. Depth is fixed at 5. A
+ * call made while another handoff's receiver runs continues that chain, so `HandoffLoopError` and
+ * `HandoffPairLoopError` can reach it; separate calls never share a chain.
  *
  * A receiver that does not finish cleanly does not throw either: you get the sentinel string
  * `` `(Handoff target <id> returned status=<status>)` `` as the reply. Check for it if the

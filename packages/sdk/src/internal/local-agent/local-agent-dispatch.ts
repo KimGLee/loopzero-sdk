@@ -5,25 +5,24 @@
  * Internal module, not part of the public API.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { ConfigurationError } from "../../errors.js";
 import type {
   AgentDefinition,
   AgentOptions,
   CustomTool,
   ModelSelection,
 } from "../../types/agent.js";
+import type { McpServerConfig } from "../../types/mcp.js";
 import type { DeferredToolCall, Run, SDKUserMessage, SendOptions } from "../../types/run.js";
 import type { MemoryToolSpec, SteerQueue } from "../agent-loop/types.js";
 import { resolveCallerApiKey } from "../env.js";
-import { loopzeroConfigRoot } from "../persistence/paths.js";
+import { readMcpServersFromFiles } from "../mcp/config-file.js";
 import type { PersonalityPreset } from "../personality/types.js";
 import type { PluginManager } from "../plugins/manager.js";
 import { shouldUseRealLocalRuntime } from "../runtime/fixtures/fixture-mode.js";
 import type { HooksExecutor } from "../runtime/hooks/hooks-executor.js";
 import type { MemoryFact } from "../runtime/memory-glue/memory-store.js";
 import { getSessionMessages } from "../session/index.js";
+import { includesSetting } from "./local-agent-bootstrap.js";
 import { createLocalRun } from "./local-run.js";
 import { createRealLocalRun } from "./real-local-run.js";
 
@@ -50,6 +49,7 @@ export function buildRealRunOptions(args: {
   steerQueue?: SteerQueue;
   resumeCalls?: ReadonlyArray<DeferredToolCall>;
   skillTools?: ReadonlyArray<CustomTool> | undefined;
+  fileMcpServers: Record<string, McpServerConfig>;
 }): Parameters<typeof createRealLocalRun>[0] {
   return {
     agentId: args.inputs.agentId,
@@ -75,6 +75,7 @@ export function buildRealRunOptions(args: {
     ...(args.steerQueue !== undefined ? { steerQueue: args.steerQueue } : {}),
     ...(args.resumeCalls !== undefined ? { resumeCalls: args.resumeCalls } : {}),
     skillTools: args.skillTools,
+    fileMcpServers: args.fileMcpServers,
   };
 }
 
@@ -84,11 +85,9 @@ export async function createFixtureRunHelper(args: {
   options: SendOptions;
   systemPrompt: string | undefined;
   memoryFacts: ReadonlyArray<MemoryFact>;
+  fileMcpServers: Record<string, McpServerConfig>;
 }): Promise<Run> {
   const sessionMessages = getSessionMessages(args.inputs.agentId);
-  const projectMcpServers = args.inputs.settingSourcesIncludeProject
-    ? await readProjectMcpServers(args.inputs.workspaceCwd)
-    : {};
   return createLocalRun({
     agentId: args.inputs.agentId,
     model: args.inputs.model,
@@ -100,7 +99,7 @@ export async function createFixtureRunHelper(args: {
     settingSourcesIncludeProject: args.inputs.settingSourcesIncludeProject,
     memoryFacts: [...args.memoryFacts],
     sessionMessages,
-    projectMcpServers,
+    projectMcpServers: args.fileMcpServers,
     ...(args.systemPrompt !== undefined ? { systemPrompt: args.systemPrompt } : {}),
   });
 }
@@ -130,6 +129,10 @@ export async function dispatchLocalRun(args: {
   // go to the fixture responder and answer with no provider call (getloopscale/loopzero-sdk#2).
   const { apiKey: explicitKey, model, providers } = args.inputs.options;
   const apiKey = resolveCallerApiKey(explicitKey, providers?.apiKeys, providerPrefixOf(model));
+  const fileMcpServers = await readMcpServersFromFiles(args.inputs.workspaceCwd, {
+    project: args.inputs.settingSourcesIncludeProject,
+    user: includesSetting(args.inputs.options, "user"),
+  });
   if (shouldUseRealLocalRuntime(apiKey)) {
     return createRealLocalRun(
       buildRealRunOptions({
@@ -142,6 +145,7 @@ export async function dispatchLocalRun(args: {
         ...(args.steerQueue !== undefined ? { steerQueue: args.steerQueue } : {}),
         ...(args.resumeCalls !== undefined ? { resumeCalls: args.resumeCalls } : {}),
         skillTools: args.skillTools,
+        fileMcpServers,
         ...(args.activePreset?.tools !== undefined
           ? { personalityToolWhitelist: args.activePreset.tools }
           : {}),
@@ -155,47 +159,6 @@ export async function dispatchLocalRun(args: {
     options: args.sendOptions,
     systemPrompt: args.systemPrompt,
     memoryFacts: args.memoryFacts,
+    fileMcpServers,
   });
-}
-
-async function readProjectMcpServers(cwd: string): Promise<Record<string, unknown>> {
-  const path = join(loopzeroConfigRoot(cwd), "mcp.json");
-  let raw: string;
-  try {
-    raw = await readFile(path, "utf8");
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new ConfigurationError(`Cannot read ${path}: ${errorText(cause)}`, {
-      code: "mcp_config_unreadable",
-      cause,
-    });
-  }
-  return parseProjectMcpServers(path, raw);
-}
-
-function parseProjectMcpServers(path: string, raw: string): Record<string, unknown> {
-  const invalid = (reason: string, cause?: unknown): ConfigurationError =>
-    new ConfigurationError(`Invalid ${path}: ${reason}`, {
-      code: "mcp_config_invalid",
-      ...(cause !== undefined ? { cause } : {}),
-    });
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (cause) {
-    throw invalid(errorText(cause), cause);
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw invalid("the top level must be an object");
-  }
-  const servers = (parsed as { servers?: unknown }).servers;
-  if (servers === undefined) return {};
-  if (typeof servers !== "object" || servers === null || Array.isArray(servers)) {
-    throw invalid('"servers" must be an object');
-  }
-  return servers as Record<string, unknown>;
-}
-
-function errorText(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
 }

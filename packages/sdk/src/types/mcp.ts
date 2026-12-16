@@ -118,8 +118,18 @@ export interface McpOAuthConfig {
    * it from the resource metadata; set it yourself when you give the endpoints.
    */
   resource?: string;
-  /** Where the OAuth `code` is received. */
+  /**
+   * Where the OAuth `code` is received. `"localhost"` starts a callback server on this machine;
+   * `"manual"` asks on the terminal for the callback URL, and prints the sign-in URL with the question.
+   */
   redirectMode: "manual" | "localhost";
+  /**
+   * Receives the URL where the user signs in, to open or show it. Without it the URL goes to the
+   * diagnostics sink. With `redirectMode: "localhost"` and neither one, the flow rejects at once with
+   * `ConfigurationError` code `oauth_url_not_shown`. The authorization server's metadata can name this
+   * URL: check it before handing it to a shell.
+   */
+  onAuthorizationUrl?: (url: string) => void | Promise<void>;
   /** Localhost callback port (0 = random free port, default). */
   localhostPort?: number;
   /** Flow timeout in ms (default 300_000 = 5min). */
@@ -132,6 +142,10 @@ export interface McpOAuthConfig {
  * @public
  */
 export type McpHttpServerConfig = {
+  /**
+   * `"http"` (the default) is Streamable HTTP. `"sse"` is the older HTTP+SSE transport, where a `GET`
+   * on `url` opens the event stream that names the endpoint to post to.
+   */
   type?: "http" | "sse";
   url: string;
   /** Passed through. `Authorization` works here. */

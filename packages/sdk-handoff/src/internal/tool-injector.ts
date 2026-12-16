@@ -76,13 +76,7 @@ function resolveTargetName(agent: SDKAgent): string {
 
 /**
  * Build a `CustomTool` for one handoff descriptor. The handler dispatches
- * the handoff using a fresh chain state per `send()`-level invocation.
- *
- * NOTE: this v1 builds a NEW chain state per tool invocation. Pure
- * cross-tool depth tracking within one send() requires per-Agent context
- * — deferred. The single-flight pair guard catches direct ping-pong even
- * without cross-invocation chain (since each call wraps the same depth
- * counter from 1).
+ * the handoff, which continues the chain the sender is running in, if any.
  */
 export function buildHandoffTool(
   parentAgentId: string,

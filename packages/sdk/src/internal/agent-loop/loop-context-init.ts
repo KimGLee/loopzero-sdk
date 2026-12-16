@@ -4,6 +4,7 @@ import type { MemoryProviderAgentRef } from "../../types/memory-provider.js";
 import type { SDKUserMessage } from "../../types/run.js";
 import { UsageAccumulator } from "../budget/usage-accumulator.js";
 import type { LlmContentPart, LlmMessage } from "../llm/types.js";
+import { applyPersonalityFilter } from "../tool-registry/personality-filter.js";
 import { replayMessages } from "./replay-messages.js";
 import { applyToolSearch, calledToolNames } from "./tool-search.js";
 
@@ -167,7 +168,11 @@ export async function initLoopContext(inputs: AgentLoopInputs): Promise<LoopCont
   const priorMessages: LlmMessage[] = replayMessages(inputs.priorMessages ?? []);
   // Tool search: the loop works with the VISIBLE list; deferred tools join it only through
   // `tool_search`. A tool the conversation already called stays visible so its replay is declared.
-  const visibleTools = applyToolSearch(tools, inputs.toolSearch, calledToolNames(priorMessages));
+  const visibleTools = applyToolSearch(
+    allowedByPersonality(inputs, tools),
+    inputs.toolSearch,
+    calledToolNames(priorMessages),
+  );
   // loopzero#140 — a live log, not a plain array. Every `events.push(...)` in the loop now reports
   // as it happens; `AgentLoopOutput.events` is still an `SDKMessage[]` and every batch consumer is
   // unchanged. The subscriber is attached by the run that owns the loop.
@@ -258,6 +263,18 @@ function reportMemoryDegraded(stage: string, cause: unknown, sink?: RunEventSink
   // The diagnostic above goes to the SDK's stderr, which an embedding UI does not read. The event is
   // how a host can say "memory is degraded" instead of showing a healthy run.
   emitRunEvent(sink, { type: "memory_degraded", stage, message });
+}
+
+/** What the active personality lets this run use: its `tools` list covers every origin. */
+function allowedByPersonality(inputs: AgentLoopInputs, tools: ResolvedTool[]): ResolvedTool[] {
+  if (inputs.personalityTools === undefined) return tools;
+  const { allow, personalityName } = inputs.personalityTools;
+  return [
+    ...applyPersonalityFilter(tools, allow, {
+      agentId: inputs.agentId,
+      ...(personalityName === undefined ? {} : { personalityName }),
+    }),
+  ];
 }
 
 /**

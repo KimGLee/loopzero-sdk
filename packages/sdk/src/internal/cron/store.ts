@@ -14,11 +14,6 @@ export function listJobs(): CronJob[] {
   return Array.from(jobs.values());
 }
 
-/** Total job count across runtimes. @internal */
-export function jobCount(): number {
-  return jobs.size;
-}
-
 /** Fetch a single job by id, or `undefined` if it does not exist. @internal */
 export function getJob(jobId: string): CronJob | undefined {
   return jobs.get(jobId);

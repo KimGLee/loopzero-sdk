@@ -61,8 +61,11 @@ export function runOwnsMcpClients(agentOptions: AgentOptions): boolean {
 
 export function buildMcpMap(options: CreateRealLocalRunOptions): Map<string, McpClient> {
   const map = new Map<string, McpClient>();
-  const inline = options.sendOptions.mcpServers ?? options.agentOptions.mcpServers;
-  if (inline === undefined) return map;
+  const servers = {
+    ...options.fileMcpServers,
+    ...(options.sendOptions.mcpServers ?? options.agentOptions.mcpServers),
+  };
+  if (Object.keys(servers).length === 0) return map;
 
   // M77 — `'run'` stays the default: a client per send, dropped with the run. Only an explicit
   // `mcpLifecycle: 'session'` reaches the pool, because pooling changes the failure model (see the
@@ -80,7 +83,7 @@ export function buildMcpMap(options: CreateRealLocalRunOptions): Map<string, Mcp
       ? { signal: options.sendOptions.signal }
       : {}),
   };
-  for (const [name, config] of Object.entries(inline)) {
+  for (const [name, config] of Object.entries(servers)) {
     map.set(
       name,
       pooled

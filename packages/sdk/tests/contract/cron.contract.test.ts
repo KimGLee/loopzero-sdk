@@ -140,6 +140,25 @@ describe("Cron contract", () => {
     await expect(Cron.delete(job.id)).resolves.toBeUndefined();
     await expect(Cron.get(job.id)).rejects.toMatchObject({ name: "UnknownAgentError" });
   });
+
+  it("counts only the jobs the local scheduler has a timer for", async () => {
+    workspace = await createTempWorkspace("simple-node-project");
+    const base = { cron: "@hourly", message: "hi", apiKey: "loopzero_test_contract_key" };
+    await Cron.create({ ...base, agentId: "bc-00000000-0000-4000-8000-000000000002" });
+    const off = await Cron.create({
+      ...base,
+      agentId: "agent-00000000-0000-4000-8000-000000000002",
+    });
+    await Cron.disable(off.id);
+    await Cron.start({ cwd: workspace.cwd, apiKey: base.apiKey });
+    const before = (await Cron.status()).jobCount;
+
+    await Cron.enable(off.id);
+
+    expect((await Cron.status()).jobCount).toBe(before + 1);
+    await Cron.stop();
+    expect(await Cron.status()).toEqual({ running: false, jobCount: 0 });
+  });
 });
 
 async function expectCronConfigurationError(

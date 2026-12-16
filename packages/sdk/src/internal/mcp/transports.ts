@@ -1,6 +1,6 @@
 /** How the official MCP client reaches a server: the transports with this SDK's rules on top. */
 
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { type FetchLike, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { NetworkError } from "../../errors.js";
 import type { McpStdioServerConfig } from "../../types/mcp.js";
@@ -55,36 +55,23 @@ function definedOnly(env: NodeJS.ProcessEnv): Record<string, string> {
   );
 }
 
-/** The parts of an HTTP server's config and state a request needs. */
-export interface HttpEndpoint {
-  readonly url: string;
-  readonly fetchImpl: typeof fetch;
-  /** Headers of every request, set last: what the config declares wins over the protocol's. */
-  readonly headers: () => Promise<Record<string, string>>;
-}
-
 /**
- * The official Streamable HTTP transport over the endpoint's `fetch`.
+ * The official Streamable HTTP transport over `fetchImpl`.
  *
  * The client of a 2025 server opens the server-to-client `GET` stream as soon as it connects. Here
  * that stream belongs to `SharedNotificationStream`, which opens it for the first watcher and tells
  * a refusal apart from a loss, so the one the transport opens is answered as not offered.
  */
-export function httpTransport(endpoint: HttpEndpoint): StreamableHTTPClientTransport {
-  return new StreamableHTTPClientTransport(new URL(endpoint.url), {
+export function httpTransport(
+  serverUrl: string,
+  fetchImpl: FetchLike,
+): StreamableHTTPClientTransport {
+  return new StreamableHTTPClientTransport(new URL(serverUrl), {
     fetch: async (_url, init) => {
-      const headers = new Headers(init?.headers);
-      if (init?.method === "GET" && !headers.has("last-event-id")) {
+      if (init?.method === "GET" && !new Headers(init.headers).has("last-event-id")) {
         return new Response(null, { status: 405 });
       }
-      for (const [name, value] of Object.entries(await endpoint.headers())) {
-        headers.set(name, value);
-      }
-      const response = await endpoint.fetchImpl(endpoint.url, {
-        ...init,
-        headers: Object.fromEntries(headers),
-      });
-      return response;
+      return fetchImpl(serverUrl, init);
     },
   });
 }

@@ -11,8 +11,12 @@
 // because sdk-memory's copy is the iter 71 source-move (atomic
 // rename commit, NFC sample compare, D70 redaction logger wrap).
 
+import { MEMORY_EMBEDDING_ADAPTERS } from "./internal/memory/adapters/catalog.js";
+import { resolveEmbedding } from "./internal/memory/adapters/resolve.js";
+import type { EmbeddingRuntime } from "./internal/memory/embedding-adapter.js";
 import { migrateSqliteToLance as _migrateSqliteToLance } from "./internal/memory/migrate-sqlite-to-lance.js";
 import { tryLoadSdkMemoryPeer } from "./internal/memory/sdk-memory-peer-loader.js";
+import type { OpenMemoryIndexOptions } from "./memory.js";
 
 /**
  * Options for {@link migrateSqliteToLance}.
@@ -21,6 +25,12 @@ import { tryLoadSdkMemoryPeer } from "./internal/memory/sdk-memory-peer-loader.j
  */
 export interface MigrateOptions {
   cwd: string;
+  /**
+   * The embedding the Lance index will be opened with, as in `Memory.openIndex`. Every chunk is
+   * embedded again, so this calls the provider. Required when the SQLite index holds any chunk
+   * (`ConfigurationError` code `lance_requires_embedding`).
+   */
+  embedding?: OpenMemoryIndexOptions["embedding"];
   dryRun?: boolean;
   batchSize?: number;
   logger?: (msg: string) => void;
@@ -48,8 +58,9 @@ export interface MigrateResult {
 export async function migrateSqliteToLance(options: MigrateOptions): Promise<MigrateResult> {
   // SDK 2.0 Phase 4 Stage 4 (iter 78): peer routing.
   const peer = await tryLoadSdkMemoryPeer();
-  if (peer !== null) {
-    return peer.migrateSqliteToLance(options);
-  }
-  return _migrateSqliteToLance(options);
+  const { embedding, ...rest } = options;
+  const catalog = peer?.MEMORY_EMBEDDING_ADAPTERS ?? MEMORY_EMBEDDING_ADAPTERS;
+  const runtime = (await resolveEmbedding(embedding, catalog)) as EmbeddingRuntime | undefined;
+  const args = { ...rest, ...(runtime !== undefined ? { embedding: runtime } : {}) };
+  return peer !== null ? peer.migrateSqliteToLance(args) : _migrateSqliteToLance(args);
 }

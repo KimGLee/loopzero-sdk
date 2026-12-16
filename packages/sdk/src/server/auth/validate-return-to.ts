@@ -14,7 +14,7 @@
  *   - absolute URL whose origin differs from `baseUrl.origin` -> `'/'`
  *   - absolute URL on `baseUrl.origin` -> its `pathname + search + hash`, with
  *     the origin dropped
- *   - relative path starting with `'/'` -> kept verbatim
+ *   - relative path starting with `'/'` -> kept verbatim when it resolves to `baseUrl.origin`
  *   - anything else, including `javascript:` and `data:` -> `'/'`
  *
  * `baseUrl` is compared by ORIGIN only (scheme + host + port); its path is
@@ -25,33 +25,20 @@
  * user is allowed there. Authorise the destination separately.
  */
 export function validateReturnTo(returnTo: string | undefined, baseUrl: URL): string {
-  if (!returnTo || typeof returnTo !== "string" || returnTo.trim() === "") {
-    return "/";
-  }
+  if (typeof returnTo !== "string") return "/";
+  const path = pathWithin(returnTo.trim(), baseUrl.origin);
+  // What a browser makes of the path decides, not how it is spelled.
+  return path !== undefined && originOf(path, baseUrl) === baseUrl.origin ? path : "/";
+}
 
-  const trimmed = returnTo.trim();
+/** The path `value` asks for: itself, or the one of an absolute URL on `origin`. */
+function pathWithin(value: string, origin: string): string | undefined {
+  if (value.startsWith("/")) return value;
+  if (!URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  return url.origin === origin ? url.pathname + url.search + url.hash : undefined;
+}
 
-  // Protocol-relative URLs (//evil.com) are dangerous — browser would resolve to current protocol
-  if (trimmed.startsWith("//")) {
-    return "/";
-  }
-
-  // Try absolute URL parsing first
-  if (URL.canParse(trimmed)) {
-    const parsed = new URL(trimmed);
-    if (parsed.origin === baseUrl.origin) {
-      // Same-origin absolute URL — return the pathname+search+hash portion (drop origin)
-      return parsed.pathname + parsed.search + parsed.hash;
-    }
-    // Cross-origin — reject
-    return "/";
-  }
-
-  // Not parseable as absolute. Must start with '/' to be a valid relative path
-  if (trimmed.startsWith("/")) {
-    return trimmed;
-  }
-
-  // Anything else (e.g., "javascript:alert", "data:..." that wasn't parseable, or bare strings) → default
-  return "/";
+function originOf(path: string, baseUrl: URL): string | undefined {
+  return URL.canParse(path, baseUrl.origin) ? new URL(path, baseUrl).origin : undefined;
 }

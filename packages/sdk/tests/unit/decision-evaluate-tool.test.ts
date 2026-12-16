@@ -182,9 +182,6 @@ describe("AgentOptions.decisions", () => {
       agentOptions: { model: "agent/model", decisions: {} },
       sendOptions: undefined,
       pluginManager: undefined,
-      personalityToolWhitelist: undefined,
-      agentId: "a",
-      personalityName: undefined,
       subagents: undefined,
       effectiveModel: { id: "agent/model" },
     });

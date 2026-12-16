@@ -1,12 +1,13 @@
 /**
- * Handoff registry — pure state container per `Agent` instance.
+ * The chain of handoffs a transfer belongs to, for the depth and pair guards.
  *
- * Holds the active dispatch chain (for depth + pair tracking) across the
- * lifetime of a single `agent.send()` call. Cleared between calls.
+ * A transfer made while the receiver of another one runs continues that chain. Two transfers of one
+ * run are separate branches: each starts from a copy.
  *
  * Internal module, not part of the public API.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { HandoffLoopError, HandoffPairLoopError } from "../types/handoff.js";
 
 export interface HandoffChainState {
@@ -18,12 +19,22 @@ export interface HandoffChainState {
   readonly maxDepth: number;
 }
 
+const running = new AsyncLocalStorage<HandoffChainState>();
+
+/** The state for a transfer by `rootAgentId`. Inside a chain the smaller depth limit applies. */
 export function createChainState(rootAgentId: string, maxDepth: number): HandoffChainState {
+  const outer = running.getStore();
+  if (outer === undefined) return { chain: [rootAgentId], seenPairs: new Set(), maxDepth };
   return {
-    chain: [rootAgentId],
-    seenPairs: new Set(),
-    maxDepth,
+    chain: [...outer.chain],
+    seenPairs: new Set(outer.seenPairs),
+    maxDepth: Math.min(outer.maxDepth, maxDepth),
   };
+}
+
+/** Run the receiver, so that the transfers it makes continue `state`. */
+export function withinChain<T>(state: HandoffChainState, receive: () => Promise<T>): Promise<T> {
+  return running.run(state, receive);
 }
 
 /**

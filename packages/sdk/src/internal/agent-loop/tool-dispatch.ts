@@ -470,7 +470,7 @@ async function runToolWithLifecycle(
     await safeEmitToolHook(inputs.onToolError, {
       toolName: call.name,
       args: call.input,
-      error: new Error(result.stderr || `tool exited with code ${result.exitCode}`),
+      error: errorOf(result),
       conversationId: inputs.agentId,
       callId,
       durationMs,
@@ -580,13 +580,25 @@ async function emitToolLifecycleDelta(
  *
  * @internal
  */
-async function safeEmitToolHook<E>(
+function errorOf(result: ToolResult): Error {
+  return result.error ?? new Error(result.stderr || `tool exited with code ${result.exitCode}`);
+}
+
+/**
+ * Lifecycle hooks observe. They get their own copy of the arguments and of the result, so a callback
+ * that redacts what it logs does not change what the tool runs with or what the model reads.
+ */
+async function safeEmitToolHook<E extends { args: unknown; result?: unknown }>(
   callback: ((event: E) => void | Promise<void>) | undefined,
   event: E,
 ): Promise<void> {
   if (callback === undefined) return;
   try {
-    await callback(event);
+    await callback({
+      ...event,
+      args: structuredClone(event.args),
+      ...(event.result === undefined ? {} : { result: structuredClone(event.result) }),
+    });
   } catch (cause) {
     const msg = cause instanceof Error ? cause.message : String(cause);
     diag(`[loopzero-sdk] tool lifecycle hook threw: ${msg}\n`);

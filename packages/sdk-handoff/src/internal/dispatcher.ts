@@ -17,7 +17,7 @@ import type {
   HandoffResult,
 } from "../types/handoff.js";
 import { HandoffReceiverDisposedError } from "../types/handoff.js";
-import { type HandoffChainState, recordHop } from "./registry.js";
+import { type HandoffChainState, recordHop, withinChain } from "./registry.js";
 import { startHandoffSpan } from "./telemetry.js";
 
 /**
@@ -212,11 +212,13 @@ export async function dispatchHandoff(args: {
     // same `withToolWhitelist` path `Agent.fork`'s `allowedTools` uses. An empty list means the
     // empty set (fail-closed), matching that contract; omitting the option means no restriction.
     const toolAllowlist = descriptor.options.tools;
-    const run = await receiver.send(
-      lastUserMessage,
-      toolAllowlist !== undefined ? { activeTools: [...toolAllowlist] } : {},
-    );
-    const result = await waitOrMapThrowOnError(run);
+    const result = await withinChain(chainState, async () => {
+      const run = await receiver.send(
+        lastUserMessage,
+        toolAllowlist !== undefined ? { activeTools: [...toolAllowlist] } : {},
+      );
+      return waitOrMapThrowOnError(run);
+    });
     const reply = buildReply(result, receiver.agentId);
     return {
       reply,

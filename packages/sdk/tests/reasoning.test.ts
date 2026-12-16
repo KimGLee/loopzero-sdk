@@ -103,9 +103,6 @@ describe("SE37 — tool-attach guard uses the EFFECTIVE (per-send override) mode
     agentOptions: opts,
     sendOptions: undefined,
     pluginManager: undefined,
-    personalityToolWhitelist: undefined,
-    agentId: "a",
-    personalityName: undefined,
     subagents: undefined,
   } as const;
 

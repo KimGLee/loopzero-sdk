@@ -31,6 +31,7 @@ describe("buildRealRunOptions — file-based subagents reach the real run", () =
       systemPrompt: undefined,
       priorMessages: [],
       memoryTools: undefined,
+      fileMcpServers: {},
     });
 
     expect(built.subagents).toEqual(resolvedSubagents);

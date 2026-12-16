@@ -16,7 +16,7 @@ import {
   stopScheduler,
   unscheduleJob,
 } from "./internal/cron/scheduler.js";
-import { deleteJob, getJob, jobCount, listJobs, upsertJob } from "./internal/cron/store.js";
+import { deleteJob, getJob, listJobs, upsertJob } from "./internal/cron/store.js";
 import { nextRunAt, validateCronExpression, validateTimezone } from "./internal/cron/validate.js";
 import { resolveApiKey } from "./internal/env.js";
 import { generateCronId } from "./internal/ids.js";
@@ -197,7 +197,7 @@ export class Cron {
    */
   static status(_options: CronStartOptions = {}): Promise<CronSchedulerStatus> {
     const scheduler = getSchedulerState();
-    return Promise.resolve({ running: scheduler.running, jobCount: jobCount() });
+    return Promise.resolve({ running: scheduler.running, jobCount: scheduler.jobCount });
   }
 }
 

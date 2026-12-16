@@ -85,6 +85,11 @@ export function setDiagnosticsSink(next: DiagnosticsSink | undefined): void {
   (globalThis as unknown as SinkHolder)[SINK_SLOT] = next;
 }
 
+/** Whether a message given to {@link diag} reaches anybody. @internal */
+export function hasDiagnosticsSink(): boolean {
+  return currentSink() !== undefined;
+}
+
 /**
  * Emits a library diagnostic message.
  *

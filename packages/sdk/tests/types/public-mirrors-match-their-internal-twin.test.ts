@@ -43,9 +43,12 @@ describe("public mirrors match the internal contract they mirror", () => {
     expect(true).toBe(true);
   });
 
+  /** `embedding` differs on purpose: the public one names a provider, which is resolved on the way in. */
   it("MigrateOptions matches its internal twin, both ways", () => {
-    const _publicFromInternal: MigrateOptions = {} as InternalMigrateOptions;
-    const _internalFromPublic: InternalMigrateOptions = {} as MigrateOptions;
+    type Public = Omit<MigrateOptions, "embedding">;
+    type Internal = Omit<InternalMigrateOptions, "embedding">;
+    const _publicFromInternal: Public = {} as Internal;
+    const _internalFromPublic: Internal = {} as Public;
     void _publicFromInternal;
     void _internalFromPublic;
     expect(true).toBe(true);

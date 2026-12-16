@@ -1,9 +1,11 @@
 import {
   type Client,
+  type FetchLike,
   type JSONRPCMessage,
   SdkError,
   SdkErrorCode,
   SdkHttpError,
+  type SSEClientTransport,
   type StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import { ConfigurationError, type NetworkError } from "../../errors.js";
@@ -16,7 +18,9 @@ import { isAbortLike, mcpTimeoutError } from "./rpc-helpers.js";
 import { ServerLink } from "./server-link.js";
 import { httpStatusError, httpTransport } from "./transports.js";
 
-export class HttpMcpClient extends BaseMcpClient<ServerLink<StreamableHTTPClientTransport>> {
+type HttpLink = ServerLink<StreamableHTTPClientTransport | SSEClientTransport>;
+
+export class HttpMcpClient extends BaseMcpClient<HttpLink> {
   /** The server-to-client `GET` stream of a 2025 server, opened by the first watcher. */
   private readonly stream = new SharedNotificationStream(() => ({
     serverName: this.name,
@@ -37,18 +41,22 @@ export class HttpMcpClient extends BaseMcpClient<ServerLink<StreamableHTTPClient
     super(name, config, hooks);
   }
 
-  private get url(): string {
+  protected get url(): string {
     return (this.config as McpHttpServerConfig).url;
   }
 
-  protected openLink(): ServerLink<StreamableHTTPClientTransport> {
-    const transport = httpTransport({
-      url: this.url,
-      fetchImpl: this.fetchImpl,
-      headers: () => this.configuredHeaders(),
-    });
-    return new ServerLink(transport, this.hear);
+  protected openLink(): HttpLink {
+    return new ServerLink(httpTransport(this.url, this.fetchWithHeaders), this.hear);
   }
+
+  /** `fetch` with the configured headers set last: they win over the protocol's. */
+  protected readonly fetchWithHeaders: FetchLike = async (url, init) => {
+    const headers = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(await this.configuredHeaders())) {
+      headers.set(name, value);
+    }
+    return this.fetchImpl(url, { ...init, headers: Object.fromEntries(headers) });
+  };
 
   /** The credential and the headers of the config, which come last and win. */
   private async configuredHeaders(): Promise<Record<string, string>> {

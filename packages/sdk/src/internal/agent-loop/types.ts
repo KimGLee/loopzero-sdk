@@ -269,6 +269,8 @@ export interface AgentLoopInputs {
    * Absent ⇒ nothing is withheld (the pre-#381 catalog, byte for byte).
    */
   withheldBuiltinTools?: ReadonlyArray<BuiltinToolName>;
+  /** The `tools` list of the active personality. Applied to the whole catalog, whatever its origin. */
+  personalityTools?: { readonly allow: ReadonlyArray<string>; readonly personalityName?: string };
   /** getloopscale/loopzero-sdk#1117 — builtins opted into; `shell` is declared only when listed here. */
   builtinTools?: ReadonlyArray<"shell">;
   /** `AgentOptions.toolSearch`: defer MCP and custom tools behind `tool_search`. Absent ⇒ off. */

@@ -561,11 +561,10 @@ Local agents load servers from these sources (first-match wins on conflicting na
 
 1. `mcpServers` on `agent.send()` — replaces creation-time servers for that run.
 2. `mcpServers` on `Agent.create()`.
-3. Plugin servers, if `local.settingSources` includes `"plugins"`.
-4. Project servers from `.loopzero/mcp.json`, if `local.settingSources` includes `"project"`.
-5. User servers from `~/.loopzero/mcp.json`, if `local.settingSources` includes `"user"`.
+3. Project servers from `.loopzero/mcp.json`, if `local.settingSources` includes `"project"`.
+4. User servers from `~/.loopzero/mcp.json`, if `local.settingSources` includes `"user"`.
 
-Without `local.settingSources`, only inline servers are loaded. Local OAuth-protected servers require you to have signed in previously through the LoopScale app — the SDK can't prompt for sign-in.
+Without `local.settingSources`, only inline servers are loaded.
 
 ## Three things are called "plugin"
 

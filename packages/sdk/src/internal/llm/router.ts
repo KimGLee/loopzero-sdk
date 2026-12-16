@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ConfigurationError } from "../../errors.js";
 import { diag } from "../diagnostics.js";
 import {
@@ -6,6 +7,7 @@ import {
   type ProviderProfile,
   registerBuiltins,
 } from "../providers/index.js";
+import { CircuitBreaker } from "../retry/circuit-breaker.js";
 import { AnthropicClient } from "./anthropic.js";
 import { BedrockAnthropicClient } from "./bedrock-anthropic.js";
 import { CredentialPool, newPooledCredential } from "./credential-pool.js";
@@ -15,7 +17,7 @@ import { maybeWrapWithFaultInjection } from "./fault-injection.js";
 import { MuseClient, type MuseClientOptions } from "./muse.js";
 import { OllamaNativeClient } from "./ollama-native.js";
 import { OpenAIClient } from "./openai.js";
-import { PoolAwareLlmClient } from "./pool-aware-client.js";
+import { PoolAwareLlmClient, type PoolResilienceOptions } from "./pool-aware-client.js";
 import { assertBaseUrlResolved, resolveBaseUrlEnvOverride } from "./provider-base-url.js";
 import { ResponsesApiClient } from "./responses.js";
 import { RetryingLlmClient } from "./retrying-client.js";
@@ -185,6 +187,31 @@ function caseOnlyAliasMessage(name: string, normalized: string): string | undefi
 }
 
 /**
+ * One breaker for the process: each send builds its provider chain again, and a breaker that lived in
+ * the chain would forget the failures of the send before.
+ */
+const poolBreaker = new CircuitBreaker();
+
+function endpointOf(profile: ProviderProfile, perCallBaseUrl: string | undefined): string {
+  return perCallBaseUrl ?? resolveBaseUrlEnvOverride(profile.name) ?? profile.baseUrl ?? "";
+}
+
+/** Failures count for one provider endpoint with one set of keys, so tenants do not trip each other. */
+function poolResilience(
+  routerOptions: ProviderRouterOptions,
+  pool: CredentialPool,
+  endpoint: string,
+): PoolResilienceOptions {
+  const keys = createHash("sha256");
+  for (const { accessToken } of pool.list()) keys.update(accessToken).update("\0");
+  return {
+    breaker: poolBreaker,
+    breakerKey: [pool.provider, endpoint, keys.digest("hex")].join("|"),
+    ...(routerOptions.onRateLimit === undefined ? {} : { onRateLimit: routerOptions.onRateLimit }),
+  };
+}
+
+/**
  * Resolves the transport for `name` — every arm returns it RAW.
  *
  * Retry is applied ONCE, by {@link buildClient}, and that split is the point. Three arms wrapped
@@ -212,8 +239,6 @@ function buildTransport(
     baseProfile.extractToolCallsFromContent !== true
       ? { ...baseProfile, extractToolCallsFromContent: true }
       : baseProfile;
-  const resilience =
-    routerOptions.onRateLimit !== undefined ? { onRateLimit: routerOptions.onRateLimit } : {};
   const ambient = currentCredentialPool(name);
   if (ambient !== undefined) {
     // M93 — the THIRD arm. Found while writing the second one's test: the ambient pool also returned
@@ -223,7 +248,7 @@ function buildTransport(
       ambient,
       (apiKey) => selectTransport(profile, apiKey, perCallBaseUrl, routerOptions.muse),
       undefined,
-      resilience,
+      poolResilience(routerOptions, ambient, endpointOf(profile, perCallBaseUrl)),
     );
   }
   const poolKeys = filterPoolKeys(routerOptions.apiKeys?.[name]);
@@ -283,8 +308,6 @@ function buildPoolOrSingle(args: {
       newPooledCredential({ provider: name, accessToken, priority, source: "manual" }),
     );
     const pool = new CredentialPool(name, entries, strategy);
-    const resilience =
-      routerOptions.onRateLimit !== undefined ? { onRateLimit: routerOptions.onRateLimit } : {};
     // M93 — the pool ALREADY had retry inside; the outer decorator covers what it propagates (5xx and
     // network, which `classifyAndDecide` tells it to propagate because "the pool does not help"). Additive: rotation
     // behavior does not change.
@@ -292,7 +315,7 @@ function buildPoolOrSingle(args: {
       pool,
       (apiKey) => selectTransport(profile, apiKey, perCallBaseUrl, routerOptions.muse),
       undefined,
-      resilience,
+      poolResilience(routerOptions, pool, endpointOf(profile, perCallBaseUrl)),
     );
   }
   // 1-entry pool / single-key fast path: prefer explicit apiKeys[name] over env.

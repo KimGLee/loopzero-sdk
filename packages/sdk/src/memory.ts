@@ -1,4 +1,5 @@
 import { MEMORY_EMBEDDING_ADAPTERS } from "./internal/memory/adapters/catalog.js";
+import { type EmbeddingCatalog, resolveEmbedding } from "./internal/memory/adapters/resolve.js";
 import { runDreamingSweep as runDreamingSweepInternal } from "./internal/memory/dreaming/run.js";
 import { tryLoadSdkMemoryPeer } from "./internal/memory/sdk-memory-peer-loader.js";
 import { type MemoryRoot, resolveMemoryRoot } from "./internal/memory/storage/memory-root.js";
@@ -240,29 +241,6 @@ export const Memory = {
 // ---------------------------------------------------------------------------
 // Internal helpers — deduplicate patterns shared across peer + legacy paths.
 // ---------------------------------------------------------------------------
-
-/** Catalog shape shared between sdk-memory peer and local MEMORY_EMBEDDING_ADAPTERS. */
-interface EmbeddingCatalog {
-  [provider: string]: { create(opts: Record<string, unknown>): Promise<unknown> } | undefined;
-}
-
-/**
- * Resolve an embedding runtime from a provider catalog. Throws the canonical
- * "Unknown embedding provider" error when the provider is not in the catalog.
- */
-async function resolveEmbedding(
-  embeddingOpts: { provider: string; model?: string } | undefined,
-  catalog: EmbeddingCatalog,
-): Promise<unknown> {
-  if (embeddingOpts === undefined) return undefined;
-  const adapter = catalog[embeddingOpts.provider];
-  if (adapter === undefined) {
-    throw new Error(
-      `Unknown embedding provider "${embeddingOpts.provider}". Supported: ${Object.keys(catalog).join(", ")}.`,
-    );
-  }
-  return adapter.create(embeddingOpts.model !== undefined ? { model: embeddingOpts.model } : {});
-}
 
 interface IndexOpenArgs {
   cwd: string;

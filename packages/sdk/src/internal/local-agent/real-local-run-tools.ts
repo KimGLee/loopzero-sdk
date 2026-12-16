@@ -25,7 +25,6 @@ import { decisionToolsForRun } from "../decision/decision-tool-for-agent.js";
 import { extractCodePlugins } from "../plugins/plugin-guards.js";
 import type { Plugin } from "../plugins/types.js";
 import { createThinkTool, reasoningActive } from "../runtime/system-prompt/native-reasoning.js";
-import { applyPersonalityFilter } from "../tool-registry/personality-filter.js";
 
 /**
  * Declarative subagents become delegation tools for the local runtime — each
@@ -146,9 +145,6 @@ export interface RunToolCatalogInputs {
   readonly agentOptions: AgentOptions;
   readonly sendOptions: { tools?: CustomTool[] } | undefined;
   readonly pluginManager: import("../plugins/manager.js").PluginManager | undefined;
-  readonly personalityToolWhitelist: ReadonlyArray<string> | undefined;
-  readonly agentId: string;
-  readonly personalityName: string | undefined;
   readonly subagents: Record<string, AgentDefinition> | undefined;
   /** The per-send override applied, NOT `agentOptions.model` — they differ on an override. */
   readonly effectiveModel: ModelSelection | undefined;
@@ -160,9 +156,6 @@ export function buildRunToolCatalogInput({
   agentOptions,
   sendOptions,
   pluginManager,
-  personalityToolWhitelist,
-  agentId,
-  personalityName,
   subagents,
   effectiveModel,
   skillTools,
@@ -212,11 +205,5 @@ export function buildRunToolCatalogInput({
     handler: tool.handler,
     ...(tool.endsRun === true ? { endsRun: true } : {}),
   }));
-  // Phase 4.1 / ADR D167 — advisory narrowing by active personality.
-  const customTools = applyPersonalityFilter(merged, personalityToolWhitelist, {
-    agentId,
-    personalityName,
-  }) as ReadonlyArray<CustomToolSpec>;
-  if (customTools.length === 0 && personalityToolWhitelist === undefined) return builtins;
-  return { customTools, ...builtins };
+  return { customTools: merged, ...builtins };
 }

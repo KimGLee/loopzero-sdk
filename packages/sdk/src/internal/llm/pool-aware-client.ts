@@ -38,6 +38,8 @@ import type { LlmClient, LlmEvent, LlmFinish, LlmRequest } from "./types.js";
  */
 export interface PoolResilienceOptions {
   breaker?: CircuitBreaker;
+  /** What the breaker counts failures for. Default: the provider of the pool. */
+  breakerKey?: string;
   backoffBaseMs?: number;
   rng?: () => number;
   /**
@@ -83,6 +85,7 @@ export class PoolAwareLlmClient implements LlmClient {
   ) {
     this.name = `pool-aware:${pool.provider}`;
     this.breaker = resilience.breaker ?? new CircuitBreaker();
+    this.breakerKey = resilience.breakerKey ?? pool.provider;
     this.backoffBaseMs = resilience.backoffBaseMs;
     this.rng = resilience.rng;
     this.onRateLimit = resilience.onRateLimit;
@@ -92,6 +95,7 @@ export class PoolAwareLlmClient implements LlmClient {
 
   /** M2 #60 — provider-level circuit breaker (consecutive-failure). */
   private readonly breaker: CircuitBreaker;
+  private readonly breakerKey: string;
   private readonly backoffBaseMs: number | undefined;
   private readonly rng: (() => number) | undefined;
 
@@ -102,7 +106,7 @@ export class PoolAwareLlmClient implements LlmClient {
   ): AsyncGenerator<LlmEvent, LlmFinish, void> {
     // M2 #60 — fail fast while the provider circuit is open, instead of
     // re-running the whole select→retry→rotate dance against a down provider.
-    if (this.breaker.shouldSkip(this.pool.provider)) {
+    if (this.breaker.shouldSkip(this.breakerKey)) {
       throw new NetworkError(`${this.pool.provider} circuit open — failing fast`, {
         code: "circuit_open",
       });
@@ -131,7 +135,7 @@ export class PoolAwareLlmClient implements LlmClient {
         }
         if (entry === null) {
           // M2 #60 — a whole-attempt terminal failure trips the breaker.
-          this.breaker.recordTimeout(this.pool.provider);
+          this.breaker.recordTimeout(this.breakerKey);
           throw new CredentialPoolExhaustedError(
             `All ${this.pool.provider} credentials exhausted; next retry available at ${
               this.nextRetryHint() ?? "unknown"
@@ -150,7 +154,7 @@ export class PoolAwareLlmClient implements LlmClient {
       if (attempt.kind === "ok") {
         // Stream started — rotation is no longer possible. A healthy start
         // closes the circuit breaker (M2 #60).
-        this.breaker.recordSuccess(this.pool.provider);
+        this.breaker.recordSuccess(this.breakerKey);
         return yield* relayStream(attempt.generator, attempt.firstResult);
       }
 
@@ -200,7 +204,7 @@ export class PoolAwareLlmClient implements LlmClient {
         continue;
       }
       // decision === "propagate" — a whole-attempt terminal failure (M2 #60).
-      this.breaker.recordTimeout(this.pool.provider);
+      this.breaker.recordTimeout(this.breakerKey);
       throw attempt.error;
     }
   }

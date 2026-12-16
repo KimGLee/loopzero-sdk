@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { ConfigurationError } from "../../errors.js";
 import { redactSecrets } from "../security/index.js";
+import type { EmbeddingRuntime } from "./embedding-adapter.js";
 import { defaultIndexPath, openMemoryDb } from "./index-db.js";
 import { LanceIndex, lanceStoragePath } from "./lance-index.js";
 import { type MemoryRoot, resolveMemoryRoot } from "./storage/memory-root.js";
@@ -24,6 +25,11 @@ export interface MigrateOptions {
   directory?: string;
   dryRun?: boolean;
   batchSize?: number;
+  /**
+   * The embedding the Lance index will be opened with. Lance stores its vectors, so it is required
+   * when there is anything to migrate (`ConfigurationError` `lance_requires_embedding`).
+   */
+  embedding?: EmbeddingRuntime;
   /** Inject for tests; defaults to console.log. */
   logger?: (msg: string) => void;
 }
@@ -81,19 +87,16 @@ export async function readAllSqliteFacts(root: MemoryRoot): Promise<SqliteFactRo
   if (!existsSync(dbPath)) return [];
   const db = await openMemoryDb({ filePath: dbPath });
   try {
-    // SQLite schema: chunks table holds the facts. Schema may vary; we
-    // probe column existence and fall back to safe defaults.
-    const stmt = db.prepare("SELECT id, path, source, start_line, end_line, text FROM chunks");
-    const rows = stmt.all() as Array<{
-      id: string;
-      path: string;
-      source: "memory" | "sessions" | "wiki";
-      start_line: number;
-      end_line: number;
-      text: string;
-    }>;
-    return rows.map((r) => ({
-      ...r,
+    const rows = db
+      .prepare(
+        `SELECT f.rel_path AS path, f.source, c.start_line, c.end_line, c.text
+         FROM chunks c JOIN files f ON f.id = c.file_id ORDER BY c.id`,
+      )
+      .all() as Array<Omit<SqliteFactRow, "id">>;
+    // Lance has no column for the place of a chunk, and gives the id back as the citation of a hit.
+    return rows.map((row) => ({
+      ...row,
+      id: `${row.path}:${row.start_line}-${row.end_line}`,
       namespace: "default",
       scope: "agent",
       user_id: "default",
@@ -180,7 +183,7 @@ export async function migrateSqliteToLance(opts: MigrateOptions): Promise<Migrat
     rmSync(newPath, { recursive: true, force: true });
   }
 
-  log(`Reading SQLite facts from ${cwd}/.loopzero/memory/index.sqlite ...`);
+  log(`Reading SQLite facts from ${defaultIndexPath(memoryRoot)} ...`);
   const sqliteFacts = await readAllSqliteFacts(memoryRoot);
   log(`SQLite has ${sqliteFacts.length} facts.`);
   if (sqliteFacts.length === 0) {
@@ -194,35 +197,19 @@ export async function migrateSqliteToLance(opts: MigrateOptions): Promise<Migrat
     };
   }
 
-  // Reuse the embedding runtime configured in the workspace? For v1.2 we
-  // require the caller to pass embedding explicitly via env. The migration
-  // path is documented as: "set OPENAI_API_KEY (or similar) before running."
-  // Here we ship a placeholder embedder that uses a deterministic
-  // content-hash — sufficient for migration validation; consumers should
-  // re-embed on first real query after migration if needed.
-  const placeholderEmbedding = {
-    id: "migration-placeholder",
-    model: "deterministic-hash",
-    dimension: 8,
-    embed: async (texts: ReadonlyArray<string>) => {
-      // Simple deterministic hash → 8-dim vector (migration validation only).
-      return texts.map((t) => {
-        const arr = new Array(8).fill(0);
-        for (let i = 0; i < t.length; i += 1) {
-          arr[i % 8] += t.charCodeAt(i);
-        }
-        return arr.map((x) => x / 1000);
-      });
-    },
-    stats: () => ({ cacheHits: 0, cacheMisses: 0, httpCalls: 0, retries: 0 }),
-  };
+  if (opts.embedding === undefined) {
+    throw new ConfigurationError(
+      "migrateSqliteToLance: pass the `embedding` the Lance index will be opened with; its vectors are written during the migration.",
+      { code: "lance_requires_embedding" },
+    );
+  }
 
   mkdirSync(newPath, { recursive: true });
   log(`Writing Lance index to ${newPath} ...`);
 
   const lance = await LanceIndex.open({
     cwd,
-    embedding: placeholderEmbedding,
+    embedding: opts.embedding,
     storagePath: newPath,
   });
 

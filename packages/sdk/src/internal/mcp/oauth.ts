@@ -10,7 +10,7 @@ import { createInterface } from "node:readline/promises";
 
 import { ConfigurationError } from "../../errors.js";
 import type { McpOAuthConfig } from "../../types/mcp.js";
-import { diag } from "../diagnostics.js";
+import { diag, hasDiagnosticsSink } from "../diagnostics.js";
 import { type OAuthTokens, setTokens } from "./token-storage.js";
 
 /**
@@ -94,8 +94,8 @@ export async function refreshAccessToken(
 }
 
 /**
- * Run the full PKCE flow. Generates verifier+challenge+state, opens the
- * authorization URL (browser or manual print), waits for the callback
+ * Run the full PKCE flow. Generates verifier+challenge+state, hands the
+ * authorization URL to `oauth.onAuthorizationUrl` or to the diagnostics sink, waits for the callback
  * (localhost or stdin), exchanges code for tokens.
  *
  */
@@ -106,24 +106,14 @@ export async function runPkceFlow(
   scopes: string[] | undefined,
   oauth: McpOAuthConfig,
 ): Promise<OAuthTokens> {
+  assertUrlReachesSomebody(serverName, oauth);
   const verifier = base64url(48);
   const challenge = challengeFor(verifier);
   const state = base64url(16);
   const timeoutMs = oauth.timeoutMs ?? 300_000;
-
-  let redirectUri: string;
-  let codeWaiter: Promise<{ code: string; state: string }>;
-  let cleanup: () => void = () => {};
-
-  if (oauth.redirectMode === "localhost") {
-    const result = await openLocalhostCallback(state, timeoutMs);
-    redirectUri = result.redirectUri;
-    codeWaiter = result.waitFor;
-    cleanup = result.close;
-  } else {
-    redirectUri = "urn:ietf:wg:oauth:2.0:oob";
-    codeWaiter = readCodeFromStdin(state, timeoutMs);
-  }
+  const callback =
+    oauth.redirectMode === "localhost" ? await openLocalhostCallback(state, timeoutMs) : undefined;
+  const redirectUri = callback?.redirectUri ?? "urn:ietf:wg:oauth:2.0:oob";
 
   try {
     const authUrl = new URL(endpoint(oauth, "authorizationEndpoint"));
@@ -138,12 +128,9 @@ export async function runPkceFlow(
     authUrl.searchParams.set("state", state);
     if (oauth.resource !== undefined) authUrl.searchParams.set("resource", oauth.resource);
 
-    diag(
-      `\n[loopzero-sdk] OAuth required for MCP server "${serverName}".\n` +
-        `Open this URL to authenticate:\n  ${authUrl.toString()}\n\n`,
-    );
-
-    const { code, state: returnedState } = await codeWaiter;
+    await showAuthorizationUrl(serverName, oauth, authUrl.href);
+    const { code, state: returnedState } = await (callback?.waitFor ??
+      readCodeFromStdin(authUrl.href, state, timeoutMs));
     // EC-2 MUST FIX: validate state.
     if (returnedState !== state) {
       throw new ConfigurationError(
@@ -183,8 +170,30 @@ export async function runPkceFlow(
       ...(data.scope !== undefined ? { scope: data.scope } : {}),
     };
   } finally {
-    cleanup();
+    callback?.close();
   }
+}
+
+/** Waiting for a sign-in nobody was asked for ends in a timeout, minutes later. */
+function assertUrlReachesSomebody(serverName: string, oauth: McpOAuthConfig): void {
+  if (oauth.redirectMode !== "localhost") return;
+  if (oauth.onAuthorizationUrl !== undefined || hasDiagnosticsSink()) return;
+  throw new ConfigurationError(
+    `MCP server "${serverName}" needs an OAuth sign-in and nothing shows its URL: pass auth.oauth.onAuthorizationUrl, or install a sink with setDiagnosticsSink`,
+    { code: "oauth_url_not_shown" },
+  );
+}
+
+async function showAuthorizationUrl(
+  serverName: string,
+  oauth: McpOAuthConfig,
+  url: string,
+): Promise<void> {
+  if (oauth.onAuthorizationUrl !== undefined) return oauth.onAuthorizationUrl(url);
+  diag(
+    `\n[loopzero-sdk] OAuth required for MCP server "${serverName}".\n` +
+      `Open this URL to authenticate:\n  ${url}\n\n`,
+  );
 }
 
 /**
@@ -262,12 +271,15 @@ async function openLocalhostCallback(
  * @internal
  */
 async function readCodeFromStdin(
+  authUrl: string,
   expectedState: string,
   timeoutMs: number,
 ): Promise<{ code: string; state: string }> {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   const promise = new Promise<{ code: string; state: string }>((resolve, reject) => {
-    rl.question("Paste the full callback URL (or just the code): ")
+    rl.question(
+      `Open this URL to authenticate:\n  ${authUrl}\nPaste the full callback URL (or just the code): `,
+    )
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: stdin reader handles 2 input formats (full URL vs raw code) inline; splitting fragments the manual-mode UX.
       .then((answer) => {
         rl.close();

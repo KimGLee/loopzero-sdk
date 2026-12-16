@@ -171,6 +171,20 @@ describe("EC-2 (v1.1) — validateReturnTo same-origin", () => {
     expect(validateReturnTo("//evil.com/path", base)).toBe("/");
   });
 
+  it.each([
+    "https://myapp.com//evil.com",
+    "https://myapp.com/..//evil.com",
+    "/\\evil.com",
+    "/\t/evil.com",
+    "/\n/evil.com",
+  ])("falls back for %j, which a browser takes to another origin", (value) => {
+    expect(validateReturnTo(value, base)).toBe("/");
+  });
+
+  it("keeps a path that only looks like one", () => {
+    expect(validateReturnTo("/a//b?next=//c", base)).toBe("/a//b?next=//c");
+  });
+
   it("rejects cross-origin absolute URLs", () => {
     expect(validateReturnTo("https://evil.com/path", base)).toBe("/");
     expect(validateReturnTo("https://attacker.example/page", base)).toBe("/");

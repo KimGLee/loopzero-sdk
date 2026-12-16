@@ -75,9 +75,12 @@ export function unscheduleJob(jobId: string): boolean {
   return true;
 }
 
-/** Snapshot of the scheduler's running flag and configured workspace. @internal */
-export function getSchedulerState(): { running: boolean; cwd?: string } {
-  const result: { running: boolean; cwd?: string } = { running: state.running };
+/** Snapshot of the scheduler: running flag, jobs with a timer, configured workspace. @internal */
+export function getSchedulerState(): { running: boolean; jobCount: number; cwd?: string } {
+  const result: { running: boolean; jobCount: number; cwd?: string } = {
+    running: state.running,
+    jobCount: state.timers.size,
+  };
   if (state.cwd !== undefined) result.cwd = state.cwd;
   return result;
 }

@@ -199,13 +199,20 @@ function buildLoopInputs(
       agentOptions: options.agentOptions,
       sendOptions: options.sendOptions,
       pluginManager: options.pluginManager,
-      personalityToolWhitelist: options.personalityToolWhitelist,
-      agentId: options.agentId,
-      personalityName: options.personalityName,
       subagents: options.subagents,
       effectiveModel: options.model,
       skillTools: options.skillTools,
     }),
+    ...(options.personalityToolWhitelist !== undefined
+      ? {
+          personalityTools: {
+            allow: options.personalityToolWhitelist,
+            ...(options.personalityName !== undefined
+              ? { personalityName: options.personalityName }
+              : {}),
+          },
+        }
+      : {}),
     ...(options.pluginManager !== undefined ? { pluginManager: options.pluginManager } : {}),
     ...(options.agentOptions.toolSearch !== undefined
       ? { toolSearch: options.agentOptions.toolSearch }

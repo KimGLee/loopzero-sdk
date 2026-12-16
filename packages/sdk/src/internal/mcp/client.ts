@@ -20,6 +20,7 @@ import type { McpClientHooks } from "./elicitation.js";
 import { HttpMcpClient } from "./http-client.js";
 import { type McpProtocolVersion, SUPPORTED_MCP_PROTOCOL_VERSIONS } from "./protocol-version.js";
 import type { McpTool, McpToolCallResult } from "./rpc-helpers.js";
+import { SseMcpClient } from "./sse-client.js";
 import { StdioMcpClient } from "./stdio-client.js";
 import { withToolFilter } from "./tool-filter.js";
 
@@ -32,10 +33,20 @@ export function createMcpClient(
   fetchImpl: typeof fetch = fetch,
   hooks: McpClientHooks = {},
 ): McpClient {
-  const client: McpClient = isStdio(config)
+  const client = isStdio(config)
     ? new StdioMcpClient(name, config, hooks)
-    : new HttpMcpClient(name, config as McpHttpServerConfig, fetchImpl, hooks);
+    : remoteClient(name, config as McpHttpServerConfig, fetchImpl, hooks);
   return withToolFilter(client, name, config.tools);
+}
+
+function remoteClient(
+  name: string,
+  config: McpHttpServerConfig,
+  fetchImpl: typeof fetch,
+  hooks: McpClientHooks,
+): McpClient {
+  const Client = config.type === "sse" ? SseMcpClient : HttpMcpClient;
+  return new Client(name, config, fetchImpl, hooks);
 }
 
 function isStdio(config: McpServerConfig): config is McpStdioServerConfig {

@@ -72,11 +72,12 @@ export interface CreateRealLocalRunOptions {
   /** Memory tools to register with the LLM (Phase 6 of memory-system-peer-project-parity). */
   memoryTools?: ReadonlyArray<MemoryToolSpec>;
   /**
-   * Active personality tool whitelist (T4.1, ADR D167). When defined,
-   * `customTools` are filtered to this subset; missing entries log a
-   * one-shot warn. Undefined = no filter.
+   * Active personality tool whitelist (T4.1, ADR D167). When defined, the run offers only these
+   * tools, whatever their origin; missing entries log a one-shot warn. Undefined = no filter.
    */
   personalityToolWhitelist?: ReadonlyArray<string>;
+  /** Servers of `.loopzero/mcp.json`. One passed in the options wins over one of the same name here. */
+  fileMcpServers?: Record<string, import("../../types/mcp.js").McpServerConfig>;
   /** Active personality slug — used in personality-filter warnings. */
   personalityName?: string;
 }

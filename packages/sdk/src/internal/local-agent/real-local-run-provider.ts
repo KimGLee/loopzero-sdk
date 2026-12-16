@@ -46,6 +46,8 @@ export function keyProviderForModel(
   apiKey: string | undefined,
   modelProvider: string | undefined,
 ): string | undefined {
+  // `Agent.create` asks before any run did, and the profiles read below may not be registered yet.
+  registerBuiltins();
   const inferred = inferProviderFromApiKey(apiKey);
   if (modelProvider === undefined) return inferred;
   const key = apiKey?.trim() ?? "";
