@@ -183,11 +183,20 @@ function loadPackages() {
 }
 
 /** The optional peer dependencies outside this workspace, as `name@range`. */
-// Optional peers whose newest release a sibling peer refuses. `@opentelemetry/sdk-trace-base` 2.x
-// asks for `@opentelemetry/api` below 1.10, and npm picks api 1.10 for `^1.9.0`, so the install
-// fails before a declaration is read. The narrowed range is one both accept. Drop an entry once
-// the sibling accepts the newest release.
-const PEER_RANGE_NARROWED = { "@opentelemetry/api": ">=1.9.0 <1.10.0" };
+// Optional peers whose newest release a sibling peer refuses, so the install fails before a
+// declaration is read. `@opentelemetry/sdk-trace-base` 2.x asks for `@opentelemetry/api` below 1.10,
+// while api 1.10 is the newest and the 0.30x exporters ask for it. The narrowed ranges are the
+// OpenTelemetry line that installs together: api 1.9 with the 0.223 exporters and logs, and resources and metrics 2.x. Drop them
+// once a sdk-trace-base that accepts api 1.10 is out.
+const PEER_RANGE_NARROWED = {
+  "@opentelemetry/api": ">=1.9.0 <1.10.0",
+  "@opentelemetry/exporter-metrics-otlp-http": "^0.223.0",
+  "@opentelemetry/exporter-prometheus": "^0.223.0",
+  "@opentelemetry/exporter-trace-otlp-http": "^0.223.0",
+  "@opentelemetry/resources": "^2.0.0",
+  "@opentelemetry/sdk-logs": "^0.223.0",
+  "@opentelemetry/sdk-metrics": "^2.0.0",
+};
 
 function optionalPeerSpecs(manifests) {
   const ours = new Set(manifests.map((manifest) => manifest.name));
