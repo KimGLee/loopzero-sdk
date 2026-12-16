@@ -12,6 +12,7 @@
  */
 
 import { boundFetch } from "../internal/runtime-fetch.js";
+import { isFinalHttpRefusal, SseHttpError } from "./internal/sse-http-error.js";
 import { parseSseW3C } from "./internal/sse-parser.js";
 import type { WireFrame } from "./internal/subscription-runtime.js";
 import {
@@ -108,6 +109,8 @@ export async function* subscribe<TInput, TOutput>(
       return;
     } catch (cause) {
       if (opts.signal?.aborted) return;
+      // A 4xx refusal answers the request itself: asking again only repeats it.
+      if (isFinalHttpRefusal(cause)) throw cause;
       if (maxReconnects === 0 || attempt >= maxReconnects) {
         if (cause instanceof SubscriptionError) throw cause;
         throw new SubscriptionDisconnectError(
@@ -143,8 +146,9 @@ async function* openSse<T>(
     },
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
-  if (!res.ok || res.body === null) {
-    throw new SubscriptionError(`SSE subscribe failed: HTTP ${res.status} ${res.statusText}`, {
+  if (!res.ok) throw new SseHttpError(res.status, res.statusText);
+  if (res.body === null) {
+    throw new SubscriptionError(`SSE subscribe failed: HTTP ${res.status} with no body`, {
       code: "sse_http_error",
     });
   }
