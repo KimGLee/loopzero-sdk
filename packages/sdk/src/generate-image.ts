@@ -5,6 +5,9 @@
  * `route: "chatgpt"` goes through the ChatGPT subscription login instead of an API key.
  */
 
+import { AuthenticationError, NetworkError } from "./errors.js";
+import { mapOpenAICompatibleError } from "./internal/error-mappers/openai-compatible.js";
+import { readErrorResponseBody } from "./internal/http.js";
 import { boundFetch } from "./internal/runtime-fetch.js";
 import { trimTrailingSlashes } from "./internal/trim-trailing-slashes.js";
 /** Options for {@link generateImage}. @public */
@@ -69,11 +72,27 @@ function imageFromSse(sse: string): string | undefined {
   return undefined;
 }
 
-/** Throws the provider-error `Error` for a non-2xx response. */
-async function assertOk(res: Response): Promise<void> {
+/**
+ * Throws the SDK error for a non-2xx response: `AuthenticationError` for 401 and 403,
+ * `RateLimitError` (with `metadata.retryAfter`) for 429, and the rest of the OpenAI-compatible
+ * ladder for other statuses.
+ */
+async function assertOk(res: Response, endpoint: string): Promise<void> {
   if (res.ok) return;
-  const text = await res.text().catch(() => "");
-  throw new Error(`generateImage: provider returned ${res.status} ${text.slice(0, 300)}`);
+  throw mapOpenAICompatibleError({
+    providerId: "openai",
+    status: res.status,
+    body: await readErrorResponseBody(res),
+    headers: res.headers,
+    endpoint,
+  });
+}
+
+function noImageData(endpoint: string): NetworkError {
+  return new NetworkError("generateImage: provider returned no image data", {
+    code: "image_no_data",
+    metadata: { provider: "openai", endpoint, code: "invalid_request" },
+  });
 }
 
 async function generateViaChatGpt(opts: GenerateImageOptions): Promise<string> {
@@ -95,15 +114,17 @@ async function generateViaChatGpt(opts: GenerateImageOptions): Promise<string> {
     }),
     signal: opts.signal,
   });
-  await assertOk(res);
+  await assertOk(res, "/responses");
   const b64 = imageFromSse(await res.text());
-  if (b64 === undefined) throw new Error("generateImage: provider returned no image data");
+  if (b64 === undefined) throw noImageData("/responses");
   return b64;
 }
 
 /**
- * Generate one image. Rejects with an `Error` on a missing key, a non-2xx status or a response
- * without `data[0].b64_json`.
+ * Generate one image. Every rejection is a `LoopZeroAgentError`: `AuthenticationError` with code
+ * `image_missing_api_key` when no key is set, the provider-mapped error for a non-2xx status
+ * (`RateLimitError` for 429), and `NetworkError` with code `image_no_data` for a response without
+ * `data[0].b64_json`.
  *
  * @public
  */
@@ -113,7 +134,11 @@ export async function generateImage(opts: GenerateImageOptions): Promise<Generat
     return { image, mimeType: sniffMime(image) };
   }
   const apiKey = opts.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error("generateImage: no API key (pass apiKey or set OPENAI_API_KEY)");
+  if (!apiKey) {
+    throw new AuthenticationError("generateImage: no API key (pass apiKey or set OPENAI_API_KEY)", {
+      code: "image_missing_api_key",
+    });
+  }
   const base = trimTrailingSlashes(opts.baseUrl ?? "https://api.openai.com/v1");
   const body: Record<string, unknown> = {
     model: opts.model ?? "gpt-image-1",
@@ -127,12 +152,10 @@ export async function generateImage(opts: GenerateImageOptions): Promise<Generat
     body: JSON.stringify(body),
     signal: opts.signal,
   });
-  await assertOk(res);
+  await assertOk(res, "/images/generations");
   const json = (await res.json()) as { data?: Array<{ b64_json?: string }> };
   const b64 = json.data?.[0]?.b64_json;
-  if (typeof b64 !== "string" || b64.length === 0) {
-    throw new Error("generateImage: provider returned no image data");
-  }
+  if (typeof b64 !== "string" || b64.length === 0) throw noImageData("/images/generations");
   const image = new Uint8Array(Buffer.from(b64, "base64"));
   return { image, mimeType: sniffMime(image) };
 }

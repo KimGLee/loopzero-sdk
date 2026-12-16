@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AuthenticationError, LoopZeroAgentError, RateLimitError } from "../src/errors.js";
 import { generateImage } from "../src/generate-image.js";
 
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64");
@@ -29,6 +30,39 @@ describe("generateImage", () => {
     delete process.env.OPENAI_API_KEY;
     await expect(generateImage({ prompt: "x" })).rejects.toThrow(/API key/);
     if (saved) process.env.OPENAI_API_KEY = saved;
+  });
+  it("rejects a 429 with a retryable RateLimitError that carries retry-after", async () => {
+    const limited = (async () =>
+      new Response("slow down", {
+        status: 429,
+        headers: { "retry-after": "7" },
+      })) as unknown as typeof fetch;
+    const failure = await generateImage({ prompt: "x", apiKey: "k", fetch: limited }).catch(
+      (e: unknown) => e,
+    );
+    expect(failure).toBeInstanceOf(RateLimitError);
+    expect((failure as RateLimitError).isRetryable).toBe(true);
+    expect((failure as RateLimitError).metadata?.retryAfter).toBe(7);
+  });
+  it("rejects a missing API key with an AuthenticationError", async () => {
+    const saved = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const failure = await generateImage({ prompt: "x" }).catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(AuthenticationError);
+      expect((failure as AuthenticationError).code).toBe("image_missing_api_key");
+    } finally {
+      if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
+    }
+  });
+  it("rejects a response without image data with an SDK error", async () => {
+    const failure = await generateImage({
+      prompt: "x",
+      apiKey: "k",
+      fetch: ok({ data: [] }),
+    }).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(LoopZeroAgentError);
+    expect((failure as LoopZeroAgentError).code).toBe("image_no_data");
   });
   it("labels non-image bytes as octet-stream so the tool can refuse them", async () => {
     const junk = Buffer.from("hello").toString("base64");
