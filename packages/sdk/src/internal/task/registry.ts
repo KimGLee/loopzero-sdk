@@ -28,7 +28,6 @@ import { randomUUID } from "node:crypto";
 
 import { ConfigurationError, InvalidTaskIdError } from "../../errors.js";
 import type {
-  TaskCancelResult,
   TaskEvent,
   TaskFilter,
   TaskHandle,
@@ -39,12 +38,13 @@ import type {
 import { type AsyncSemaphore, createSemaphore } from "../concurrency/async-semaphore.js";
 import { diag } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
+import { buildCancel } from "./cancel.js";
 import { RingBuffer } from "./ring-buffer.js";
 import { getTaskStoreFor, InMemoryTaskStore, type TaskStore } from "./store.js";
 import { buildSubscribe } from "./subscribe.js";
 import { isValidTaskId } from "./task-id.js";
 import { taskEventToRunEvent } from "./task-run-event-bridge.js";
-import { startTaskCancelSpan, startTaskSubmitSpan, startTaskTransitionSpan } from "./telemetry.js";
+import { startTaskSubmitSpan, startTaskTransitionSpan } from "./telemetry.js";
 
 const DEFAULT_CONCURRENCY = 8;
 const DEFAULT_RETENTION_MS = 60 * 60 * 1000;
@@ -458,75 +458,13 @@ export async function get(id: string): Promise<TaskHandle | undefined> {
   return state.store.get(id);
 }
 
-export async function cancel(id: string, reason?: string): Promise<TaskCancelResult> {
-  if (!isValidTaskId(id, true)) return { cancelled: false, alreadyTerminal: false };
-  const handle = await state.store.get(id);
-  if (handle === undefined) return { cancelled: false, alreadyTerminal: false };
-  if (handle.state === "finished" || handle.state === "error" || handle.state === "cancelled") {
-    return { cancelled: false, alreadyTerminal: true };
-  }
-  const span = startTaskCancelSpan({
-    taskId: id,
-    ...(reason !== undefined ? { reason } : {}),
-    via: "api",
-  });
-  try {
-    return await cancelInternal(id, handle.state, reason);
-  } finally {
-    span.end();
-  }
-}
-
-async function cancelInternal(
-  id: string,
-  currentState: TaskState,
-  reason?: string,
-): Promise<TaskCancelResult> {
-  if (currentState === "queued") {
-    // Taken over before the first await, so the submit waiting for a slot sees it (cancelTookOver)
-    // and never starts the work.
-    const aborter = state.aborters.get(id);
-    state.aborters.delete(id);
-    aborter?.abort(reason ?? "cancelled");
-    const cancelledAt = Date.now();
-    await transition(id, "cancelled", {
-      cancelledAt,
-      ...(reason !== undefined ? { cancelReason: reason } : {}),
-    });
-    emitToSubscribers(id, {
-      type: "cancelled",
-      taskId: id,
-      cancelledAt,
-      ...(reason !== undefined ? { reason } : {}),
-    });
-    return { cancelled: true, alreadyTerminal: false };
-  }
-  // running: trigger AbortController; runWorkAndFinalize handles the transition.
-  const aborter = state.aborters.get(id);
-  if (aborter !== undefined) {
-    aborter.abort(reason ?? "cancelled");
-    return { cancelled: true, alreadyTerminal: false };
-  }
-  return requestCancelFromOwner(id, reason);
-}
-
-/**
- * A running task with no controller here belongs to another process sharing the store. Write the
- * same `cancelRequested` flag `loopzero-sdk tasks cancel` writes; the owner honors it at its next
- * checkpoint (EC-7). `cancelled: false` when the store could not take the request.
- */
-async function requestCancelFromOwner(id: string, reason?: string): Promise<TaskCancelResult> {
-  const updated = await safeUpdate(id, (h) =>
-    h.state === "running"
-      ? { ...h, cancelRequested: true, ...(reason !== undefined ? { cancelReason: reason } : {}) }
-      : h,
-  );
-  if (updated === undefined) return { cancelled: false, alreadyTerminal: false };
-  if (updated.state !== "running") {
-    return { cancelled: false, alreadyTerminal: updated.state !== "queued" };
-  }
-  return { cancelled: true, alreadyTerminal: false };
-}
+export const cancel = buildCancel({
+  get: (id) => state.store.get(id),
+  aborters: () => state.aborters,
+  transition: (id, next, patch) => transition(id, next, patch),
+  update: (id, mutate) => safeUpdate(id, mutate),
+  emit: (id, event) => emitToSubscribers(id, event),
+});
 
 export const subscribe = buildSubscribe({
   getBuffer: (id) => state.buffers.get(id),
