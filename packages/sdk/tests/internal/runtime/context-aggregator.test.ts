@@ -58,22 +58,6 @@ describe("applyAggregateCap (T4.1)", () => {
     expect(r.kept[0]?.truncated).toBe(true);
   });
 
-  it("telemetry emitted on drop", () => {
-    const events: Array<{ k: string; attrs: unknown }> = [];
-    (globalThis as Record<string, unknown>).__loopzero_tracer = {
-      inc: (k: string, attrs: unknown) => events.push({ k, attrs }),
-    };
-    try {
-      applyAggregateCap(
-        [src("a", "/a", "x".repeat(100), 10), src("b", "/b", "y".repeat(100), 20)],
-        50,
-      );
-      expect(events.some((e) => e.k === "context_files_total_truncated")).toBe(true);
-    } finally {
-      delete (globalThis as Record<string, unknown>).__loopzero_tracer;
-    }
-  });
-
   // EC-J: tie-break stability
   it("EC-J: same-priority sort tie-break by path lex deterministic", () => {
     // Build same-priority sources in non-lex order.

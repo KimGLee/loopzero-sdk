@@ -131,17 +131,4 @@ describe("loadPlainMarkdown (T1.2)", () => {
     expect(loaded?.truncated).toBe(true); // truncation fires fine
     // No throw / no error from missing tracer.
   });
-
-  // Telemetry counter when enabled
-  it("emits telemetry counter on truncation when tracer installed", async () => {
-    const inc = vi.fn();
-    (globalThis as Record<string, unknown>).__loopzero_tracer = { inc };
-    const p = join(tmp, "huge.md");
-    await writeFile(p, "x".repeat(100_000));
-    await loadPlainMarkdown(p, { maxBytesPerFile: 100 });
-    expect(inc).toHaveBeenCalledWith(
-      "context_files_truncated",
-      expect.objectContaining({ file: p }),
-    );
-  });
 });

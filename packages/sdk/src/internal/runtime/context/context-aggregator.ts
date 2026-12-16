@@ -12,6 +12,7 @@
  * Internal module, not part of the public API.
  */
 
+import { addCounter } from "../../telemetry/tracer-loader.js";
 import { truncateWithMarker } from "./context-loaders.js";
 
 /** Default aggregate cap (120k chars across all context files). D155. */
@@ -74,13 +75,5 @@ export function applyAggregateCap(
 }
 
 function emitTotalDropCounter(droppedSources: string[]): void {
-  const tracer = (
-    globalThis as { __loopzero_tracer?: { inc?: (k: string, attrs: unknown) => void } }
-  ).__loopzero_tracer;
-  if (tracer?.inc === undefined) return;
-  try {
-    tracer.inc("context_files_total_truncated", { dropped: droppedSources });
-  } catch {
-    // Telemetry must never break.
-  }
+  addCounter("context_files_total_truncated", droppedSources.length, { dropped: droppedSources });
 }

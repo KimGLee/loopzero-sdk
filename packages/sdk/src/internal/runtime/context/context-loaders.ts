@@ -10,6 +10,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { addCounter } from "../../telemetry/tracer-loader.js";
 
 const HEAD_RATIO = 0.7;
 const TAIL_RATIO = 0.2;
@@ -112,15 +113,5 @@ export async function loadPlainMarkdown(
  * @internal
  */
 function emitTruncationCounter(source: string): void {
-  // Lazy resolution via globalThis avoids static import of telemetry/tracer.
-  // Tests can spy via the same path; production users without OTel see no-op.
-  const tracer = (
-    globalThis as { __loopzero_tracer?: { inc?: (k: string, attrs: unknown) => void } }
-  ).__loopzero_tracer;
-  if (tracer?.inc === undefined) return;
-  try {
-    tracer.inc("context_files_truncated", { file: source });
-  } catch {
-    // Telemetry must never break the loader.
-  }
+  addCounter("context_files_truncated", 1, { file: source });
 }

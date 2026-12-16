@@ -144,7 +144,7 @@ async function runOneStep<T>(args: {
             ctx: args.ctx,
             options: args.options,
             prevStepResults: args.stepResults,
-            dispatch: dispatchStep,
+            dispatch: dispatchNestedStep,
           });
   } catch (err) {
     if (err instanceof WorkflowSuspendedSentinel) {
@@ -526,6 +526,30 @@ export async function executeWorkflow<TInput, TOutput>(
 /**
  * Dispatch single step to the right handler. Exhaustive over `step.kind`.
  */
+/**
+ * Runs a step that a composite step (parallel, branch, foreach, dowhile) holds, in its own
+ * `workflow.step.<id>` span. Only the top-level steps had one, so a trace showed nothing of what
+ * ran inside them.
+ */
+async function dispatchNestedStep(
+  step: Step,
+  input: unknown,
+  exec: StepExecution,
+): Promise<StepResult> {
+  const span = startWorkflowStepSpan({ stepId: step.id, kind: step.kind, attempt: 1 });
+  try {
+    const result = await dispatchStep(step, input, { ...exec, dispatch: dispatchNestedStep });
+    span.setAttribute("step.status", result.status);
+    span.setAttribute("step.attempts", result.attempts);
+    return result;
+  } catch (err) {
+    span.setAttribute("step.status", "failed");
+    throw err;
+  } finally {
+    span.end();
+  }
+}
+
 export async function dispatchStep(
   step: Step,
   input: unknown,

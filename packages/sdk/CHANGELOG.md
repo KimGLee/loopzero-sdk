@@ -370,6 +370,8 @@
 
 ### Fixed
 
+- Steps inside `parallel`, `branch`, `foreach` and `dowhile` get their own `workflow.step.<id>` span with status and attempts. Only top-level steps had one ([#81](https://github.com/getloopscale/loopzero-sdk/issues/81)).
+- The `context_files_truncated` and `context_files_total_truncated` counters are recorded on the global OpenTelemetry meter. They went to a hook nothing installed, so they never reached a meter ([#88](https://github.com/getloopscale/loopzero-sdk/issues/88)).
 - The `AgentRunError` that `Agent.prompt` throws with `throwOnError` carries the provider's metadata, so `provider`, `requestId`, `retryAfterMs` and `providerError` are set. `ErrorMetadata` gains `requestId`, read from the `x-request-id` or `request-id` header. All four were undefined ([#95](https://github.com/getloopscale/loopzero-sdk/issues/95)).
 - Memory with embeddings works on the built-in `node:sqlite` driver: the database opens with extension loading allowed, so `sqlite-vec` loads and `memory_search` and `memory_get` are registered. Without `better-sqlite3`, both tools were silently left out ([#72](https://github.com/getloopscale/loopzero-sdk/issues/72)).
 - `Agent.create` accepts a provider plugin with `authType: "none"` without a caller key. The key check ran before the plugin's profile was registered and refused it with `missing_api_key` ([#83](https://github.com/getloopscale/loopzero-sdk/issues/83)).
