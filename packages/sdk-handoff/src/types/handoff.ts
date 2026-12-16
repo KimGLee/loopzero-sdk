@@ -70,7 +70,9 @@ export class HandoffLoopError extends Error {
  * Thrown when the same `sender -> receiver` pair fires twice inside one dispatch — the ping-pong
  * guard, and the loop protection that actually fires in practice.
  *
- * A -> B -> A is allowed by this check (different pairs); a repeated A -> B is not. *
+ * Also thrown when a transfer goes back to an agent still waiting in the chain (A -> B -> A). That
+ * agent is running the send that started the chain, and an agent runs one send at a time, so the
+ * transfer could never start; `waitingChain` then holds the chain it was refused in. *
  * WHERE YOU SEE IT: only when you drive a handoff yourself, via `handoffTo(...)`. In the
  * tool-based wirings (`Handoff.asPlugin` / `Agent.create({ handoffs })`) the handler catches every
  * error and hands the MODEL a `{"ok":false,"error":"<name>","message":"…"}` tool result, so this
@@ -80,13 +82,24 @@ export class HandoffPairLoopError extends Error {
   override readonly name = "HandoffPairLoopError";
   readonly senderAgentId: string;
   readonly receiverAgentId: string;
-  constructor(senderAgentId: string, receiverAgentId: string) {
+  /** The chain the transfer was refused in, when the receiver was still waiting in it. */
+  readonly waitingChain?: ReadonlyArray<string>;
+  constructor(
+    senderAgentId: string,
+    receiverAgentId: string,
+    waitingChain?: ReadonlyArray<string>,
+  ) {
     super(
-      `Handoff loop: ${senderAgentId} -> ${receiverAgentId} already invoked in this send() call. ` +
-        `Likely a ping-pong loop; revisit your handoff conditions.`,
+      waitingChain === undefined
+        ? `Handoff loop: ${senderAgentId} -> ${receiverAgentId} already invoked in this send() call. ` +
+            `Likely a ping-pong loop; revisit your handoff conditions.`
+        : `Handoff loop: ${senderAgentId} -> ${receiverAgentId} goes back to an agent still waiting ` +
+            `in this chain (${waitingChain.join(" -> ")}), which runs one send at a time. ` +
+            `Answer here or transfer to an agent outside the chain.`,
     );
     this.senderAgentId = senderAgentId;
     this.receiverAgentId = receiverAgentId;
+    if (waitingChain !== undefined) this.waitingChain = waitingChain;
   }
 }
 

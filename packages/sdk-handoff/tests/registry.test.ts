@@ -51,10 +51,16 @@ describe("handoff chain state", () => {
     expect(() => recordHop(s, "a", "b")).toThrow(HandoffPairLoopError);
   });
 
-  it("D221 — different pairs (A->B, B->A) BOTH allowed (reverse is a different pair)", () => {
+  it("a transfer back to an agent still waiting in the chain throws HandoffPairLoopError", () => {
     const s = createChainState("a", 5);
-    recordHop(s, "a", "b"); // a -> b
-    expect(() => recordHop(s, "b", "a")).not.toThrow(); // b -> a is a fresh pair
+    recordHop(s, "a", "b");
+    expect(() => recordHop(s, "b", "a")).toThrow(HandoffPairLoopError);
+  });
+
+  it("a transfer to an agent outside the chain is a fresh hop", () => {
+    const s = createChainState("a", 5);
+    recordHop(s, "a", "b");
+    expect(() => recordHop(s, "b", "c")).not.toThrow();
   });
 
   it("maxDepth 0 rejects ANY handoff hop", () => {

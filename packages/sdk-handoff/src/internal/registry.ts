@@ -50,6 +50,11 @@ export function recordHop(
   if (state.seenPairs.has(pairKey)) {
     throw new HandoffPairLoopError(senderAgentId, receiverAgentId);
   }
+  // Every agent in the chain is still running the send that started this transfer, and an agent
+  // runs one send at a time, so a transfer back to one of them would wait for itself forever.
+  if (state.chain.includes(receiverAgentId)) {
+    throw new HandoffPairLoopError(senderAgentId, receiverAgentId, [...state.chain]);
+  }
   state.seenPairs.add(pairKey);
   state.chain.push(receiverAgentId);
   // chain.length = nodes; depth = hops = chain.length - 1.

@@ -224,7 +224,7 @@ export interface AsPluginOptions {
    *
    * A transfer the receiver makes continues the chain of the one that started it, and the smallest
    * limit in the chain applies. The pair guard stops the same sender from reaching the same receiver
-   * twice in one chain.
+   * twice in one chain, and a transfer back to an agent still waiting in the chain.
    */
   readonly maxHandoffDepth?: number;
 }

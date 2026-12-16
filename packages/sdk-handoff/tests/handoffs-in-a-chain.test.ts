@@ -28,8 +28,11 @@ describe("transfers made by the receiver of a transfer", () => {
       return hops > 12 ? Promise.resolve("never stopped") : call(tool(from, to, 5));
     };
 
-    await expect(bounce("a", b)).rejects.toMatchObject({ name: "HandoffPairLoopError" });
-    expect(hops).toBe(3);
+    await expect(bounce("a", b)).rejects.toMatchObject({
+      name: "HandoffPairLoopError",
+      waitingChain: ["a", "b"],
+    });
+    expect(hops).toBe(2);
   });
 
   it("stop at the smallest depth limit of the chain, also through handoffTo", async () => {
