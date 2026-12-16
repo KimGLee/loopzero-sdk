@@ -18,6 +18,7 @@ import {
   submit,
   subscribe,
 } from "../../../src/internal/task/registry.js";
+import { InMemoryTaskStore } from "../../../src/internal/task/store.js";
 import type { TaskEvent, TaskState } from "../../../src/types/task.js";
 import { pollUntil } from "../../helpers/poll-until.js";
 
@@ -149,6 +150,90 @@ describe("TaskRegistry — cancel", () => {
     await waitForState(handle.id, "cancelled");
     const final = await get(handle.id);
     expect(final?.state).toBe("cancelled");
+  });
+
+  it("never starts a queued task cancelled while it waited for a slot", async () => {
+    configure({ maxConcurrent: 1 });
+    let releaseBlocker: () => void = () => {};
+    const blocker = new Promise<void>((r) => {
+      releaseBlocker = r;
+    });
+    await submit({ kind: "custom", work: () => blocker, id: "blocker" });
+    let ran = false;
+    const pending = submit({
+      kind: "custom",
+      work: () => {
+        ran = true;
+      },
+      id: "waiting",
+    });
+    await waitForState("waiting", "queued");
+
+    expect(await cancel("waiting")).toEqual({ cancelled: true, alreadyTerminal: false });
+    releaseBlocker();
+    await pending;
+    // The slot is serial, so a task submitted now runs only after "waiting" released it.
+    const after = await submit({ kind: "custom", work: () => "after" });
+    await waitForState(after.id, "finished");
+
+    expect(ran).toBe(false);
+    expect((await get("waiting"))?.state).toBe("cancelled");
+    const events: string[] = [];
+    for await (const ev of subscribe("waiting")) events.push(ev.type);
+    expect(events).toEqual(["submitted", "cancelled"]);
+  });
+
+  it("never starts a queued task another process cancelled in the shared store", async () => {
+    const shared = new InMemoryTaskStore();
+    configure({ customStore: shared, maxConcurrent: 1 });
+    let releaseBlocker: () => void = () => {};
+    const blocker = new Promise<void>((r) => {
+      releaseBlocker = r;
+    });
+    await submit({ kind: "custom", work: () => blocker, id: "blocker" });
+    let ran = false;
+    const pending = submit({
+      kind: "custom",
+      work: () => {
+        ran = true;
+      },
+      id: "waiting",
+    });
+    await waitForState("waiting", "queued");
+    const events: string[] = [];
+    const reading = (async () => {
+      for await (const ev of subscribe("waiting")) events.push(ev.type);
+    })();
+
+    // What `loopzero-sdk tasks cancel` does to a queued task from another process.
+    await shared.update("waiting", (h) => ({ ...h, state: "cancelled", cancelledAt: Date.now() }));
+    releaseBlocker();
+    await pending;
+    await reading;
+
+    expect(ran).toBe(false);
+    expect((await get("waiting"))?.state).toBe("cancelled");
+    expect(events).toEqual(["submitted", "cancelled"]);
+  });
+
+  it("asks the owner to stop a running task this process does not own", async () => {
+    const shared = new InMemoryTaskStore();
+    configure({ customStore: shared });
+    // A task another process started: it is in the shared store, with no controller here.
+    await shared.insert({
+      id: "elsewhere",
+      kind: "custom",
+      state: "running",
+      submittedAt: Date.now(),
+      startedAt: Date.now(),
+    });
+
+    const result = await cancel("elsewhere", "operator asked");
+
+    expect(result).toEqual({ cancelled: true, alreadyTerminal: false });
+    const stored = await shared.get("elsewhere");
+    expect(stored?.cancelRequested).toBe(true);
+    expect(stored?.cancelReason).toBe("operator asked");
   });
 
   it("cancel running task propagates via AbortController", async () => {

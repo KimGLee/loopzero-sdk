@@ -10,7 +10,8 @@
  *   - EC-4: pre-aborted signal short-circuits to `cancelled` without
  *     acquiring a semaphore slot.
  *   - EC-7: cross-process cancel via the `cancelRequested` flag on
- *     `TaskHandle`. Registry polls at start + each progress event.
+ *     `TaskHandle`. Registry polls at start + each progress event, and
+ *     `cancel()` writes the flag for a running task another process owns.
  *   - EC-9: store-update failures are caught + logged; the event is
  *     still emitted so subscribers always observe a terminal event.
  *   - EC-10: subscribe iterator implements `return()` for leak-free
@@ -201,11 +202,16 @@ async function shortCircuitAborted(handle: TaskHandle, signal: AbortSignal): Pro
   return cancelled;
 }
 
+/**
+ * Moves the task to `next`. With `onlyFrom`, the stored handle moves only while it is still in that
+ * state, so a cancel written meanwhile, here or by another process, is not overwritten.
+ */
 async function transition<T extends TaskState>(
   taskId: string,
   next: T,
   patch: Partial<TaskHandle>,
-): Promise<void> {
+  onlyFrom?: TaskState,
+): Promise<TaskHandle | undefined> {
   const before = await state.store.get(taskId);
   const span = startTaskTransitionSpan({
     taskId,
@@ -213,10 +219,20 @@ async function transition<T extends TaskState>(
     to: next,
   });
   try {
-    await safeUpdate(taskId, (h) => ({ ...h, state: next, ...patch }));
+    return await safeUpdate(taskId, (h) =>
+      onlyFrom === undefined || h.state === onlyFrom ? { ...h, state: next, ...patch } : h,
+    );
   } finally {
     span.end();
   }
+}
+
+/**
+ * True once `cancel()` has taken a queued task over: it removes the task's controller from the
+ * registry, aborts it, and writes the `cancelled` transition and event itself.
+ */
+function cancelTookOver(taskId: string, aborter: AbortController): boolean {
+  return state.aborters.get(taskId) !== aborter;
 }
 
 interface SubmitInternal<T> {
@@ -257,6 +273,38 @@ function resolveIdInternal(internal: SubmitInternal<unknown>): string {
   return internal.id;
 }
 
+/** Writes the `cancelled` transition and event for an aborted task, unless cancel() already did. */
+async function finalizeAborted(taskId: string, aborter: AbortController): Promise<void> {
+  if (cancelTookOver(taskId, aborter)) return;
+  const cancelledAt = Date.now();
+  await transition(taskId, "cancelled", { cancelledAt });
+  emitToSubscribers(taskId, { type: "cancelled", taskId, cancelledAt });
+}
+
+/**
+ * Moves a task that got its slot to `running` and announces it, or returns false when it was
+ * cancelled while queued (here, in the store by another process, or through its signal).
+ */
+async function startUnlessCancelled(taskId: string, aborter: AbortController): Promise<boolean> {
+  // Check cancelRequested before starting (EC-7).
+  await checkCancelRequestedAt(taskId, aborter);
+  if (cancelTookOver(taskId, aborter)) return false;
+  if (await cancelledInStore(taskId)) return false;
+  if (aborter.signal.aborted) {
+    await finalizeAborted(taskId, aborter);
+    return false;
+  }
+  const startedAt = Date.now();
+  const started = await transition(taskId, "running", { startedAt }, "queued");
+  if (cancelTookOver(taskId, aborter)) return false;
+  if (started !== undefined && started.state !== "running") {
+    await cancelledInStore(taskId);
+    return false;
+  }
+  emitToSubscribers(taskId, { type: "started", taskId, startedAt });
+  return true;
+}
+
 async function runWorkAndFinalize<T>(
   taskId: string,
   aborter: AbortController,
@@ -279,9 +327,7 @@ async function runWorkAndFinalize<T>(
   try {
     const result = await reentryAls.run(true, () => Promise.resolve().then(() => work(ctx)));
     if (aborter.signal.aborted) {
-      const cancelledAt = Date.now();
-      await transition(taskId, "cancelled", { cancelledAt });
-      emitToSubscribers(taskId, { type: "cancelled", taskId, cancelledAt });
+      await finalizeAborted(taskId, aborter);
       return;
     }
     const finishedAt = Date.now();
@@ -289,9 +335,7 @@ async function runWorkAndFinalize<T>(
     emitToSubscribers(taskId, { type: "finished", taskId, finishedAt, result });
   } catch (err) {
     if (aborter.signal.aborted) {
-      const cancelledAt = Date.now();
-      await transition(taskId, "cancelled", { cancelledAt });
-      emitToSubscribers(taskId, { type: "cancelled", taskId, cancelledAt });
+      await finalizeAborted(taskId, aborter);
       return;
     }
     const erroredAt = Date.now();
@@ -314,6 +358,23 @@ async function checkCancelRequestedAt(taskId: string, aborter: AbortController):
   } catch {
     /* ignore — best-effort poll */
   }
+}
+
+/**
+ * True when another process sharing the store (`loopzero-sdk tasks cancel`) cancelled the task
+ * while it waited for a slot, so it must never start. That process only wrote the state, so the
+ * `cancelled` event is announced here for this process's subscribers.
+ */
+async function cancelledInStore(taskId: string): Promise<boolean> {
+  const stored = await state.store.get(taskId);
+  if (stored?.state !== "cancelled") return false;
+  emitToSubscribers(taskId, {
+    type: "cancelled",
+    taskId,
+    cancelledAt: stored.cancelledAt ?? Date.now(),
+    ...(stored.cancelReason !== undefined ? { reason: stored.cancelReason } : {}),
+  });
+  return true;
 }
 
 async function acquireSlot(): Promise<() => void> {
@@ -377,17 +438,7 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
   const release = await acquireSlot();
   void (async () => {
     try {
-      // Check cancelRequested before starting (EC-7).
-      await checkCancelRequestedAt(resolvedId, aborter);
-      if (aborter.signal.aborted) {
-        const cancelledAt = Date.now();
-        await transition(resolvedId, "cancelled", { cancelledAt });
-        emitToSubscribers(resolvedId, { type: "cancelled", taskId: resolvedId, cancelledAt });
-        return;
-      }
-      const startedAt = Date.now();
-      await transition(resolvedId, "running", { startedAt });
-      emitToSubscribers(resolvedId, { type: "started", taskId: resolvedId, startedAt });
+      if (!(await startUnlessCancelled(resolvedId, aborter))) return;
       await runWorkAndFinalize(resolvedId, aborter, internal.work as WorkFn<unknown>);
     } finally {
       release();
@@ -432,20 +483,48 @@ async function cancelInternal(
   reason?: string,
 ): Promise<TaskCancelResult> {
   if (currentState === "queued") {
+    // Taken over before the first await, so the submit waiting for a slot sees it (cancelTookOver)
+    // and never starts the work.
+    const aborter = state.aborters.get(id);
+    state.aborters.delete(id);
+    aborter?.abort(reason ?? "cancelled");
     const cancelledAt = Date.now();
-    await transition(id, "cancelled", { cancelledAt });
+    await transition(id, "cancelled", {
+      cancelledAt,
+      ...(reason !== undefined ? { cancelReason: reason } : {}),
+    });
     emitToSubscribers(id, {
       type: "cancelled",
       taskId: id,
       cancelledAt,
       ...(reason !== undefined ? { reason } : {}),
     });
-    state.aborters.delete(id);
     return { cancelled: true, alreadyTerminal: false };
   }
   // running: trigger AbortController; runWorkAndFinalize handles the transition.
   const aborter = state.aborters.get(id);
-  if (aborter !== undefined) aborter.abort(reason ?? "cancelled");
+  if (aborter !== undefined) {
+    aborter.abort(reason ?? "cancelled");
+    return { cancelled: true, alreadyTerminal: false };
+  }
+  return requestCancelFromOwner(id, reason);
+}
+
+/**
+ * A running task with no controller here belongs to another process sharing the store. Write the
+ * same `cancelRequested` flag `loopzero-sdk tasks cancel` writes; the owner honors it at its next
+ * checkpoint (EC-7). `cancelled: false` when the store could not take the request.
+ */
+async function requestCancelFromOwner(id: string, reason?: string): Promise<TaskCancelResult> {
+  const updated = await safeUpdate(id, (h) =>
+    h.state === "running"
+      ? { ...h, cancelRequested: true, ...(reason !== undefined ? { cancelReason: reason } : {}) }
+      : h,
+  );
+  if (updated === undefined) return { cancelled: false, alreadyTerminal: false };
+  if (updated.state !== "running") {
+    return { cancelled: false, alreadyTerminal: updated.state !== "queued" };
+  }
   return { cancelled: true, alreadyTerminal: false };
 }
 
