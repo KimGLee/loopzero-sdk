@@ -12,6 +12,7 @@ import {
 import type {
   AgentOptions,
   BuiltinToolName,
+  CustomTool,
   LocalOptions,
   MemorySettings,
   ModelSelection,
@@ -176,9 +177,8 @@ async function runReasoningPhase<T extends ZodType>(
  * Algorithm:
  *   1. Convert the consumer's Zod schema to JSON Schema.
  *   2. Build a single synthetic `output` CustomTool whose handler captures
- *      the raw input and short-circuits the agent loop. The handler
- *      THROWS a sentinel so the loop terminates immediately without a
- *      second LLM round-trip.
+ *      the raw input. The tool `endsRun`, so the loop finishes on that call
+ *      without a second LLM round-trip.
  *   3. Create ONE transient agent (per the entire generateObject call,
  *      not per retry — EC-3). Each retry re-sends through the same agent,
  *      driving fresh LLM rounds.
@@ -199,22 +199,17 @@ export async function generateObjectImpl<T extends ZodType>(
   );
   let capturedRaw: unknown;
   let lastUsage = initialUsage;
-  const sentinel = Symbol("generate-object-sentinel");
-  class CaptureSentinel extends Error {
-    readonly [sentinel] = true;
-    constructor(public readonly captured: unknown) {
-      super("generate-object-capture");
-    }
-  }
-
-  const outputTool = makeOutputTool(jsonSchema, (input) => {
-    // EC-D10 (parallel tool use): first capture wins. Subsequent calls
-    // in the same response are ignored.
-    if (capturedRaw === undefined) {
-      capturedRaw = input;
-    }
-    throw new CaptureSentinel(input);
-  });
+  // `endsRun`: the first valid call finishes the run, so no request goes back to the model with its
+  // result. The tool used to throw a sentinel, which the loop reported to the model as a failure.
+  const outputTool: CustomTool = {
+    ...makeOutputTool(jsonSchema, (input) => {
+      // EC-D10 (parallel tool use): first capture wins. Subsequent calls
+      // in the same response are ignored.
+      if (capturedRaw === undefined) capturedRaw = input;
+      return "captured";
+    }),
+    endsRun: true,
+  };
 
   // M21 — when a separate structuring model is set, `model` first reasons in free text (phase 1),
   // and `structuringModel` extracts the object over that text (phase 2). Absent ⇒ single-model flow.

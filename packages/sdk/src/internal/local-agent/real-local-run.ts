@@ -14,7 +14,8 @@ import {
 import { diagFailure } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
 import { FallbackLlmClient } from "../llm/fallback-client.js";
-import { resolveProviderChain } from "../llm/router.js";
+import { parseModelId } from "../llm/model-identifier.js";
+import { resolveNamedProviderChain } from "../llm/router.js";
 import { FixtureRunBase, prepareRunContext } from "../runtime/fixtures/fixture-run-base.js";
 import type { FixtureScript } from "../runtime/fixtures/types.js";
 import { registerRun } from "../runtime/registry/run-registry.js";
@@ -127,7 +128,7 @@ function buildLoopInputs(
   // place that holds both the resolved `ModelSelection` and the router options.
   const modelBaseUrl = options.model?.url;
   const museApproval = options.agentOptions.providers?.muse?.onApproval;
-  const chain = resolveProviderChain({
+  const chain = resolveNamedProviderChain({
     primary,
     ...(museApproval !== undefined ? { muse: { onApproval: museApproval } } : {}),
     ...(modelBaseUrl !== undefined ? { baseUrl: modelBaseUrl } : {}),
@@ -143,7 +144,14 @@ function buildLoopInputs(
       : {}),
   });
   const llm =
-    chain.length === 1 ? (chain[0] as (typeof chain)[number]) : new FallbackLlmClient(chain);
+    chain.length === 1
+      ? (chain[0] as (typeof chain)[number]).client
+      : new FallbackLlmClient(
+          chain.map(({ client }) => client),
+          chain.map(({ provider }) =>
+            modelForProvider(options.model?.id, effectiveModelId, provider),
+          ),
+        );
   return {
     agentId: options.agentId,
     runId,
@@ -529,4 +537,19 @@ function copyProviderReport(
   if (output.usage !== undefined) script.usage = output.usage;
   if (output.cost !== undefined) script.cost = output.cost;
   if (output.servedServiceTier !== undefined) script.servedServiceTier = output.servedServiceTier;
+}
+
+/**
+ * The id a fallback provider gets for the run's model: without the prefix when the prefix names
+ * that provider, whole otherwise, as the primary's id is chosen in `resolveRunProvider`. A request
+ * for another model (a summary, a judge) passes through unchanged.
+ */
+function modelForProvider(
+  modelId: string | undefined,
+  effectiveModelId: string,
+  provider: string,
+): (model: string) => string {
+  const parsed = parseModelId(modelId);
+  const own = parsed.provider === provider ? parsed.name : (modelId ?? effectiveModelId);
+  return (model) => (model === effectiveModelId ? own : model);
 }

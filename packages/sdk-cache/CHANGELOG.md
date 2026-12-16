@@ -291,7 +291,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-(No unreleased changes.)
+### Fixed
+
+- `Cache.semantic` with the `json` backend reads its snapshot before it returns, so `clear()` right after opening forgets the entries on disk, and `stats()` and `evictExpired()` count them. A read finishing after `clear()` brought the entries back ([#65](https://github.com/getloopscale/loopzero-sdk/issues/65)).
 
 ## [0.1.0] — 2026-06-08
 

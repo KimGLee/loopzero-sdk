@@ -77,8 +77,19 @@ export interface ProviderRouterOptions {
  * Agent.create initialization) before this is called.
  */
 export function resolveProviderChain(options: ProviderRouterOptions): LlmClient[] {
+  return resolveNamedProviderChain(options).map(({ client }) => client);
+}
+
+/** The chain of {@link resolveProviderChain}, each client with the provider it reaches. */
+export function resolveNamedProviderChain(options: ProviderRouterOptions): NamedLlmClient[] {
   registerBuiltins();
   return buildChain(options);
+}
+
+/** A client of the chain and the provider it was built for. */
+export interface NamedLlmClient {
+  provider: string;
+  client: LlmClient;
 }
 
 /** Which variables would have given the primary provider a key: its own, never another vendor's. */
@@ -87,12 +98,12 @@ function credentialsHint(envVars: readonly string[]): string {
   return `Set ${envVars.join(" or ")}.`;
 }
 
-function buildChain(options: ProviderRouterOptions): LlmClient[] {
+function buildChain(options: ProviderRouterOptions): NamedLlmClient[] {
   // EC-B: warn (once) on apiKeys entries for providers we don't recognize.
   warnUnknownProvidersInApiKeys(options.apiKeys);
 
   const seen = new Set<string>();
-  const clients: LlmClient[] = [];
+  const clients: NamedLlmClient[] = [];
   // `perCallBaseUrl` reaches ONLY the provider the model id names. It comes from
   // `ModelSelection.url`, documented above as "the endpoint THIS call should reach" — and a
   // fallback provider is a different endpoint by definition. Handing it to every client made a
@@ -108,7 +119,9 @@ function buildChain(options: ProviderRouterOptions): LlmClient[] {
     // D14: wrap every resolved client with the fault-injection decorator.
     // The wrapper is a cheap noop unless `NODE_ENV=test` AND
     // `LOOPZERO_TEST_RESPONSE_OVERRIDE` are both set — production is unaffected.
-    if (client !== undefined) clients.push(maybeWrapWithFaultInjection(client));
+    if (client !== undefined) {
+      clients.push({ provider: lowered, client: maybeWrapWithFaultInjection(client) });
+    }
   };
   addClient(options.primary, options.baseUrl);
   // No `perCallBaseUrl`: each fallback resolves its own endpoint from its profile and its own

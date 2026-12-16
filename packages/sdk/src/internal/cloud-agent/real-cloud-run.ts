@@ -1,7 +1,15 @@
 import { LoopZeroAgentError, NetworkError } from "../../errors.js";
 import type { AgentOptions, ModelSelection } from "../../types/agent.js";
 import type { SDKAssistantMessage, SDKMessage, SDKStatusMessage } from "../../types/messages.js";
-import type { Run, RunOperation, RunStatus, SDKUserMessage, SendOptions } from "../../types/run.js";
+import type {
+  Run,
+  RunGitInfo,
+  RunOperation,
+  RunResult,
+  RunStatus,
+  SDKUserMessage,
+  SendOptions,
+} from "../../types/run.js";
 import { getConfiguredBaseUrl } from "../base-url.js";
 import { resolveApiKey } from "../env.js";
 import { parseSseStream } from "../llm/sse.js";
@@ -93,6 +101,8 @@ interface RealCloudRunInputs {
 }
 
 class RealCloudRun extends FixtureRunBase {
+  /** The branches and pull requests the server reports on its `result` event. */
+  git?: RunGitInfo;
   private readonly inputs: RealCloudRunInputs;
   private readonly controller = new AbortController();
 
@@ -193,14 +203,25 @@ class RealCloudRun extends FixtureRunBase {
       this.notifyNewEvents();
       return { finalText: text };
     }
-    if (eventName === "result") {
-      const update: { finalText?: string; finalStatus?: RunStatus } = {
-        finalStatus: parsed.status === undefined ? "finished" : toRunStatus(parsed.status),
-      };
-      if (typeof parsed.result === "string") update.finalText = parsed.result;
-      return update;
-    }
+    if (eventName === "result") return this.applyResult(parsed);
     return {};
+  }
+
+  private applyResult(parsed: Record<string, unknown>): {
+    finalText?: string;
+    finalStatus?: RunStatus;
+  } {
+    const update: { finalText?: string; finalStatus?: RunStatus } = {
+      finalStatus: parsed.status === undefined ? "finished" : toRunStatus(parsed.status),
+    };
+    if (typeof parsed.result === "string") update.finalText = parsed.result;
+    const git = toGitInfo(parsed.git);
+    if (git !== undefined) this.git = git;
+    return update;
+  }
+
+  protected override extendRunResult(result: RunResult): RunResult {
+    return this.git === undefined ? result : { ...result, git: this.git };
   }
 
   private buildStatusEvent(status: unknown): SDKStatusMessage {
@@ -312,4 +333,14 @@ function safeParse(data: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The `git` of a `result` event, kept only when it has the documented shape. */
+function toGitInfo(value: unknown): RunGitInfo | undefined {
+  const branches = (value as { branches?: unknown } | null | undefined)?.branches;
+  if (!Array.isArray(branches)) return undefined;
+  const valid = branches.every(
+    (entry) => typeof (entry as { repoUrl?: unknown } | null)?.repoUrl === "string",
+  );
+  return valid ? { branches: branches as RunGitInfo["branches"] } : undefined;
 }

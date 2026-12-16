@@ -8,7 +8,6 @@ import { validateApiKeyShape } from "../../internal/auth/api-key-validator.js";
 import { CloudAgent, validateCloudToolParity } from "../../internal/cloud-agent/index.js";
 import { API_KEY_ENV_VAR, resolveApiKey, resolveCallerApiKey } from "../../internal/env.js";
 import { httpRequest } from "../../internal/http.js";
-import { isLocalAgentId } from "../../internal/ids.js";
 import { LocalAgent } from "../../internal/local-agent/index.js";
 import { keyProviderForModel } from "../../internal/local-agent/real-local-run-provider.js";
 import { resolveMaxFacts } from "../../internal/memory/storage/fact-ceiling.js";
@@ -410,7 +409,7 @@ async function validateRehydratedAgent(
 
 /** @internal */
 export function toAgentInfo(agent: RegisteredAgent): SDKAgentInfo {
-  return isLocalAgentId(agent.agentId) ? toLocalAgentInfo(agent) : toCloudAgentInfo(agent);
+  return agent.runtime === "local" ? toLocalAgentInfo(agent) : toCloudAgentInfo(agent);
 }
 
 function commonAgentInfo(agent: RegisteredAgent, fallbackSummary: string) {

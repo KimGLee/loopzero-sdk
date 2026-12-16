@@ -67,6 +67,7 @@ export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOu
       agentId: inputs.agentId,
       runId: inputs.runId,
     });
+    insertInjectedMessages(ctx, inputs.pluginManager?.takeInjectedMessages());
     await applyResume(inputs, ctx);
     const budget =
       inputs.budget ?? new IterationBudget({ maxIterations: inputs.maxIterations ?? 8 });
@@ -499,3 +500,21 @@ async function inspectDoomLoop(
 
 /** Re-export safeListTools for backward compatibility. @internal */
 export { safeListTools } from "./loop-context-init.js";
+
+/**
+ * What plugins passed to `ctx.injectMessage` goes to the model with this turn, ahead of the
+ * caller's message. It used to be stored and never read.
+ */
+function insertInjectedMessages(
+  ctx: LoopContext,
+  injected: ReadonlyArray<{ content: string; role: "user" | "system" }> | undefined,
+): void {
+  if (injected === undefined || injected.length === 0) return;
+  const messages = injected.map(({ content, role }) => ({
+    role,
+    content: [{ type: "text" as const, text: content }],
+  }));
+  const last = ctx.messages.length - 1;
+  const at = ctx.messages[last]?.role === "user" ? last : ctx.messages.length;
+  ctx.messages.splice(at, 0, ...messages);
+}

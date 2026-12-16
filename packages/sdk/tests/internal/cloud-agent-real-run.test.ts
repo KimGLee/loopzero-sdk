@@ -562,3 +562,18 @@ describe("createRealCloudRun — the wire-level status event is validated too (#
     expect(result.error?.message ?? "").toContain("WAT");
   });
 });
+
+describe("createRealCloudRun — git metadata", () => {
+  it("keeps the branches and pull requests of the result event", async () => {
+    vi.stubEnv("LOOPZERO_API_BASE_URL", BASE);
+    const url = "https://github.com/example/repo";
+    const git = { branches: [{ repoUrl: url, branch: "fix", prUrl: `${url}/pull/7` }] };
+    const sse = `event: result\ndata: ${JSON.stringify({ status: "finished", result: "ok", git })}\n\n`;
+
+    const run = makeRun({ apiKey: "local-dummy-value", fetch: sseFetch(sse, []) });
+    const result = await run.wait();
+
+    expect(result).toMatchObject({ status: "finished", result: "ok", git });
+    expect((run as { git?: unknown }).git).toEqual(git);
+  });
+});

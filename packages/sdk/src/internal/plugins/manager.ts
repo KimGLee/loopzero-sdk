@@ -13,7 +13,7 @@ import { ConfigurationError } from "../../errors.js";
 import type { MemoryProviderFactory } from "../../types/plugin.js";
 import { diag } from "../diagnostics.js";
 import type { ProviderProfile } from "../providers/types.js";
-import { createPluginContext, type PluginRegistrations } from "./context.js";
+import { createPluginContext, type InjectedMessage, type PluginRegistrations } from "./context.js";
 import type {
   HookHandler,
   HookName,
@@ -62,6 +62,9 @@ export class PluginManager {
   // #68 — registrations of plugins added post-init via `register()`, keyed by
   // plugin name so a re-register REPLACES (not appends) the prior hooks.
   readonly #byName = new Map<string, PluginRegistrations>();
+  // Every live registration. `injectMessage` writes to its own plugin's registration, also after
+  // `#merge` copied it, so a message injected from a hook is only found here.
+  readonly #registrations: PluginRegistrations[] = [];
 
   async initialize(plugins: ReadonlyArray<Plugin>): Promise<void> {
     if (this.#initialized) {
@@ -291,7 +294,17 @@ export class PluginManager {
     }
   }
 
+  /**
+   * Hands over, once, every message the plugins injected with `ctx.injectMessage`, in the order the
+   * plugins were registered. @internal
+   */
+  takeInjectedMessages(): InjectedMessage[] {
+    this.#aggregated.injected.length = 0;
+    return this.#registrations.flatMap((r) => r.injected.splice(0));
+  }
+
   #merge(r: PluginRegistrations): void {
+    this.#registrations.push(r);
     this.#aggregated.tools.push(...r.tools);
     this.#aggregated.commands.push(...r.commands);
     for (const [hook, handlers] of r.hooks.entries()) {
@@ -308,6 +321,7 @@ export class PluginManager {
    * same-named plugin's hooks/tools instead of accumulating duplicates.
    */
   #unmerge(r: PluginRegistrations): void {
+    removeAll(this.#registrations, [r]);
     removeAll(this.#aggregated.tools, r.tools);
     removeAll(this.#aggregated.commands, r.commands);
     removeAll(this.#aggregated.injected, r.injected);

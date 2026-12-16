@@ -14,7 +14,8 @@
  * Internal module, not part of the public API.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWriteText } from "loopzero-sdk/persistence";
 import type { CacheEntry, CacheStats } from "../types/cache.js";
@@ -41,11 +42,15 @@ export class JsonFileCacheStore implements CacheStore {
     this.inner = new InMemoryCacheStore(maxEntries);
   }
 
-  /** Hydrate from disk. EC-7: corrupt file → empty cache. */
-  async hydrate(): Promise<void> {
+  /**
+   * Hydrate from disk, before the store is handed out, so `clear`, `stats` and `evictExpired` see
+   * the snapshot and a late read can never bring back what `clear` removed. EC-7: corrupt file →
+   * empty cache.
+   */
+  hydrate(): void {
     const file = this.filePath();
     try {
-      const raw = await readFile(file, "utf8");
+      const raw = readFileSync(file, "utf8");
       let parsed: SerializedSnapshot;
       try {
         parsed = JSON.parse(raw) as SerializedSnapshot;

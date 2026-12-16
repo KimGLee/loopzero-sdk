@@ -51,7 +51,7 @@ interface CommandEntry {
   description?: string;
 }
 
-interface InjectedMessage {
+export interface InjectedMessage {
   content: string;
   role: "user" | "system";
 }

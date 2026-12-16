@@ -287,6 +287,12 @@ function resolveModel(
   fields: Record<string, FrontmatterValue | undefined>,
   filename: string,
 ): ModelSelection | "inherit" | undefined {
+  if (fields.model !== undefined && typeof fields.model !== "string") {
+    throw new ConfigurationError(
+      `Subagent ${filename}: model must be one model id (got ${JSON.stringify(fields.model)})`,
+      { code: "subagent_model_not_string" },
+    );
+  }
   const modelId = asString(fields.model);
   // An empty/blank effort (`reasoning_effort: ""`) names nothing: treated as absent, never as a
   // `{ id: "thinking", value: "" }` param the provider would drop or reject.

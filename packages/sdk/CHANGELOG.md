@@ -370,6 +370,12 @@
 
 ### Fixed
 
+- `Agent.get` and `Agent.list` report a local agent created with a custom `agentId` as local, with its `cwd`. An id without the `agent-` prefix was reported as cloud ([#64](https://github.com/getloopscale/loopzero-sdk/issues/64)).
+- A cloud run keeps the `git` branches and pull requests of the server's `result` event on `run.git` and on the result of `wait()`. They were dropped ([#68](https://github.com/getloopscale/loopzero-sdk/issues/68)).
+- A fallback provider receives the model id its own API expects: OpenAI gets `gpt-4o-mini` after OpenRouter took `openai/gpt-4o-mini`. Every fallback got the primary's id and refused it ([#74](https://github.com/getloopscale/loopzero-sdk/issues/74)).
+- An agent file whose `model` is a YAML list is refused with `subagent_model_not_string`, naming the file. The agent loaded without a model and took the parent's ([#76](https://github.com/getloopscale/loopzero-sdk/issues/76)).
+- `Agent.generateObject` and `agent.generate` stop once the output tool captures the object. A request carrying the tool's result went to the model and its reply was thrown away ([#77](https://github.com/getloopscale/loopzero-sdk/issues/77)).
+- Messages a plugin passes to `ctx.injectMessage` in `on_session_start` reach the model with that turn, ahead of the caller's message. They were stored and never sent ([#79](https://github.com/getloopscale/loopzero-sdk/issues/79)).
 - The MCP sign-in listens on `auth.oauth.localhostPort` and names it in the redirect URL. The option was ignored and the port was always random ([#57](https://github.com/getloopscale/loopzero-sdk/issues/57)). A port that is taken ends the flow with `oauth_bind_failed`.
 - Eval rows carry `tokensIn` and `tokensOut`, and `tokensInTotal` and `tokensOutTotal` add them up, retries included. Both totals were always 0 ([#59](https://github.com/getloopscale/loopzero-sdk/issues/59)).
 - The exported `ToolContext` type has the `context` and `threadId` that handlers receive ([#63](https://github.com/getloopscale/loopzero-sdk/issues/63)).

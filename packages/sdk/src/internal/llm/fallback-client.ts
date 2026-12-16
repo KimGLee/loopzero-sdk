@@ -24,16 +24,25 @@ import type { LlmClient, LlmEvent, LlmFinish, LlmRequest } from "./types.js";
 export class FallbackLlmClient implements LlmClient {
   readonly name = "fallback";
 
-  constructor(private readonly clients: ReadonlyArray<LlmClient>) {}
+  /**
+   * `modelFor[i]`, when set, gives client `i` the model id its own provider expects: a fallback to
+   * `openai` takes `gpt-4o-mini` where OpenRouter, the primary, took `openai/gpt-4o-mini`.
+   */
+  constructor(
+    private readonly clients: ReadonlyArray<LlmClient>,
+    private readonly modelFor: ReadonlyArray<((model: string) => string) | undefined> = [],
+  ) {}
 
   async *stream(
     request: LlmRequest,
     signal: AbortSignal,
   ): AsyncGenerator<LlmEvent, LlmFinish, void> {
     let lastError: NetworkError | undefined;
-    for (const client of this.clients) {
+    for (const [index, client] of this.clients.entries()) {
       if (signal.aborted) throw abortError(signal);
-      const attempt = await tryFirstEvent(client, request, signal, true);
+      const model = this.modelFor[index]?.(request.model) ?? request.model;
+      const own = model === request.model ? request : { ...request, model };
+      const attempt = await tryFirstEvent(client, own, signal, true);
       if (attempt.kind === "handshake_error") {
         lastError = attempt.error as NetworkError;
         continue;

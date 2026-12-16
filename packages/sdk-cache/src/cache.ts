@@ -115,12 +115,8 @@ export class Cache {
   ) {}
 
   /**
-   * Resolves once the `"json"` backend has finished reading its snapshot; resolves immediately on
-   * the in-memory backend.
-   *
-   * You rarely need it: `consult` and `remember` await hydration themselves, so a cache is correct
-   * without it. It exists for a caller who wants the read charged to startup rather than to the
-   * first lookup — and because the code promised it long before it existed (#359).
+   * Resolves at once: `Cache.semantic` reads the `"json"` snapshot before it returns. Kept for
+   * callers written when the read happened in the background (#359).
    *
    * A corrupt or unreadable snapshot resolves normally with an empty cache and a warning on
    * stderr; a cache must not take the process down.
@@ -155,10 +151,8 @@ export class Cache {
    * which is a real namespace value and not a wildcard: entries stored while `modelId` was
    * defaulted are only ever returned to lookups that also default it.
    *
-   * With `persistence: { backend: "json", dir }` the snapshot is read in the background and this
-   * call does not await it — but `consult` and `remember` do, so a lookup issued immediately after
-   * construction still sees what is on disk. Await {@link Cache.ready} to charge the read to
-   * startup instead of to the first lookup. Two caches built with the same `dir` and `namespace`
+   * With `persistence: { backend: "json", dir }` this call reads the snapshot before it returns,
+   * so every method sees what is on disk. Two caches built with the same `dir` and `namespace`
    * share one store, so they cannot overwrite each other's snapshot; the FIRST one's `maxEntries`
    * is the one that applies.
    */
@@ -393,11 +387,11 @@ function createStore(
     const existing = jsonStores.get(key);
     if (existing !== undefined) return existing;
     const store = new JsonFileCacheStore(dir, namespace, maxEntries);
-    // Started here, awaited by `ready()` and by the first `consult` / `remember` (#359). It used
-    // to be `void store.hydrate()` under a comment promising a `ready()` that was never
-    // implemented, so a lookup issued right after construction raced the read and missed on an
-    // entry that was on disk.
-    const entry = { store, hydrated: store.hydrate() };
+    // Read here, before the store is returned. A read in the background raced every call made
+    // right after construction: a lookup missed an entry on disk (#359), and `clear()` emptied the
+    // store only for the read to fill it again.
+    store.hydrate();
+    const entry = { store, hydrated: Promise.resolve() };
     jsonStores.set(key, entry);
     return entry;
   }

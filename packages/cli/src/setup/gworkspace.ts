@@ -215,8 +215,8 @@ async function runInteractiveSetup(): Promise<number> {
  *
  * SCOPES ARE NOT NARROWED HERE, and nothing in this command can narrow them. OAuth is delegated
  * upstream (ADR D345), and the upstream MCP server asks for every scope it supports at the consent
- * screen — there is no per-product grant to choose. Write access is decided later, at runtime, by
- * `googleWorkspace({ writable: true })` in your own code. A `--writable <products>` flag used to be
+ * screen — there is no per-product grant to choose. Writes are blocked later, at runtime, by starting the
+ * server with `serve --read-only`. A `--writable <products>` flag used to be
  * advertised here and granted nothing (#351); it was removed rather than left implying a choice the
  * consent screen does not offer.
  *
@@ -268,7 +268,9 @@ export async function runGworkspaceSetup(opts: GworkspaceSetupOptions): Promise<
 
   process.stdout.write(
     `\n${pc.green("✓")} gworkspace setup complete.\n` +
-      `${pc.dim('  Next: import { googleWorkspace } from "loopzero-skills-google-workspace".')}\n`,
+      `${pc.dim("  Next: give your agent the server:")}\n` +
+      `  ${pc.cyan(`mcpServers: { "google-workspace": { command: "npx", args: ["-y", "${UPSTREAM_PACKAGE}", "serve"] } }`)}\n` +
+      `${pc.dim('  Add "--read-only" to the args to block every write.')}\n`,
   );
   return 0;
 }

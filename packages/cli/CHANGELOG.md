@@ -592,6 +592,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `loopzero-sdk setup gworkspace` ends by showing the `mcpServers` entry that gives an agent the Google Workspace server. It named `loopzero-skills-google-workspace`, a package that does not exist ([#66](https://github.com/getloopscale/loopzero-sdk/issues/66)).
+
 ### Added
 
 - `loopzero-sdk db` subcommand wrapping drizzle-kit (Plan `loopzero-orm-v1` Phase 6.5). Subcommands: `generate`, `migrate`, `studio`, `push`, `export-schema`, `check-schema-drift`. Schema commands consume `orm.config.ts` (default-exports `{ schema }`) and invoke `loopzero-orm/schema-export` to emit JSON Schema 7 per entity to `.loopzero/schema/{entity}.schema.json`. `check-schema-drift` diffs fresh vs committed schemas and exits 1 on drift — wires into CI as a polyglot-safety gate.
