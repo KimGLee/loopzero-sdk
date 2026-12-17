@@ -7,6 +7,10 @@
  */
 
 export {
+  createElevenLabsMusicGenerator,
+  type ElevenLabsMusicOptions,
+} from "./elevenlabs-music.js";
+export {
   createFalMusicGenerator,
   createFalVideoGenerator,
   DEFAULT_FAL_MUSIC_MODEL,

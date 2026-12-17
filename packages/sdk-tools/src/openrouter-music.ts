@@ -25,6 +25,7 @@ import {
   operationSignal,
   providerMessage,
   providerRequest,
+  type ResolvedMediaEndpoint,
   requireModelId,
   resolveMediaEndpoint,
 } from "./internal/media-job-http.js";
@@ -128,47 +129,83 @@ function musicRequestBody(
  * `aborted`.
  */
 export function createOpenRouterMusicGenerator(opts: OpenRouterMusicOptions): MusicGenerator {
-  const factory = "createOpenRouterMusicGenerator";
-  const endpoint = resolveMediaEndpoint(
-    factory,
-    "music",
-    { ...opts, baseUrl: opts.baseUrl ?? OPENROUTER_MEDIA_BASE_URL, authScheme: "Bearer" },
-    DEFAULT_MUSIC_TIMEOUT_MS,
-  );
-  const model = requireModelId(factory, opts.model ?? "google/lyria-3-clip-preview");
-  const maxAudioBytes = requirePositiveInteger(
-    factory,
-    "maxAudioBytes",
-    opts.maxAudioBytes ?? DEFAULT_MAX_MUSIC_BYTES,
+  const { endpoint, model, maxAudioBytes } = resolveMusicProvider(
+    "createOpenRouterMusicGenerator",
+    opts,
+    { baseUrl: opts.baseUrl ?? OPENROUTER_MEDIA_BASE_URL, authScheme: "Bearer" },
+    opts.model ?? "google/lyria-3-clip-preview",
   );
 
   return async (request, options: MediaCallOptions = {}): Promise<GeneratedMusic> => {
     const body = musicRequestBody(model, request);
-    const signal = operationSignal(endpoint.timeoutMs, options.signal);
-    try {
-      const response = await providerRequest(
-        endpoint,
-        {
-          method: "POST",
-          url: `${endpoint.baseUrl}/chat/completions`,
-          json: body,
-          accept: "text/event-stream",
-          spansOperation: true,
-        },
-        signal,
-      );
-      const { audio, transcript } = await readAudioStream(response, maxAudioBytes);
-      if (audio.length === 0) throw new MediaGenerationFailure("music", "empty_media");
-      return {
-        audio,
-        mimeType: body.audio.format === "mp3" ? "audio/mpeg" : "audio/wav",
-        model,
-        ...(transcript === "" ? {} : { lyrics: transcript }),
-      };
-    } catch (err) {
-      throw asMediaFailure(endpoint, err, signal);
-    }
+    return postMusicRequest(
+      endpoint,
+      options,
+      { path: "/chat/completions", json: body, accept: "text/event-stream" },
+      async (response) => {
+        const { audio, transcript } = await readAudioStream(response, maxAudioBytes);
+        if (audio.length === 0) throw new MediaGenerationFailure("music", "empty_media");
+        return {
+          audio,
+          mimeType: body.audio.format === "mp3" ? "audio/mpeg" : "audio/wav",
+          model,
+          ...(transcript === "" ? {} : { lyrics: transcript }),
+        };
+      },
+    );
   };
+}
+
+/** What a music factory resolves at build time: the endpoint, the model and the size ceiling. */
+export function resolveMusicProvider(
+  factory: string,
+  opts: Omit<MediaEndpointOptions, "pollIntervalMs"> & { maxAudioBytes?: number },
+  auth: { baseUrl: string; authScheme: "Bearer" | "Key" | { header: string } },
+  model: string,
+): { endpoint: ResolvedMediaEndpoint; model: string; maxAudioBytes: number } {
+  return {
+    endpoint: resolveMediaEndpoint(
+      factory,
+      "music",
+      { ...opts, ...auth },
+      DEFAULT_MUSIC_TIMEOUT_MS,
+    ),
+    model: requireModelId(factory, model),
+    maxAudioBytes: requirePositiveInteger(
+      factory,
+      "maxAudioBytes",
+      opts.maxAudioBytes ?? DEFAULT_MAX_MUSIC_BYTES,
+    ),
+  };
+}
+
+/**
+ * POST one track request, which spans the whole generation, and read its answer with `read`. Any
+ * error, the deadline and the caller's abort become a {@link MediaGenerationFailure}.
+ */
+export async function postMusicRequest(
+  endpoint: ResolvedMediaEndpoint,
+  options: MediaCallOptions,
+  request: { path: string; json: unknown; accept: string },
+  read: (response: Response) => Promise<GeneratedMusic>,
+): Promise<GeneratedMusic> {
+  const signal = operationSignal(endpoint.timeoutMs, options.signal);
+  try {
+    const response = await providerRequest(
+      endpoint,
+      {
+        method: "POST",
+        url: `${endpoint.baseUrl}${request.path}`,
+        json: request.json,
+        accept: request.accept,
+        spansOperation: true,
+      },
+      signal,
+    );
+    return await read(response);
+  } catch (err) {
+    throw asMediaFailure(endpoint, err, signal);
+  }
 }
 
 /** Accumulates the audio of a stream: decoded bytes, the undecoded base64 tail, the transcript. */

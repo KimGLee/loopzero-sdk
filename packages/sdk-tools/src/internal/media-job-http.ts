@@ -3,8 +3,8 @@
  *
  * A generation is one long operation made of several requests (submit, poll, download). The whole
  * operation runs under one deadline joined with the caller's signal, and each request also has its
- * own, shorter one. The key lives only in the `authorization` header and is only ever sent to the
- * origin of the consumer's `baseUrl`: redirects are not followed, and a result hosted elsewhere is
+ * own, shorter one. The key lives only in the provider's key header (`authorization`, or one of
+ * its own such as `xi-api-key`) and is only ever sent to the origin of the consumer's `baseUrl`: redirects are not followed, and a result hosted elsewhere is
  * fetched without any header. Every body is read as a stream and cut off at a ceiling.
  */
 
@@ -98,7 +98,8 @@ export interface MediaCallOptions {
 /** Settings every backend resolves once, at build time. */
 export interface ResolvedMediaEndpoint {
   readonly operation: MediaGenerationOperation;
-  readonly authorization: string;
+  /** The header that carries the key, and its value. */
+  readonly keyHeader: { readonly name: string; readonly value: string };
   readonly baseUrl: string;
   readonly origin: string;
   readonly timeoutMs: number;
@@ -111,14 +112,21 @@ export interface ResolvedMediaEndpoint {
 export function resolveMediaEndpoint(
   factory: string,
   operation: MediaGenerationOperation,
-  opts: MediaEndpointOptions & { baseUrl: string; authScheme: "Bearer" | "Key" },
+  opts: MediaEndpointOptions & {
+    baseUrl: string;
+    /** `authorization: <scheme> <key>`, or the bare key in a header of the provider's own. */
+    authScheme: "Bearer" | "Key" | { header: string };
+  },
   defaultTimeoutMs: number,
 ): ResolvedMediaEndpoint {
   const apiKey = requireUsableToken(factory, String(opts.apiKey ?? "")).trim();
   const origin = httpOrigin(factory, opts.baseUrl);
   return {
     operation,
-    authorization: `${opts.authScheme} ${apiKey}`,
+    keyHeader:
+      typeof opts.authScheme === "string"
+        ? { name: "authorization", value: `${opts.authScheme} ${apiKey}` }
+        : { name: opts.authScheme.header, value: apiKey },
     baseUrl: opts.baseUrl.replace(/\/+$/, ""),
     origin,
     timeoutMs: requirePositiveInteger(factory, "timeoutMs", opts.timeoutMs ?? defaultTimeoutMs),
@@ -217,7 +225,7 @@ export async function providerRequest(
     });
   }
   const headers: Record<string, string> = {
-    authorization: endpoint.authorization,
+    [endpoint.keyHeader.name]: endpoint.keyHeader.value,
     accept: request.accept,
     "user-agent": "loopzero-sdk-tools",
   };
