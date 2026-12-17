@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.2
+
+### Patch Changes
+
+- [`c94c38b`](https://github.com/getloopscale/loopzero-sdk/commit/c94c38b33ef50ca74a549cd22106d1a7e285bbde) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A tool call that is still waiting for a dispatch slot, or for its pre-tool hooks, when the run is aborted no longer starts. It gets the aborted result an in-flight call gets and no `postToolUse` hook. Before, the queued tool ran its side effect and only its result said "aborted" ([#158](https://github.com/getloopscale/loopzero-sdk/issues/158)).
+
+- [`aceff40`](https://github.com/getloopscale/loopzero-sdk/commit/aceff40ccb6fc9fca53a5518f9a503194dcb2651) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - An OpenAI-compatible turn that carries native tool calls is a `tool_use` turn even when the server labels it `finish_reason: "stop"`, so the agent runs the tools. Before, the calls were dropped and the run ended `finished` without running any of them. A cut-off turn (`length`) stays `max_tokens` ([#159](https://github.com/getloopscale/loopzero-sdk/issues/159)).
+
 ## 0.10.1
 
 ### Patch Changes
