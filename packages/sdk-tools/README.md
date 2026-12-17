@@ -221,6 +221,34 @@ const synthesize = createAzureSpeechSynthesizer({
 const speak = createTextToSpeechTool({ projectRoot: process.cwd(), synthesize });
 ```
 
+For captions that follow the voice, `createElevenLabsTimedSpeechSynthesizer` also returns each word with
+its start and end in seconds. `createCachedSpeech` speaks a batch of lines and keeps the audio in a store,
+so a line in the same voice is paid for once. It reserves the price of the lines it lacks in one call
+before speaking any of them, and when the reservation is refused it speaks nothing:
+
+```typescript
+import {
+  createCachedSpeech,
+  createElevenLabsTimedSpeechSynthesizer,
+  createFileSpeechCache,
+} from "loopzero-sdk-tools/voice";
+
+const speech = createCachedSpeech({
+  synthesize: createElevenLabsTimedSpeechSynthesizer({ apiKey, voiceId, modelId }),
+  cache: createFileSpeechCache(".cache/speech"),
+  identity: [modelId, voiceId],
+  price: (text) => (text.length / 1000) * usdPerThousandChars,
+  spend: { reserve: (usd) => ledger.reserve(usd), release: (id) => ledger.release(id) },
+});
+const batch = await speech.speakAll(["First line.", "Second line."]);
+if (batch.status === "over_cap") console.warn(`Needs US$${batch.costUsd} more than the cap allows`);
+```
+
+`spend` is any object with `reserve` and `release`. `reserve` answers a reservation id, or `null` when
+the cost does not fit. The reservation goes back when the first line fails, and stays once a line was
+paid for. `createMemorySpeechCache` keeps entries in the process instead of a directory. A music track
+comes from `createElevenLabsMusicGenerator` in `loopzero-sdk-tools/media-generation`.
+
 `createOpenAiRealtimeVoice` holds a spoken conversation over one connection. The model hears and speaks,
 and it calls the tools you pass, which run in your process:
 
