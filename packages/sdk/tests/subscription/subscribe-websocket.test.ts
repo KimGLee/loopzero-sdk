@@ -56,9 +56,37 @@ describe("WebSocket subscriptions", () => {
     expect(values).toEqual([100, 101]);
     expect(requests).toEqual([
       { kind: "subscribe", name: "feed", input: {} },
-      { kind: "subscribe", name: "feed", input: { lastEventId: "1" } },
+      { kind: "subscribe", name: "feed", lastEventId: "1", input: { lastEventId: "1" } },
     ]);
     expect(opts.fetch).not.toHaveBeenCalled();
+  });
+
+  it("forwards the cursor to SSE if a reconnect cannot upgrade, even for primitive input", async () => {
+    let attempts = 0;
+    const { opts } = socketOptions(
+      (socket) => (++attempts === 1 ? open(socket) : drop(socket)),
+      (socket) => {
+        const frame = { type: "tracked", id: "cursor-1", data: 100 };
+        socket.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
+        drop(socket);
+      },
+    );
+    const cursors: (string | null)[] = [];
+    const stream = subscribe("feed", "AAPL", {
+      ...opts,
+      maxReconnectAttempts: 1,
+      retryDelayMs: () => 0,
+      fetch: async (_url, init) => {
+        cursors.push(new Headers(init?.headers).get("Last-Event-ID"));
+        return opts.fetch();
+      },
+    });
+
+    const values = [];
+    for await (const value of stream) values.push(value);
+
+    expect(values).toEqual([100, 101]);
+    expect(cursors).toEqual(["cursor-1"]);
   });
 
   it.each([

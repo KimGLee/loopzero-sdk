@@ -96,16 +96,18 @@ export async function* subscribe<TInput, TOutput>(
   while (true) {
     if (opts.signal?.aborted) return;
     try {
+      // Preserve input.lastEventId for existing object handlers. The server reads the
+      // transport cursor separately to populate ctx.lastEventId for every input shape.
       const inputWithCursor = mergeLastEventId(input, lastEventId);
       const chosen = await selectTransport(transport, name, opts);
       if (chosen === "ws") {
-        for await (const out of openWs<TOutput>(name, inputWithCursor, opts)) {
+        for await (const out of openWs<TOutput>(name, inputWithCursor, opts, lastEventId)) {
           if (out.lastEventId !== undefined) lastEventId = out.lastEventId;
           attempt = 0; // reset backoff on successful frame
           yield out.value;
         }
       } else {
-        for await (const out of openSse<TOutput>(name, inputWithCursor, opts)) {
+        for await (const out of openSse<TOutput>(name, inputWithCursor, opts, lastEventId)) {
           if (out.lastEventId !== undefined) lastEventId = out.lastEventId;
           attempt = 0;
           yield out.value;
@@ -146,15 +148,15 @@ async function* openSse<T>(
   name: string,
   input: unknown,
   opts: SubscribeOptions,
+  lastEventId?: string,
 ): AsyncIterable<FrameOut<T>> {
   const url = `${stripTrailingSlash(opts.baseUrl)}/api/subscriptions/${encodeURIComponent(name)}?input=${encodeURIComponent(JSON.stringify(input))}`;
   const fetchFn = boundFetch(opts.fetch);
+  const headers = new Headers({ accept: "text/event-stream", ...opts.headers });
+  if (lastEventId !== undefined) headers.set("Last-Event-ID", lastEventId);
   const res = await fetchFn(url, {
     method: "GET",
-    headers: {
-      accept: "text/event-stream",
-      ...(opts.headers ?? {}),
-    },
+    headers,
     ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
   });
   if (!res.ok) throw new SseHttpError(res.status, res.statusText);
@@ -189,6 +191,7 @@ async function* openWs<T>(
   name: string,
   input: unknown,
   opts: SubscribeOptions,
+  lastEventId?: string,
 ): AsyncIterable<FrameOut<T>> {
   const baseUrl = stripTrailingSlash(opts.baseUrl);
   const wsUrl = baseUrl
@@ -263,7 +266,7 @@ async function* openWs<T>(
     while (!opened && !closed && !opts.signal?.aborted) await wait();
     if (opts.signal?.aborted) return;
     if (!opened) throw new WsUpgradeError("WS connect failed");
-    if (!closed) ws.send(JSON.stringify({ kind: "subscribe", name, input }));
+    if (!closed) ws.send(JSON.stringify({ kind: "subscribe", name, input, lastEventId }));
 
     while (!opts.signal?.aborted) {
       if (incoming.length === 0) {
