@@ -4668,7 +4668,7 @@
       },
       "OAuthTransaction": {
         "tier": "stable",
-        "declaration": "interface OAuthTransaction {\n    state: string;\n    pkceVerifier?: string;\n    returnTo?: string;\n    createdAt: number;\n    expiresAt: number;\n}"
+        "declaration": "interface OAuthTransaction {\n    state: string;\n    pkceVerifier?: string;\n    nonce?: string;\n    returnTo?: string;\n    createdAt: number;\n    expiresAt: number;\n}"
       },
       "SessionManager": {
         "tier": "stable",
@@ -4734,7 +4734,7 @@
       },
       "OAuthTransaction": {
         "tier": "stable",
-        "declaration": "interface OAuthTransaction {\n    state: string;\n    pkceVerifier?: string;\n    returnTo?: string;\n    createdAt: number;\n    expiresAt: number;\n}"
+        "declaration": "interface OAuthTransaction {\n    state: string;\n    pkceVerifier?: string;\n    nonce?: string;\n    returnTo?: string;\n    createdAt: number;\n    expiresAt: number;\n}"
       },
       "SessionManager": {
         "tier": "stable",
