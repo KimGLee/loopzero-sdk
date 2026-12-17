@@ -150,10 +150,12 @@ function defineAuth<TSession>(opts: DefineAuthOptions<TSession>): AuthOrchestrat
   function beginTransaction(baseUrl: URL, returnTo: string | undefined): OAuthTransaction {
     // EC-2 (v1.1) — validate returnTo same-origin
     const safeReturnTo = validateReturnTo(returnTo, baseUrl);
-    // Always include a PKCE verifier — PKCE-aware providers consume it; others discard it.
+    // Always include a PKCE verifier and a nonce: providers that use them consume them; others discard them.
     return newTransaction({
       state: randomState(),
       pkceVerifier: generatePkceVerifier(),
+      // Its own random value, never the state: the state travels in the URL, the nonce in the ID token.
+      nonce: randomState(),
       returnTo: safeReturnTo === "/" ? undefined : safeReturnTo,
     });
   }

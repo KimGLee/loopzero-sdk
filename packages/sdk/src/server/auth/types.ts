@@ -52,6 +52,12 @@ export interface SessionManager<TSession> {
 export interface OAuthTransaction {
   state: string;
   pkceVerifier?: string;
+  /**
+   * OpenID Connect nonce, minted with every transaction. An OIDC provider sends it in the
+   * authorization request and checks that the ID token carries it back, which ties the token
+   * to this sign-in. Providers that are not OIDC ignore it.
+   */
+  nonce?: string;
   returnTo?: string;
   createdAt: number;
   expiresAt: number;

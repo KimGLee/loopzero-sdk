@@ -283,12 +283,14 @@ export function clearTransaction(res: ServerResponse): void {
 export function newTransaction(opts: {
   state: string;
   pkceVerifier?: string;
+  nonce?: string;
   returnTo?: string;
 }): OAuthTransaction {
   const now = Date.now();
   return {
     state: opts.state,
     pkceVerifier: opts.pkceVerifier,
+    nonce: opts.nonce,
     returnTo: opts.returnTo,
     createdAt: now,
     expiresAt: now + TX_LIFETIME_MS,
