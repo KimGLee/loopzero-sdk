@@ -296,6 +296,18 @@ export class OpenAIClient implements LlmClient {
   }
 }
 
+/**
+ * Some OpenAI-compatible servers end a turn that carries native tool calls with
+ * `finish_reason: "stop"`. The agent loop dispatches only on `tool_use`, so the calls were dropped
+ * and the run ended "finished". A cut-off turn keeps `max_tokens`.
+ */
+function stopReasonWithToolCalls(
+  stopReason: LlmStopReason,
+  toolCalls: readonly LlmToolCallPart[],
+): LlmStopReason {
+  return toolCalls.length > 0 && stopReason === "end_turn" ? "tool_use" : stopReason;
+}
+
 class OpenAIStreamAccumulator {
   private text = "";
   private stopReason: LlmStopReason = "end_turn";
@@ -461,7 +473,7 @@ class OpenAIStreamAccumulator {
       }
     }
     const finish = makeLlmFinish({
-      stopReason,
+      stopReason: stopReasonWithToolCalls(stopReason, toolCalls),
       text,
       toolCalls,
       // D376: the prompt split (cache buckets out of inputTokens) has one owner, normalize-usage.ts.
