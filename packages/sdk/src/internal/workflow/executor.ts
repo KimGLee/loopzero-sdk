@@ -26,6 +26,7 @@ import {
 } from "../../workflow-errors.js";
 import { combineSignals, makeStepContext, WorkflowSuspendedSentinel } from "./ctx.js";
 import { errToShape } from "./error-shape.js";
+import { checkpointStart, checkpointStep, recordEnd, saveSnapshot } from "./executor-checkpoint.js";
 import { type Compensable, settleStep } from "./executor-compensation.js";
 import {
   abortRun,
@@ -37,7 +38,6 @@ import { traceNestedSteps } from "./nested-step-spans.js";
 import { mintRunId } from "./run-id.js";
 import { acquireRunLease, type RunLease } from "./run-lease.js";
 import { type AcquiredFlight, acquireSingleFlight } from "./single-flight.js";
-import { getSnapshotStoreFor } from "./snapshot-store.js";
 import { runAgentStep } from "./step-agent.js";
 import { runBranchStep } from "./step-branch.js";
 import { runDowhileStep } from "./step-dowhile.js";
@@ -182,6 +182,8 @@ interface LoopParams {
   initialStepResults?: ReadonlyArray<StepResult> | undefined;
   /** SE28 — sink for step-level stream events (top-level steps). */
   onStepEvent?: ((event: WorkflowEvent) => void) | undefined;
+  /** The last `durability: "step"` checkpoint this execution stored, marked when the run ends badly. */
+  checkpoint: { last?: WorkflowSnapshot };
 }
 
 /** Emit events + branch on one step's outcome. Returns a terminal run, or the new acc. */
@@ -232,82 +234,6 @@ function handleStepOutcome<TO>(
   }
   onStepEvent?.({ type: "step_completed", stepId: step.id, output: outcome.result.output });
   return { acc: outcome.result.output };
-}
-
-/** `durability: "step"` — store the run before its first step, so a crash there can be recovered. */
-async function checkpointStart<TO>(
-  params: LoopParams,
-  stepResults: StepResult[],
-): Promise<WorkflowRun<TO> | undefined> {
-  const { options, runId, startedAt } = params;
-  if (options.persistence?.durability !== "step" || params.steps.length === 0) return undefined;
-  try {
-    await saveSnapshot({
-      runId,
-      workflowName: options.name,
-      currentStepId: params.completedStepId,
-      stepResults,
-      accumulatedInput: params.input,
-      state: params.ctx.state,
-      lease: params.lease,
-      status: "running",
-    });
-    return undefined;
-  } catch (err) {
-    const error = errToShape(err);
-    return assembleRun<TO>({
-      runId,
-      name: options.name,
-      status: "failed",
-      stepResults,
-      startedAt,
-      error,
-    });
-  }
-}
-
-/** `durability: "step"` — write a v3 "running" snapshot after a completed top-level step. */
-async function checkpointStep<TO>(
-  params: LoopParams,
-  step: Step,
-  stepResults: StepResult[],
-  acc: unknown,
-): Promise<WorkflowRun<TO> | undefined> {
-  const { options, runId, startedAt } = params;
-  if (options.persistence?.durability !== "step") return undefined;
-  try {
-    await saveSnapshot({
-      runId,
-      workflowName: options.name,
-      currentStepId: step.id,
-      stepResults,
-      accumulatedInput: acc,
-      state: params.ctx.state,
-      lease: params.lease,
-      status: "running",
-    });
-    if (options.persistence?.keepHistory === true) {
-      await getSnapshotStoreFor(options).appendHistory({
-        runId,
-        workflowName: options.name,
-        stepId: step.id,
-        output: acc,
-        ...(params.ctx.state !== undefined ? { state: params.ctx.state } : {}),
-        at: Date.now(),
-        runInput: params.input,
-      });
-    }
-    return undefined;
-  } catch (snapErr) {
-    return assembleRun<TO>({
-      runId,
-      name: options.name,
-      status: "failed",
-      stepResults,
-      startedAt,
-      error: errToShape(snapErr),
-    });
-  }
 }
 
 /** A completed run leaves no checkpoint behind. */
@@ -458,7 +384,7 @@ function entryError(
 
 /** Validate what the run starts with, store it, and run its steps. */
 async function runHeld<TO>(
-  base: Omit<LoopParams, "ctx" | "completedStepId">,
+  base: Omit<LoopParams, "ctx" | "completedStepId" | "checkpoint">,
   internal: InternalRunOpts | undefined,
 ): Promise<WorkflowRun<TO>> {
   const { options, runId, startedAt, lease } = base;
@@ -479,9 +405,11 @@ async function runHeld<TO>(
     ...base,
     ctx: makeStepContext(runId, base.signal, makeStateController(options, state)),
     completedStepId: internal?.completedStepId ?? "",
+    checkpoint: {},
   };
   const unsaved = await checkpointStart<TO>(params, [...(base.initialStepResults ?? [])]);
   const run = unsaved ?? (await runStepsLoop<TO>(params));
+  if (!lease.lost) await recordEnd(params, run);
   if (!lease.lost) return run;
   return { ...run, status: "failed", error: errToShape(new WorkflowLeaseLostError(runId)) };
 }
@@ -559,34 +487,4 @@ export async function dispatchStep(
       throw new Error(`Unknown step kind: ${(_exhaustive as Step).kind}`);
     }
   }
-}
-
-interface SnapshotParams {
-  runId: string;
-  workflowName: string;
-  currentStepId: string;
-  suspendedPayload?: unknown;
-  stepResults: ReadonlyArray<StepResult>;
-  accumulatedInput: unknown;
-  /** SE29 — shared state captured at suspend. */
-  state: unknown;
-  lease: RunLease;
-  /** Set for a `durability: "step"` checkpoint; omitted for a suspend snapshot. */
-  status?: "running";
-}
-
-async function saveSnapshot(p: SnapshotParams): Promise<void> {
-  const snapshot: WorkflowSnapshot = {
-    _schemaVersion: p.status === "running" ? 3 : 2, // SE29 — carries `state`; v3 adds `status`
-    ...(p.status !== undefined ? { status: p.status } : {}),
-    runId: p.runId,
-    workflowName: p.workflowName,
-    currentStepId: p.currentStepId,
-    suspendedPayload: p.suspendedPayload,
-    stepResults: p.stepResults,
-    accumulatedInput: p.accumulatedInput,
-    ...(p.state !== undefined ? { state: p.state } : {}),
-    suspendedAt: Date.now(),
-  };
-  await p.lease.save(snapshot);
 }

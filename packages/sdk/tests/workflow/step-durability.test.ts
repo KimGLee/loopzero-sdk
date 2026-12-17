@@ -74,7 +74,7 @@ describe("workflow step durability", () => {
     expect(run.status).toBe("failed");
     const runs = await wf.listRuns();
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ runId: "r2", status: "running", currentStepId: "s2" });
+    expect(runs[0]).toMatchObject({ runId: "r2", status: "failed", currentStepId: "s2" });
   });
 
   it("completed_run_leaves_no_checkpoint", async () => {

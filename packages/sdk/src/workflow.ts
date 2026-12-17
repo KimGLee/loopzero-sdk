@@ -54,6 +54,7 @@ import type {
   WorkflowResumeOptions,
   WorkflowRun,
   WorkflowRunOptions,
+  WorkflowSnapshotStatus,
   WorkflowStepDescription,
   WorkflowStream,
 } from "./types/workflow.js";
@@ -496,14 +497,15 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
   /**
    * List the snapshots the persistence store holds for this workflow's name: suspended runs and, with
    * `durability: "step"`, runs with a checkpoint. `currentStepId` is the suspending step, or the last
-   * completed step for a `"running"` run (`""` before the first one). A `"running"` entry may belong to
-   * a run live in another process, to a failed run, or to one whose process died: `recover()` tells
-   * the last kind apart.
+   * completed step for any other status (`""` before the first one). A run that failed or was
+   * cancelled is listed as `"failed"` or `"cancelled"` until it is resumed. A `"running"` entry
+   * belongs to a run live in another process or to one whose process died: `recover()` tells the two
+   * apart.
    */
   async listRuns(): Promise<
     ReadonlyArray<{
       runId: string;
-      status: "suspended" | "running";
+      status: WorkflowSnapshotStatus;
       currentStepId: string;
       updatedAt: number;
     }>

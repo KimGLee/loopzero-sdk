@@ -196,7 +196,10 @@ describe("workflow run lease", () => {
     const run = await late.run;
 
     expect(run).toMatchObject({ status: "failed", error: { name: "WorkflowLeaseLostError" } });
-    expect((await store.load("r1"))?.accumulatedInput).toBe("v1>build>test");
+    expect(await store.load("r1")).toMatchObject({
+      status: "running",
+      accumulatedInput: "v1>build>test",
+    });
     expect(late.calls).toEqual(["build"]);
   });
 
@@ -221,6 +224,7 @@ describe("workflow run lease", () => {
 
     expect(run).toMatchObject({ status: "failed", error: { name: "WorkflowLeaseLostError" } });
     expect(late.undone).toEqual([]);
+    expect((await store.load("r1"))?.status).toBe("running");
   });
 
   it("keeps the checkpoint of a live run when a resume of it is refused", async () => {

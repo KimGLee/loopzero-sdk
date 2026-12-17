@@ -52,6 +52,14 @@ function readDecision(runId: string, stepId: string, payload: unknown): Workflow
 }
 
 /**
+ * Whether `snapshot` is a `durability: "step"` checkpoint (`currentStepId` is the last completed
+ * step), live or left by a run that failed or was cancelled, rather than a suspend snapshot.
+ */
+export function isCheckpoint(snapshot: WorkflowSnapshot): boolean {
+  return snapshot.status !== undefined && snapshot.status !== "suspended";
+}
+
+/**
  * Validate the resume payload against the suspend step and pick the resume input and steps. A
  * `decision: "approved"` step treats the payload as a decision: the run continues with the value held
  * before the approval, or ends with it when refused. Otherwise the payload (if any) is the next value.
@@ -65,7 +73,7 @@ export function planResume(
   const suspendStep = steps[stepIdx];
   const after = steps.slice(stepIdx + 1);
   // A "running" checkpoint on a suspend step was written once that step had its payload.
-  if (suspendStep?.kind !== "suspend" || snapshot.status === "running") {
+  if (suspendStep?.kind !== "suspend" || isCheckpoint(snapshot)) {
     return {
       resumeInput: payload !== undefined ? payload : snapshot.accumulatedInput,
       remainingSteps: after,
@@ -117,7 +125,7 @@ export function locateStep(
     );
   }
   // Stored before its first step completed: everything is still to run.
-  if (snapshot.status === "running" && snapshot.currentStepId === "") return -1;
+  if (isCheckpoint(snapshot) && snapshot.currentStepId === "") return -1;
   // EC-8: verify the currentStepId exists in the supplied workflow.
   const stepIdx = steps.findIndex((s) => s.id === snapshot.currentStepId);
   if (stepIdx < 0) {

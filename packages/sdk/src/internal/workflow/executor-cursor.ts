@@ -20,7 +20,13 @@ import type {
 import { WorkflowResumePayloadError } from "../../workflow-errors.js";
 import { executeWorkflow, type InternalRunOpts } from "./executor.js";
 import { type Compensable, failWithCompensation } from "./executor-compensation.js";
-import { decisionResult, internalsOf, locateStep, planResume } from "./executor-resume.js";
+import {
+  decisionResult,
+  internalsOf,
+  isCheckpoint,
+  locateStep,
+  planResume,
+} from "./executor-resume.js";
 import type { RunLease } from "./run-lease.js";
 
 type AnyWorkflow = WorkflowResumeOptions["workflow"];
@@ -137,7 +143,7 @@ function planStep(workflow: AnyWorkflow, cursor: WorkflowCursor, opts: WorkflowA
   const { options, steps } = internalsOf(workflow);
   const { snapshot } = cursor;
   const stepIdx = locateStep(options, steps, snapshot);
-  const running = snapshot.status === "running";
+  const running = isCheckpoint(snapshot);
   const plan = planOf(steps, stepIdx, snapshot, running ? undefined : opts.payload);
   const isLast = plan.remainingSteps.length <= 1;
   return {

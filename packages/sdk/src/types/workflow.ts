@@ -317,10 +317,11 @@ export interface WorkflowSnapshot {
   readonly _schemaVersion: 1 | 2 | 3;
   /**
    * v3 — `"suspended"` (a step called `suspend()`) or `"running"` (a `durability: "step"` checkpoint;
-   * `currentStepId` is the last COMPLETED step, `""` before the first one). Absent on v1/v2 and read as
-   * `"suspended"`.
+   * `currentStepId` is the last COMPLETED step, `""` before the first one). `"failed"` and
+   * `"cancelled"` are that checkpoint once the run ended that way, with `error` set; resume continues
+   * them as it does a `"running"` one. Absent on v1/v2 and read as `"suspended"`.
    */
-  readonly status?: "suspended" | "running";
+  readonly status?: WorkflowSnapshotStatus;
   readonly runId: string;
   readonly workflowName: string;
   readonly currentStepId: string;
@@ -329,8 +330,13 @@ export interface WorkflowSnapshot {
   readonly accumulatedInput: unknown;
   /** SE29 — shared state captured at suspend (v2). Absent on a v1 snapshot. */
   readonly state?: unknown;
+  /** Why the run ended, on a `"failed"` or `"cancelled"` snapshot: the run's own `error`. */
+  readonly error?: { readonly name: string; readonly message: string };
   readonly suspendedAt: number;
 }
+
+/** Where a stored run stands; see {@link WorkflowSnapshot.status}. @public */
+export type WorkflowSnapshotStatus = "suspended" | "running" | "failed" | "cancelled";
 
 /* ─── SE28 — streaming ─── */
 
@@ -401,7 +407,8 @@ export interface WorkflowPersistenceOptions {
    * `"suspend"` (default) writes a snapshot only when a step suspends. `"step"` also checkpoints before
    * the first step and after every completed top-level step (not children of `parallel`, `branch` or
    * `foreach`), so the run's input has to be JSON, and deletes the checkpoint when the run completes; a
-   * failed or cancelled run keeps its last checkpoint so `Workflow.resume({ runId })` can continue it.
+   * failed or cancelled run keeps its last checkpoint, marked `"failed"` or `"cancelled"` with the
+   * run's error, so `Workflow.resume({ runId })` can continue it.
    * With `backend: "memory"` it is allowed but does not survive a process restart.
    *
    * On a store with `leases`, one worker at a time holds a `"step"` run, whatever process it is in,
@@ -430,7 +437,7 @@ export interface WorkflowSnapshotListing {
   runId: string;
   workflowName: string;
   suspendedAt: number;
-  status: "suspended" | "running";
+  status: WorkflowSnapshotStatus;
   currentStepId: string;
 }
 
