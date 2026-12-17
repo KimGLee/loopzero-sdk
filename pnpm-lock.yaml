@@ -690,6 +690,9 @@ importers:
       loopzero-sdk:
         specifier: workspace:*
         version: link:../sdk
+      loopzero-sdk-budget:
+        specifier: workspace:*
+        version: link:../sdk-budget
       tsup:
         specifier: ^8.5.0
         version: 8.5.1(@swc/core@1.15.40(@swc/helpers@0.5.23))(jiti@2.7.0)(postcss@8.5.25)(tsx@4.22.0)(typescript@5.9.3)(yaml@2.9.1)

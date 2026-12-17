@@ -89,7 +89,10 @@ export type PostgresStorageOperation =
   | "writeVectors"
   | "searchVectors"
   | "writeEval"
-  | "readEval";
+  | "readEval"
+  | "reserveSpend"
+  | "releaseSpend"
+  | "readSpend";
 
 /**
  * A query against PostgreSQL failed: the server is unreachable, the credentials were refused, or

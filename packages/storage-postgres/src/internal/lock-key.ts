@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 /**
  * What an advisory lock protects. Part of the key, so two purposes never contend with each other.
  * `migrate` is the session family's migration lock; every other family migrates under
- * `migrate:<family>`, and `task` serialises read-modify-write updates of one task.
+ * `migrate:<family>`, `task` serialises read-modify-write updates of one task, and `spend` serialises
+ * the reservations of one spend key.
  */
-export type LockPurpose = "migrate" | "append" | "lease" | "task" | `migrate:${string}`;
+export type LockPurpose = "migrate" | "append" | "lease" | "task" | "spend" | `migrate:${string}`;
 
 /**
  * The 64-bit advisory-lock key for one purpose on one schema (and one agent, where it applies),

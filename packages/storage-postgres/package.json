@@ -51,13 +51,20 @@
     "pg": "^8.16.0"
   },
   "peerDependencies": {
-    "loopzero-sdk": "workspace:^"
+    "loopzero-sdk": "workspace:^",
+    "loopzero-sdk-budget": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "loopzero-sdk-budget": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/pg": "^8.11.0",
     "loopzero-sdk": "workspace:*",
     "tsup": "^8.5.0",
     "typescript": "^5.8.0",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "loopzero-sdk-budget": "workspace:*"
   }
 }

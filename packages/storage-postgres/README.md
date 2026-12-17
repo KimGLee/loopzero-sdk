@@ -165,6 +165,31 @@ await usageStore.summarize({ agentId: agent.agentId, from: startOfMonth });
 An append is idempotent per run id. `list(query)` returns records exactly as appended. The agent
 never disposes this store; call `dispose()` when the process is done with it.
 
+## Spend caps
+
+`PostgresSpendLedger` is the `SpendLedger` of `loopzero-sdk-budget` (an optional peer dependency;
+install it to use this store's types). It reserves the cost of a paid call under a cap per key and
+UTC period, shared by every process that uses the table:
+
+```ts
+import { spendGate } from "loopzero-sdk-budget";
+
+const ledger = new PostgresSpendLedger({ connectionString, table: "video_spend" });
+const result = await ledger.reserve(
+  { key: "fal", costUsd: 0.8, tags: { project: "launch" } },
+  { capUsd: 200, period: "utc-month" },
+);
+// { status: "reserved", reservation, spentUsd } or { status: "over_cap", spentUsd, capUsd }
+
+const spend = spendGate(ledger, { key: "elevenlabs", capUsd: 50, period: "utc-month" });
+```
+
+A reservation takes an advisory lock on its key inside a transaction, sums the period and inserts
+the row only when it fits, so racing processes never pass the cap together. Amounts are `NUMERIC`,
+so the sum is exact. An entry without `at` uses the database clock. `table` (default
+`loopzero_spend`) is 1 to 48 lowercase letters, digits or underscores; the table is created in
+`schemaName` on first use. Spend tables are not part of a backup.
+
 ## Tasks
 
 `PostgresTaskStore` backs the task registry, so every process sees the same tasks:
@@ -183,7 +208,7 @@ did not open) and `schemaName` (default `loopzero`). Stores of different familie
 schema and one pool.
 
 Each family (sessions, memory, memory vectors, memory index, memory index vectors, usage, tasks, workflows,
-vectors, evals) has its own migration ledger in the schema, applied on first use under an advisory lock. A database migrated by a newer release fails
+vectors, evals, and each spend table) has its own migration ledger in the schema, applied on first use under an advisory lock. A database migrated by a newer release fails
 with `PostgresSchemaTooNewError`, and a migration recorded under a different name fails with
 `PostgresSchemaDriftError`; both carry the `family`.
 
