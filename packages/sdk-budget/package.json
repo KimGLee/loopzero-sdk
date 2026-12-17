@@ -1,6 +1,6 @@
 {
   "name": "loopzero-sdk-budget",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "USD-cost-aware BudgetTracker impls for loopzero-sdk — extends the counter-based reference with per-model pricing. Consumes the kernel-facing BudgetTracker port from sdk-core.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
