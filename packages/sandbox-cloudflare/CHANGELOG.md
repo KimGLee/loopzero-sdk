@@ -1,5 +1,12 @@
 # loopzero-sandbox-cloudflare
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [[`98bab4d`](https://github.com/getloopscale/loopzero-sdk/commit/98bab4dac7c5dd61daabcd0061861614953feaa0)]:
+  - loopzero-sdk@0.11.0
+
 ## 0.1.2
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "loopzero-memory-supermemory",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Supermemory memory adapter for loopzero-sdk — wraps supermemory@^4 with the MemoryAdapter contract (ADR D141).",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
