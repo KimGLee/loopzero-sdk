@@ -133,6 +133,44 @@ export class SandboxReattachError extends LoopZeroAgentError {
   }
 }
 
+/**
+ * A backend was asked for something it does not offer, such as reading a file as bytes from a
+ * provider whose driver has no `read`. Nothing was attempted in its place. Carries
+ * `code: "sandbox_not_supported"`.
+ */
+export class SandboxNotSupportedError extends LoopZeroAgentError {
+  override readonly name = "SandboxNotSupportedError";
+  override readonly code = "sandbox_not_supported" as const;
+  constructor(message: string) {
+    // not retryable: the backend lacks the operation, and asking again does not add it
+    super(message, { code: "sandbox_not_supported", isRetryable: false });
+  }
+}
+
+/**
+ * A file read from a sandbox is larger than the caller allowed. `sizeBytes` is the size when the
+ * backend knows it. Carries `code: "sandbox_file_too_large"`.
+ */
+export class SandboxFileTooLargeError extends LoopZeroAgentError {
+  override readonly name = "SandboxFileTooLargeError";
+  override readonly code = "sandbox_file_too_large" as const;
+  constructor(
+    readonly path: string,
+    readonly maxBytes: number | undefined,
+    readonly sizeBytes?: number,
+    options: { cause?: unknown } = {},
+  ) {
+    const limit = maxBytes === undefined ? "the provider's limit" : `${String(maxBytes)} bytes`;
+    const size = sizeBytes === undefined ? "" : ` (${String(sizeBytes)} bytes)`;
+    // not retryable: the file is the same size on a second read
+    super(`${path}${size} is larger than ${limit}`, {
+      code: "sandbox_file_too_large",
+      isRetryable: false,
+      cause: options.cause,
+    });
+  }
+}
+
 /** What {@link SandboxBackend.start}, `restart` and `reset` report. */
 export interface SandboxStartResult {
   /** `created`: a new sandbox, with none of the old one's files. `connected`: the same sandbox. */

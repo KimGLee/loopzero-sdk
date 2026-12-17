@@ -21,6 +21,7 @@ import { dirname, resolve as resolvePath } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 import { resolveChildEnv } from "../internal/runtime/lifecycle/env-policy.js";
+import { LineSplitter } from "./line-splitter.js";
 import {
   type ExecuteResult,
   SandboxBackend,
@@ -219,13 +220,15 @@ class StreamCollector {
   text = "";
   overflowed = false;
   private bytes = 0;
-  private pending = "";
   private readonly decoder = new StringDecoder("utf8");
+  private readonly lines: LineSplitter | undefined;
 
   constructor(
     private readonly max: number,
-    private readonly onLine?: (line: string) => void,
-  ) {}
+    onLine?: (line: string) => void,
+  ) {
+    this.lines = onLine === undefined ? undefined : new LineSplitter(onLine);
+  }
 
   /** Returns true when the cap is exceeded and the child should be killed. */
   push(chunk: Buffer): boolean {
@@ -233,7 +236,7 @@ class StreamCollector {
     this.bytes += chunk.length;
     const decoded = this.decoder.write(chunk);
     this.text += decoded;
-    this.emit(decoded);
+    this.lines?.push(decoded);
     if (this.bytes > this.max) this.overflowed = true;
     return this.overflowed;
   }
@@ -242,15 +245,7 @@ class StreamCollector {
   flush(): void {
     const tail = this.decoder.end();
     this.text += tail;
-    this.emit(tail);
-    if (this.onLine && this.pending !== "") this.onLine(this.pending);
-    this.pending = "";
-  }
-
-  private emit(decoded: string): void {
-    if (!this.onLine) return;
-    const parts = (this.pending + decoded).split("\n");
-    this.pending = parts.pop() ?? "";
-    for (const p of parts) this.onLine(p.endsWith("\r") ? p.slice(0, -1) : p);
+    this.lines?.push(tail);
+    this.lines?.end();
   }
 }

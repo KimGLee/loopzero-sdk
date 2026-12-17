@@ -763,6 +763,20 @@ To see the headers, HTTPS to a credential host is **terminated at the proxy**: i
 
 Limits: a client that pins certificates or ignores those variables cannot connect to a credential host. A placeholder is not a secret, so a command can copy it, and for a host reached through an opaque `CONNECT` tunnel the proxy cannot see a placeholder sent in its headers. The placeholder is replaced in one header only, not in bodies or URLs. A service that echoes the injected credential back returns it to the command. Credentials in files (`~/.npmrc`, SSH keys) and SSH remotes are not covered, and neither are the Docker and E2B backends.
 
+## `loopzero-sdk/sandbox`: binary files and live output from a hosted sandbox
+
+`readFile` runs `cat` and returns text cut at `maxOutputBytes`, so a video or an image does not come back whole. `HostedSandbox.readFileBytes(path, { maxBytes })` asks the provider's driver for the bytes instead:
+
+```ts
+const film = await sandbox.readFileBytes("out/film.mp4", { maxBytes: 200 * 1024 * 1024 });
+```
+
+A relative path is read from `workDir`. `maxBytes` defaults to 512 MiB, and a larger file throws `SandboxFileTooLargeError` (`sandbox_file_too_large`, with `path`, `maxBytes` and `sizeBytes`). A driver without `read` throws `SandboxNotSupportedError` (`sandbox_not_supported`) and runs nothing in its place.
+
+When the driver has `runStreaming`, `HostedSandbox` has `executeStreaming`: `onStdoutLine` gets each line while the command runs, and the result is the same as `execute`. Aborting `signal` stops the command and answers with the output so far. Without `runStreaming`, `executeStreaming` is `undefined`.
+
+A driver adds them with two optional members, `read(instance, path)` and `runStreaming(instance, command, { cwd, env, timeoutMs, onStdout, signal })`. `loopzero-sandbox-modal` has both.
+
 ## `loopzero-sdk/persistence`: single instance lock
 
 `acquireInstanceLock(dir, { path? })` takes `<dir>.instance.lock` for the life of the process, so two processes never run against the same state directory. A second holder rejects with `InstanceLockedError` (`lockPath`, `holderPid`); the message names the lock and the pid, and says to stop that process or remove the lock if the pid is not running. A lock left by a pid that is no longer running is taken over, and only one of several contenders wins a given stale lock. `release()` removes the lock only while this holder still owns it, and is idempotent.

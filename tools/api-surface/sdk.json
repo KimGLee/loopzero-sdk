@@ -4092,15 +4092,19 @@
       },
       "HostedSandbox": {
         "tier": "stable",
-        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
+        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    private streamed;\n    readFileBytes(path: string, opts?: {\n        maxBytes?: number;\n    }): Promise<Uint8Array>;\n    private ran;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
       },
       "HostedSandboxDriver": {
         "tier": "stable",
-        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
+        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    read?(instance: Instance, path: string): Promise<Uint8Array>;\n    runStreaming?(instance: Instance, command: string, options: HostedStreamingOptions): Promise<HostedCommandResult>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
       },
       "HostedSandboxOptions": {
         "tier": "stable",
         "declaration": "interface HostedSandboxOptions extends SandboxConfig {\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    envs?: Record<string, string>;\n    networkPolicy?: SandboxNetworkPolicy;\n}"
+      },
+      "HostedStreamingOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedStreamingOptions extends HostedCommandOptions {\n    onStdout(chunk: string): void;\n    readonly signal?: AbortSignal;\n}"
       },
       "InteractiveWrapOptions": {
         "tier": "stable",
@@ -4142,6 +4146,10 @@
         "tier": "stable",
         "declaration": "declare class SandboxDockerError extends LoopZeroAgentError {\n    readonly name = \"SandboxDockerError\";\n    readonly code: \"sandbox_docker_error\";\n    readonly subcommand: string;\n    readonly exitCode: null | number;\n    readonly stderr: string;\n    constructor(subcommand: string, exitCode: null | number, stderr: string, timedOut?: boolean);\n}"
       },
+      "SandboxFileTooLargeError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxFileTooLargeError extends LoopZeroAgentError {\n    readonly path: string;\n    readonly maxBytes: number | undefined;\n    readonly sizeBytes?: number | undefined;\n    readonly name = \"SandboxFileTooLargeError\";\n    readonly code: \"sandbox_file_too_large\";\n    constructor(path: string, maxBytes: number | undefined, sizeBytes?: number | undefined, options?: {\n        cause?: unknown;\n    });\n}"
+      },
       "SandboxMode": {
         "tier": "stable",
         "declaration": "type SandboxMode = \"danger-full-access\" | \"read-only\" | \"workspace-write\";"
@@ -4153,6 +4161,10 @@
       "SandboxNotAvailableError": {
         "tier": "stable",
         "declaration": "declare class SandboxNotAvailableError extends LoopZeroAgentError {\n    readonly name = \"SandboxNotAvailableError\";\n    readonly code: \"sandbox_not_available\";\n    constructor(message: string);\n}"
+      },
+      "SandboxNotSupportedError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxNotSupportedError extends LoopZeroAgentError {\n    readonly name = \"SandboxNotSupportedError\";\n    readonly code: \"sandbox_not_supported\";\n    constructor(message: string);\n}"
       },
       "SandboxPosture": {
         "tier": "stable",
@@ -4376,15 +4388,19 @@
       },
       "HostedSandbox": {
         "tier": "stable",
-        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
+        "declaration": "declare class HostedSandbox<Instance = unknown> extends SandboxBackend {\n    private readonly driver;\n    private readonly lifecycle;\n    readonly networkPolicy?: SandboxNetworkPolicy;\n    private readonly envs;\n    start: () => Promise<SandboxStartResult>;\n    restart: () => Promise<SandboxStartResult>;\n    reset: () => Promise<SandboxStartResult>;\n    private constructor();\n    static connect<Instance>(driver: HostedSandboxDriver<Instance>, options?: HostedSandboxOptions): Promise<HostedSandbox<Instance>>;\n    get sandboxId(): string;\n    get instance(): Instance;\n    execute(command: string, opts?: {\n        timeoutMs?: number;\n    }): Promise<ExecuteResult>;\n    private streamed;\n    readFileBytes(path: string, opts?: {\n        maxBytes?: number;\n    }): Promise<Uint8Array>;\n    private ran;\n    uploadFile(path: string, content: Buffer | string): Promise<void>;\n    dispose(): Promise<void>;\n    private orNotAvailable;\n}"
       },
       "HostedSandboxDriver": {
         "tier": "stable",
-        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
+        "declaration": "interface HostedSandboxDriver<Instance> {\n    readonly provider: string;\n    create(): Promise<Instance>;\n    find(sandboxId: string): Promise<Instance>;\n    idOf(instance: Instance): string;\n    run(instance: Instance, command: string, options: HostedCommandOptions): Promise<HostedCommandResult>;\n    write(instance: Instance, path: string, content: Uint8Array): Promise<void>;\n    read?(instance: Instance, path: string): Promise<Uint8Array>;\n    runStreaming?(instance: Instance, command: string, options: HostedStreamingOptions): Promise<HostedCommandResult>;\n    destroy(instance: Instance): Promise<void>;\n    isGone(error: unknown): boolean;\n}"
       },
       "HostedSandboxOptions": {
         "tier": "stable",
         "declaration": "interface HostedSandboxOptions extends SandboxConfig {\n    sandboxId?: string;\n    reattach?: \"best-effort\" | \"required\";\n    envs?: Record<string, string>;\n    networkPolicy?: SandboxNetworkPolicy;\n}"
+      },
+      "HostedStreamingOptions": {
+        "tier": "stable",
+        "declaration": "interface HostedStreamingOptions extends HostedCommandOptions {\n    onStdout(chunk: string): void;\n    readonly signal?: AbortSignal;\n}"
       },
       "InteractiveWrapOptions": {
         "tier": "stable",
@@ -4426,6 +4442,10 @@
         "tier": "stable",
         "declaration": "declare class SandboxDockerError extends LoopZeroAgentError {\n    readonly name = \"SandboxDockerError\";\n    readonly code: \"sandbox_docker_error\";\n    readonly subcommand: string;\n    readonly exitCode: null | number;\n    readonly stderr: string;\n    constructor(subcommand: string, exitCode: null | number, stderr: string, timedOut?: boolean);\n}"
       },
+      "SandboxFileTooLargeError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxFileTooLargeError extends LoopZeroAgentError {\n    readonly path: string;\n    readonly maxBytes: number | undefined;\n    readonly sizeBytes?: number | undefined;\n    readonly name = \"SandboxFileTooLargeError\";\n    readonly code: \"sandbox_file_too_large\";\n    constructor(path: string, maxBytes: number | undefined, sizeBytes?: number | undefined, options?: {\n        cause?: unknown;\n    });\n}"
+      },
       "SandboxMode": {
         "tier": "stable",
         "declaration": "type SandboxMode = \"danger-full-access\" | \"read-only\" | \"workspace-write\";"
@@ -4437,6 +4457,10 @@
       "SandboxNotAvailableError": {
         "tier": "stable",
         "declaration": "declare class SandboxNotAvailableError extends LoopZeroAgentError {\n    readonly name = \"SandboxNotAvailableError\";\n    readonly code: \"sandbox_not_available\";\n    constructor(message: string);\n}"
+      },
+      "SandboxNotSupportedError": {
+        "tier": "stable",
+        "declaration": "declare class SandboxNotSupportedError extends LoopZeroAgentError {\n    readonly name = \"SandboxNotSupportedError\";\n    readonly code: \"sandbox_not_supported\";\n    constructor(message: string);\n}"
       },
       "SandboxPosture": {
         "tier": "stable",

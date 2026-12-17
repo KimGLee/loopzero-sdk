@@ -9,12 +9,15 @@
 
 import { posix } from "node:path";
 
+import { LineSplitter } from "./line-splitter.js";
 import {
   type ExecuteResult,
   SandboxBackend,
   type SandboxConfig,
+  SandboxFileTooLargeError,
   type SandboxNetworkPolicy,
   SandboxNotAvailableError,
+  SandboxNotSupportedError,
   SandboxReattachError,
   type SandboxStartResult,
 } from "./types.js";
@@ -38,6 +41,17 @@ export interface HostedCommandResult {
   readonly timedOut?: boolean;
 }
 
+/** What {@link HostedSandboxDriver.runStreaming} takes on top of {@link HostedCommandOptions}. */
+export interface HostedStreamingOptions extends HostedCommandOptions {
+  /** Each piece of stdout as it arrives, in order. */
+  onStdout(chunk: string): void;
+  /** Aborting it stops the command; the driver then answers with the output so far. */
+  readonly signal?: AbortSignal;
+}
+
+/** The default `maxBytes` of {@link HostedSandbox.readFileBytes}: 512 MiB. */
+const DEFAULT_MAX_READ_BYTES = 512 * 1024 * 1024;
+
 /** One provider's calls. `Instance` is the provider's own sandbox object. */
 export interface HostedSandboxDriver<Instance> {
   /** The provider's name, for error messages. */
@@ -53,6 +67,20 @@ export interface HostedSandboxDriver<Instance> {
   ): Promise<HostedCommandResult>;
   /** Writes a file at an absolute path, creating its directories. */
   write(instance: Instance, path: string, content: Uint8Array): Promise<void>;
+  /**
+   * Optional: the bytes of the file at an absolute path. Without it,
+   * {@link HostedSandbox.readFileBytes} throws {@link SandboxNotSupportedError}.
+   */
+  read?(instance: Instance, path: string): Promise<Uint8Array>;
+  /**
+   * Optional: runs a command and hands over its stdout while it runs. Without it,
+   * {@link HostedSandbox} has no `executeStreaming`.
+   */
+  runStreaming?(
+    instance: Instance,
+    command: string,
+    options: HostedStreamingOptions,
+  ): Promise<HostedCommandResult>;
   destroy(instance: Instance): Promise<void>;
   /** Whether an error means the sandbox no longer exists, as opposed to a failure worth reporting. */
   isGone(error: unknown): boolean;
@@ -170,6 +198,14 @@ export class HostedSandbox<Instance = unknown> extends SandboxBackend {
     super(options);
     this.envs = options.envs ?? {};
     if (options.networkPolicy) this.networkPolicy = options.networkPolicy;
+    const { runStreaming } = driver;
+    if (runStreaming !== undefined) {
+      this.executeStreaming = (command, opts) =>
+        this.streamed(
+          (options) => runStreaming.call(driver, this.instance, command, options),
+          opts,
+        );
+    }
   }
 
   /** Creates a sandbox, or reattaches to `options.sandboxId`. */
@@ -190,16 +226,62 @@ export class HostedSandbox<Instance = unknown> extends SandboxBackend {
   }
 
   async execute(command: string, opts?: { timeoutMs?: number }): Promise<ExecuteResult> {
-    const timeoutMs = opts?.timeoutMs ?? this.config.timeoutMs ?? 30_000;
-    const startedAt = performance.now();
-    const ran = await this.orNotAvailable(
-      this.driver.run(this.instance, command, {
-        cwd: this.config.workDir ?? "/tmp",
-        env: this.envs,
-        timeoutMs,
+    return this.ran(opts?.timeoutMs, (options) => this.driver.run(this.instance, command, options));
+  }
+
+  /** `executeStreaming` when the driver can stream; see {@link SandboxBackend.executeStreaming}. */
+  private async streamed(
+    run: (options: HostedStreamingOptions) => Promise<HostedCommandResult>,
+    opts?: { timeoutMs?: number; onStdoutLine?: (line: string) => void; signal?: AbortSignal },
+  ): Promise<ExecuteResult> {
+    const signal = opts?.signal;
+    if (signal?.aborted) return { stdout: "", stderr: "aborted", exitCode: 130, timedOut: false };
+    const onLine = opts?.onStdoutLine;
+    const lines = onLine === undefined ? undefined : new LineSplitter(onLine);
+    const result = await this.ran(opts?.timeoutMs, (options) =>
+      run({
+        ...options,
+        onStdout: (chunk) => lines?.push(chunk),
+        ...(signal === undefined ? {} : { signal }),
       }),
     );
-    const killedLate = ran.exitCode > SIGNAL_EXIT && performance.now() - startedAt >= timeoutMs;
+    lines?.end();
+    if (!signal?.aborted) return result;
+    return { ...result, exitCode: result.exitCode === 0 ? 130 : result.exitCode, timedOut: false };
+  }
+
+  /**
+   * The bytes of a file in the sandbox; a relative `path` is read from `workDir`. Throws
+   * {@link SandboxNotSupportedError} when the provider's driver cannot read files, and
+   * {@link SandboxFileTooLargeError} when the file is larger than `maxBytes` (default 512 MiB).
+   */
+  async readFileBytes(path: string, opts?: { maxBytes?: number }): Promise<Uint8Array> {
+    const { read } = this.driver;
+    if (read === undefined) {
+      throw new SandboxNotSupportedError(
+        `${this.driver.provider} sandbox cannot read files as bytes`,
+      );
+    }
+    const target = posix.resolve(this.config.workDir ?? "/tmp", path);
+    const maxBytes = opts?.maxBytes ?? DEFAULT_MAX_READ_BYTES;
+    const bytes = await this.orNotAvailable(read.call(this.driver, this.instance, target));
+    if (bytes.byteLength > maxBytes) {
+      throw new SandboxFileTooLargeError(target, maxBytes, bytes.byteLength);
+    }
+    return bytes;
+  }
+
+  /** Runs one command through the driver and turns its answer into an {@link ExecuteResult}. */
+  private async ran(
+    timeoutMs: number | undefined,
+    call: (options: HostedCommandOptions) => Promise<HostedCommandResult>,
+  ): Promise<ExecuteResult> {
+    const limitMs = timeoutMs ?? this.config.timeoutMs ?? 30_000;
+    const startedAt = performance.now();
+    const ran = await this.orNotAvailable(
+      call({ cwd: this.config.workDir ?? "/tmp", env: this.envs, timeoutMs: limitMs }),
+    );
+    const killedLate = ran.exitCode > SIGNAL_EXIT && performance.now() - startedAt >= limitMs;
     const timedOut = ran.timedOut ?? killedLate;
     return {
       stdout: this.truncateOutput(ran.stdout),

@@ -51,6 +51,7 @@ export {
   HostedSandbox,
   type HostedSandboxDriver,
   type HostedSandboxOptions,
+  type HostedStreamingOptions,
 } from "./hosted-sandbox.js";
 // M75 T2.2 — the backend with kernel enforcement + the wrap + the posture. `wrapCommandForSandbox` is
 // `resolveSandboxPosture` are PUBLIC API as required by M75 (T2.3): the first for whoever composes the
@@ -94,8 +95,10 @@ export {
   resolveSandbox,
   SandboxBackend,
   type SandboxConfig,
+  SandboxFileTooLargeError,
   type SandboxNetworkPolicy,
   SandboxNotAvailableError,
+  SandboxNotSupportedError,
   type SandboxProvider,
   SandboxReattachError,
   SandboxSecurityError,
