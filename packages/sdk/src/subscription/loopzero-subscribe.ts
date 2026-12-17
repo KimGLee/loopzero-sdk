@@ -85,7 +85,7 @@ export async function* subscribe<TInput, TOutput>(
       code: "subscribe_baseUrl_missing",
     });
   }
-  const transport = opts.transport ?? "auto";
+  let transport = opts.transport ?? "auto";
   rejectHeadersOverWs(transport, opts);
   const maxReconnects = opts.maxReconnectAttempts ?? 10;
   const retry = opts.retryDelayMs ?? defaultRetry;
@@ -115,6 +115,11 @@ export async function* subscribe<TInput, TOutput>(
       return;
     } catch (cause) {
       if (opts.signal?.aborted) return;
+      // A refused upgrade selects the fallback for this subscription, even with retries disabled.
+      if (transport === "auto" && cause instanceof WsUpgradeError) {
+        transport = "sse";
+        continue;
+      }
       // A 4xx refusal answers the request itself: asking again only repeats it.
       if (isFinalHttpRefusal(cause)) throw cause;
       if (maxReconnects === 0 || attempt >= maxReconnects) {
@@ -177,6 +182,8 @@ async function* openSse<T>(
   }
 }
 
+class WsUpgradeError extends Error {}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: openWs orchestrates WS lifecycle + envelope decode + cleanup — refactor candidate
 async function* openWs<T>(
   name: string,
@@ -198,62 +205,71 @@ async function* openWs<T>(
   }
   const ws = new WS(wsUrl);
 
-  // Set up async iterator-like state.
   const incoming: WireFrame[] = [];
-  // biome-ignore lint/suspicious/noConfusingVoidType: idiomatic event-callback signature; refactoring to undefined would mask the no-value semantics
-  let waiter: ((value: void) => void) | null = null;
+  let opened = false;
   let closed = false;
   let closeError: Error | undefined;
+  let waiter: (() => void) | undefined;
+  const wake = () => {
+    waiter?.();
+    waiter = undefined;
+  };
+  const wait = () =>
+    new Promise<void>((resolve) => {
+      waiter = resolve;
+    });
 
+  ws.addEventListener(
+    "open",
+    () => {
+      opened = true;
+      wake();
+    },
+    { once: true },
+  );
   ws.addEventListener("message", (ev: MessageEvent) => {
-    const data = typeof ev.data === "string" ? ev.data : "";
-    const frame = safeJsonParse<WireFrame>(data);
+    const frame = safeJsonParse<WireFrame>(typeof ev.data === "string" ? ev.data : "");
     if (frame !== undefined) {
       incoming.push(frame);
-      if (waiter !== null) {
-        waiter();
-        waiter = null;
-      }
+      wake();
     }
   });
-  ws.addEventListener("close", () => {
+  ws.addEventListener("close", (ev) => {
     closed = true;
-    if (waiter !== null) {
-      waiter();
-      waiter = null;
-    }
+    // A lost connection may only emit close. Keep intentional server disconnects terminal.
+    if (ev.code === 1006) closeError ??= new Error("WebSocket closed abnormally");
+    wake();
   });
   ws.addEventListener("error", () => {
     closed = true;
     closeError = new Error("WebSocket error");
-    if (waiter !== null) {
-      waiter();
-      waiter = null;
+    wake();
+  });
+
+  // A consumer can pause at yield indefinitely. Abort must close the socket even then.
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    wake();
+    try {
+      ws.close();
+    } catch {
+      /* best effort */
     }
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    ws.addEventListener("open", () => resolve(), { once: true });
-    ws.addEventListener("error", () => reject(new Error("WS connect failed")), { once: true });
-  });
-
-  // Send subscribe request after handshake.
-  ws.send(JSON.stringify({ kind: "subscribe", name, input }));
-
-  if (opts.signal !== undefined) {
-    opts.signal.addEventListener("abort", () => ws.close(), { once: true });
-  }
-
+  };
+  opts.signal?.addEventListener("abort", dispose, { once: true });
   try {
-    while (true) {
+    while (!opened && !closed && !opts.signal?.aborted) await wait();
+    if (opts.signal?.aborted) return;
+    if (!opened) throw new WsUpgradeError("WS connect failed");
+    if (!closed) ws.send(JSON.stringify({ kind: "subscribe", name, input }));
+
+    while (!opts.signal?.aborted) {
       if (incoming.length === 0) {
-        if (closed) {
-          if (closeError !== undefined) throw closeError;
-          return;
-        }
-        await new Promise<void>((resolve) => {
-          waiter = resolve;
-        });
+        if (closeError !== undefined) throw closeError;
+        if (closed) return;
+        await wait();
         continue;
       }
       const frame = incoming.shift() as WireFrame;
@@ -274,11 +290,8 @@ async function* openWs<T>(
       };
     }
   } finally {
-    try {
-      ws.close();
-    } catch {
-      /* ignore */
-    }
+    opts.signal?.removeEventListener("abort", dispose);
+    dispose();
   }
 }
 
@@ -354,9 +367,9 @@ async function* streamToAsyncIterable(
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     if (signal?.aborted) {
-      reject(new Error("aborted"));
+      resolve();
       return;
     }
     const t = setTimeout(() => {
@@ -365,7 +378,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     const onAbort = () => {
       clearTimeout(t);
-      reject(new Error("aborted"));
+      resolve();
     };
     signal?.addEventListener("abort", onAbort, { once: true });
   });
