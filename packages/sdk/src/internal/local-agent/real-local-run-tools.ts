@@ -61,7 +61,10 @@ function inheritedPlugins(plugins: AgentOptions["plugins"]): readonly Plugin[] |
  *
  * @internal
  */
-export function resolveInheritedCredentials(agentOptions: AgentOptions): InheritedCredentials {
+export function resolveInheritedCredentials(
+  agentOptions: AgentOptions,
+  model = agentOptions.model,
+): InheritedCredentials {
   // #55 — hand the parent's code-registered plugins (array form carries the
   // PermissionPlugin) down so the child runs under the same permission gate.
   const parentPlugins = inheritedPlugins(agentOptions.plugins);
@@ -89,7 +92,7 @@ export function resolveInheritedCredentials(agentOptions: AgentOptions): Inherit
   const parentBuiltins = agentOptions.builtinTools;
   return {
     ...(agentOptions.apiKey !== undefined ? { apiKey: agentOptions.apiKey } : {}),
-    ...(typeof agentOptions.model === "object" ? { model: agentOptions.model } : {}),
+    ...(typeof model === "object" ? { model } : {}),
     ...(parentPlugins !== undefined ? { plugins: parentPlugins } : {}),
     ...(parentSandbox !== undefined ? { sandbox: parentSandbox } : {}),
     ...(parentSettingSources !== undefined ? { settingSources: parentSettingSources } : {}),

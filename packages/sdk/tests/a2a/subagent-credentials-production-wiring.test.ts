@@ -75,6 +75,28 @@ describe("loopzero#148 — the run establishes the credential scope", () => {
     });
   });
 
+  it("gives a delegated child the run's model override and parameters", async () => {
+    const model = { id: "claude-opus-4-6", params: [{ id: "thinking", value: "high" }] };
+    const run = createRealLocalRun({
+      agentId: "agent-wiring-override",
+      model,
+      message: "delegate it",
+      agentOptions: {
+        apiKey: "sk-ant-parent-key",
+        model: { id: "claude-sonnet-4-6" },
+        tools: [SubAgent.create({ name: "researcher", description: "d", instructions: "i" })],
+      },
+      sendOptions: { model },
+      workspaceCwd: process.cwd(),
+      hooks: {} as never,
+    } as never);
+
+    await run.wait();
+
+    expect(childOptions).toHaveLength(1);
+    expect(childOptions[0]?.model).toEqual(model);
+  });
+
   it("test_COUNTERPROOF_the_child_gets_THIS_parents_key_not_a_constant", async () => {
     // A second run with a different credential. Without this, the assertion above could be passing
     // on a hard-coded value — and a cross-tenant leak would read as a pass.
