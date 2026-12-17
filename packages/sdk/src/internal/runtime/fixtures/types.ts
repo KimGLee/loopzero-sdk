@@ -53,6 +53,8 @@ export interface FixtureScript {
   /** Doom-loop guard: true when the loop stopped on identical-repeat tool calls. Copied from
    *  `AgentLoopOutput.stoppedByDoomLoop` onto `RunResult.stoppedByDoomLoop`. */
   stoppedByDoomLoop?: boolean;
+  /** An output processor blocked a text; copied onto `RunResult.tripwire` of a cancelled run. */
+  tripwire?: import("../../../types/processors.js").ProcessorTripwire;
   /** Tool calls a gate deferred; set with `finalStatus: "deferred"`. */
   deferredToolCalls?: readonly import("../../../types/run.js").DeferredToolCall[];
   /**

@@ -1,9 +1,13 @@
 import type { AgentDefinition, AgentOptions, ModelSelection } from "../../types/agent.js";
 import type { Run, RunOperation, RunStatus, SDKUserMessage, SendOptions } from "../../types/run.js";
 import { DEFAULT_AGENTIC_MODEL_ID } from "../runtime/config/default-model.js";
-import { buildFixtureScript } from "../runtime/fixtures/fixture-responder.js";
+import { buildFixtureScript, type FixtureScript } from "../runtime/fixtures/fixture-responder.js";
 import { FixtureRunBase, prepareRunContext } from "../runtime/fixtures/fixture-run-base.js";
 import type { MemoryFact } from "../runtime/memory-glue/memory-store.js";
+import {
+  holdScriptEvents,
+  releaseProcessedScript,
+} from "../runtime/processors/script-output-processors.js";
 import { registerRun } from "../runtime/registry/run-registry.js";
 import type { SessionMessage } from "../session/index.js";
 
@@ -62,6 +66,7 @@ export function createLocalRun(options: CreateLocalRunOptions): Run {
 
   // SE3 — capture the turn's provenance so `buildResult` forwards it onto RunResult.origin.
   if (options.sendOptions.origin !== undefined) script.origin = options.sendOptions.origin;
+  holdForOutputProcessors(script, options);
 
   const handle = new LocalRun({
     id,
@@ -74,6 +79,28 @@ export function createLocalRun(options: CreateLocalRunOptions): Run {
   handle.bootstrap();
   registerRun(handle);
   return handle;
+}
+
+/**
+ * #160 - with output processors, the script's events stay out of view until the processors have
+ * seen their texts, which happens just before the run completes. A cancellable script (one that
+ * waits for `cancel()`) therefore shows no events, which is what it would show of a blocked text.
+ */
+function holdForOutputProcessors(script: FixtureScript, options: CreateLocalRunOptions): void {
+  const processors = options.agentOptions.outputProcessors ?? [];
+  if (processors.length === 0) return;
+  const held = holdScriptEvents(script);
+  const authored = script.beforeComplete;
+  script.beforeComplete = async () => {
+    await authored?.();
+    await releaseProcessedScript({
+      script,
+      held,
+      processors,
+      agentId: options.agentId,
+      onRunEvent: options.sendOptions.onRunEvent,
+    });
+  };
 }
 
 class LocalRun extends FixtureRunBase {

@@ -151,5 +151,6 @@ export async function finalizeLoopOutput(
     ...(ctx.stoppedAtIterationLimit === true ? { stoppedAtIterationLimit: true } : {}),
     ...(ctx.stoppedByDoomLoop === true ? { stoppedByDoomLoop: true } : {}),
     ...(ctx.deferredToolCalls !== undefined ? { deferredToolCalls: ctx.deferredToolCalls } : {}),
+    ...(ctx.tripwire !== undefined ? { tripwire: ctx.tripwire } : {}),
   };
 }

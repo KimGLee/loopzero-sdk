@@ -18,6 +18,7 @@ import { stripThinkBlocks } from "../tool-dispatch/strip-think.js";
 import { renderCurrentTime } from "./current-time.js";
 import type { LoopContext } from "./loop-context-init.js";
 import { buildAssistantEvent, buildThinkingEvent } from "./message-builders.js";
+import { emitTextDelta, holdsTextDeltas } from "./output-processing.js";
 import { promptCacheRequest } from "./prompt-cache.js";
 import { processRequest } from "./request-processors.js";
 import type { ResolvedTool } from "./tool-dispatch.js";
@@ -341,7 +342,10 @@ async function collectLlmEvents(
       registerLoopError(ctx, cause);
       // The turn is still errored — this hands back what arrived, it does not call it a success.
       ctx.finalText = partial.text;
-      if (partial.text !== "") ctx.events.push(buildAssistantEvent(inputs, partial.text));
+      // #160 - text the output processors have not seen is shown by `continueOrTerminate`, after them.
+      if (partial.text !== "" && !holdsTextDeltas(inputs)) {
+        ctx.events.push(buildAssistantEvent(inputs, partial.text));
+      }
     }
     errored = true;
   }
@@ -394,7 +398,8 @@ async function consumeStreamEvent(
     const text = event.text ?? "";
     // B-497: the first answer text ends the reasoning block, so close it before the text shows.
     if (text.length > 0) await closeReasoningOnce(inputs, reasoning);
-    await emitTextDeltaCallback(inputs, text);
+    // #160 - with output processors the round's text leaves once, processed, when the round ends.
+    if (!holdsTextDeltas(inputs)) await emitTextDelta(inputs, text);
     return text;
   }
   if (event.type === "reasoning_delta") {
@@ -557,16 +562,6 @@ async function finalizeReasoning(
     text: reasoning.text,
     ...(reasoning.signature !== undefined ? { signature: reasoning.signature } : {}),
   };
-}
-
-async function emitTextDeltaCallback(inputs: AgentLoopInputs, text: string): Promise<void> {
-  if (inputs.onDelta === undefined) return;
-  const cb = inputs.onDelta;
-  await safeCall(
-    () => cb({ update: { type: "text-delta", text } }),
-    undefined,
-    "SendOptions.onDelta",
-  );
 }
 
 /** issue #47: deliver a reasoning delta live as a `thinking-delta` InteractionUpdate. */

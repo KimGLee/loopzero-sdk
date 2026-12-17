@@ -311,6 +311,7 @@ function applyScriptMetrics(base: RunResult, script: FixtureScript): void {
   if (script.deferredToolCalls !== undefined && base.status === "deferred") {
     base.deferredToolCalls = script.deferredToolCalls;
   }
+  if (script.tripwire !== undefined && base.status === "cancelled") base.tripwire = script.tripwire;
   // SE3 — forward the turn's provenance onto the run result.
   if (script.origin !== undefined) base.origin = script.origin;
 }

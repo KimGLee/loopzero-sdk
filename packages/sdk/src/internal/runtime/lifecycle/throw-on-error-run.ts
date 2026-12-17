@@ -7,7 +7,7 @@
  * {@link readRunResolving}, which always resolves, so the lifecycle still reaches its `postRun`
  * hook on a failed run.
  *
- * The view is lazy and memoised, like `wrap-output-run.ts`: no rejected promise exists until
+ * The view is lazy and memoised: no rejected promise exists until
  * somebody calls `wait()`, so a caller who never awaits a failed run sees no unhandled rejection.
  *
  * Internal module, not part of the public API.

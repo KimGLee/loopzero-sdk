@@ -20,6 +20,7 @@ import {
   terminalToolReply,
 } from "./loop-tool-steps.js";
 import { buildAssistantEvent, buildAssistantTurn } from "./message-builders.js";
+import { processOutputText, showErroredRoundText } from "./output-processing.js";
 import { dispatchTools, type ResolvedTool } from "./tool-dispatch.js";
 import type { AgentLoopInputs, AgentLoopOutput } from "./types.js";
 import { accumulateUsage, trackTurnUsage } from "./usage-and-cost.js";
@@ -95,6 +96,8 @@ export async function runAgentLoop(inputs: AgentLoopInputs): Promise<AgentLoopOu
       const decision = await runIteration(inputs, ctx);
       lastTurnDecision = decision;
       if (decision === "done") {
+        // #160 - an output processor blocked a text: the run is over, a steered message included.
+        if (ctx.tripwire !== undefined) break;
         // A steered message that landed during the final call keeps the run going; otherwise the
         // queue closes in the same tick, so nothing can slip in between.
         const late = inputs.steerQueue?.drainOrClose() ?? [];
@@ -320,7 +323,9 @@ export async function endRunOnTerminalTool(
   reply: string,
 ): Promise<"continue" | "done"> {
   if (await reflectAfterStop(inputs, ctx)) return "continue";
-  ctx.finalText = reply;
+  const shown = await processOutputText(inputs, ctx, reply, { releaseDelta: false });
+  if (shown === undefined) return "done";
+  ctx.finalText = shown;
   ctx.finalStatus = "finished";
   return "done";
 }
@@ -391,17 +396,25 @@ export async function continueOrTerminate(
   ctx: LoopContext,
   llmOutput: LlmTurnOutput,
 ): Promise<"continue" | "done" | "error"> {
-  if (llmOutput.errored) return "error";
+  if (llmOutput.errored) {
+    await showErroredRoundText(inputs, ctx, llmOutput.text);
+    return "error";
+  }
   const tCtx = { agentId: inputs.agentId, runId: inputs.runId };
   // #65 — apply `transform_llm_output` ONCE, up front, so the transformed text
   // reaches the user-visible step + finalText + the message history, on final
   // text turns as well as tool-call turns (previously it ran only in the
   // tool_use branch and only into message history, never touching what the
   // caller actually receives).
-  const text =
+  const transformed =
     llmOutput.text.length > 0
       ? await transformLlmOutputText(inputs, llmOutput.text, tCtx)
       : llmOutput.text;
+  // #160 - the output processors run after the hook, so a guardrail judges the text as it would be
+  // shown. Narration before a tool call passes through them too. A blocked text ends the run here,
+  // before any tool of the round runs, and reaches no surface.
+  const text = await processOutputText(inputs, ctx, transformed, { releaseDelta: true });
+  if (text === undefined) return "done";
   // loopzero#122 — the round's block, consumed exactly once, on whichever path closes this round.
   const thinking = llmOutput.thinking;
   if (text.length > 0) {
@@ -494,13 +507,14 @@ async function inspectDoomLoop(
   );
   if (verdict.kind === "hard") {
     ctx.stoppedByDoomLoop = true;
-    await emitAssistantTextStep(
+    const message = await processOutputText(
       inputs,
       ctx,
       verdict.message ?? "Stopped: repeated identical tool calls made no progress.",
-      // The doom-loop stop message is the SDK's own text, not a model turn — it has no thinking.
-      undefined,
+      { releaseDelta: false },
     );
+    // The doom-loop stop message is the SDK's own text, not a model turn: it has no thinking.
+    if (message !== undefined) await emitAssistantTextStep(inputs, ctx, message, undefined);
     return "stop";
   }
   if (verdict.kind === "soft") {

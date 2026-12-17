@@ -26,7 +26,6 @@ import {
 import { normalizeModel } from "../runtime/model-selection.js";
 import { runInputProcessors } from "../runtime/processors/run-processors.js";
 import { createTripwireRun } from "../runtime/processors/tripwire-run.js";
-import { wrapRunWithOutputProcessors } from "../runtime/processors/wrap-output-run.js";
 import type { ResolvedSendSkills } from "../runtime/system-prompt/local-assembly.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
 import { validateSendOptions } from "../runtime/validation/validate-agent-options.js";
@@ -343,25 +342,16 @@ export async function executeSendLocked(
     ...(resume !== undefined ? { resumeCalls: resume } : {}),
     skillTools: assembled.skillTools,
   };
+  // #160: output processors run inside the run, on each round's text before it reaches any
+  // surface (`internal/agent-loop/output-processing.ts`), so the reply every wrap below observes,
+  // the post_assistant_reply memory hook included, is already the processed one.
   const run = await dispatchWithFallback(inputs, dispatchArgs);
-  // SE24 — output processors wrap INNER (they redact/block the model text) so the
-  // post_assistant_reply memory hook observes the FINAL (processed) reply.
-  const outputProcessors = inputs.options.outputProcessors;
-  const processedRun =
-    outputProcessors !== undefined && outputProcessors.length > 0
-      ? wrapRunWithOutputProcessors({
-          run,
-          processors: outputProcessors,
-          agentId: inputs.agentId,
-          onRunEvent: options.onRunEvent,
-        })
-      : run;
-  scheduleTurnReview({ queue: inputs.turnReviews, run: processedRun, userText });
+  scheduleTurnReview({ queue: inputs.turnReviews, run, userText });
   const hookedRun = wrapRunWithPostReplyHook({
     pluginManager: inputs.pluginManagerCode,
     agentId: inputs.agentId,
     options: inputs.options,
-    run: processedRun,
+    run,
     userText,
   });
   // SE34 — outermost wrap: judge the FINAL reply against the per-send completion

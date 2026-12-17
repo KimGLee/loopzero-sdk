@@ -177,6 +177,9 @@ function buildLoopInputs(
     ...(options.agentOptions.inputProcessors !== undefined
       ? { requestProcessors: options.agentOptions.inputProcessors }
       : {}),
+    ...(options.agentOptions.outputProcessors !== undefined
+      ? { outputProcessors: options.agentOptions.outputProcessors }
+      : {}),
     ...(options.onStep !== undefined ? { onStep: options.onStep } : {}),
     ...(options.onDelta !== undefined ? { onDelta: options.onDelta } : {}),
     ...(options.sendOptions.toolChoice !== undefined
@@ -459,6 +462,7 @@ class RealLocalRun extends FixtureRunBase {
     if (output.stoppedAtIterationLimit === true) this.script.stoppedAtIterationLimit = true;
     // Doom-loop guard: surface the identical-repeat stop signal onto the RunResult.
     if (output.stoppedByDoomLoop === true) this.script.stoppedByDoomLoop = true;
+    if (output.tripwire !== undefined) this.script.tripwire = output.tripwire;
     if (output.error !== undefined && this.script.errorDetail === undefined) {
       this.script.errorDetail = {
         message: output.error.message,

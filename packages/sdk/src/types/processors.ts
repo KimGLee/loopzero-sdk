@@ -3,7 +3,7 @@
  * `tests/lint/types-name-their-owner.test.ts` re-derives it.
  *
  * SE24 — processor pipeline. A `Processor` inspects/transforms/blocks
- * the user message (input) or the model's final text (output). Processors run in
+ * the user message (input) or the text of each model round (output). Processors run in
  * order; each may rewrite its payload, `abort(reason)` to stop the run (surfaced
  * as {@link RunResult.tripwire} + a `tripwire` run-event), or `warn()` to report
  * a non-blocking violation. The pipeline is provider-agnostic and carries NO LLM
@@ -49,7 +49,7 @@ export interface InputProcessorContext extends ProcessorControls {
 
 /** Context passed to {@link Processor.processOutput}. @public */
 export interface OutputProcessorContext extends ProcessorControls {
-  /** The model's final assistant text for this run. */
+  /** The text of one model round: the answer, or the text written before a tool call. */
   text: string;
   agentId: string;
 }
@@ -115,7 +115,7 @@ export interface ProcessedRequestParts {
 
 /**
  * A guardrail processor. Provide `processInput` (runs before the LLM) and/or
- * `processOutput` (runs on the final text). A processor's `strategy` (block /
+ * `processOutput` (runs on the text of each model round). A processor's `strategy` (block /
  * rewrite / redact / warn) is expressed via the {@link ProcessorControls}:
  * return the transformed payload to rewrite/redact, `abort()` to block, `warn()`
  * to report without blocking. The core ships no strategy enum — strategies are a
@@ -134,9 +134,9 @@ export interface Processor {
   // biome-ignore lint/suspicious/noConfusingVoidType: `void` is intentional — an observe-only processor returns nothing (preserves the payload), the same shape a peer framework allows.
   processInput?(ctx: InputProcessorContext): string | void | Promise<string | void>;
   /**
-   * Transform or block the model's final text before it reaches the caller.
-   * Return the (possibly redacted) text; returning nothing (void) preserves the
-   * text unchanged. May be `async`.
+   * Transform or block the text of each model round before it reaches any surface of the run (see
+   * `AgentOptions.outputProcessors`). Return the (possibly redacted) text; returning nothing (void)
+   * preserves the text unchanged. May be `async`.
    */
   // biome-ignore lint/suspicious/noConfusingVoidType: `void` is intentional — an observe-only processor returns nothing (preserves the payload), the same shape a peer framework allows.
   processOutput?(ctx: OutputProcessorContext): string | void | Promise<string | void>;

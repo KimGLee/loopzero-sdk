@@ -415,16 +415,7 @@ describe("executeSendLocked — memory facts", () => {
 });
 
 describe("executeSendLocked — output processors", () => {
-  it("returns the dispatched run unwrapped when no output processors are configured", async () => {
-    const { inputs } = build();
-
-    const run = await executeSendLocked(inputs, "hello", {});
-    const result = await run.wait();
-
-    expect(result.result).toBe("MODEL TEXT");
-  });
-
-  it("redacts the final reply through the output processors when they are configured", async () => {
+  it("leaves the dispatched reply to the run, which applies the output processors itself", async () => {
     const { inputs } = build();
     inputs.options.outputProcessors = [
       { id: "shout", processOutput: (ctx) => ctx.text.toLowerCase() },
@@ -433,7 +424,7 @@ describe("executeSendLocked — output processors", () => {
     const run = await executeSendLocked(inputs, "hello", {});
     const result = await run.wait();
 
-    expect(result.result).toBe("model text");
+    expect(result.result).toBe("MODEL TEXT");
   });
 });
 
@@ -716,32 +707,6 @@ describe("executeSendLocked — plugin memory hooks", () => {
     expect(seen[0]?.agentId).toBe(agentId);
     expect(seen[0]?.prompt).toBe("what is the deploy target?");
     expect(seen[0]?.reply).toBe("MODEL TEXT");
-  });
-
-  it("shows the hook the PROCESSED reply, because output processors wrap inside it", async () => {
-    // The wrap order the source defends in a comment and nothing pinned: output
-    // processors go INNER so `post_assistant_reply` observes the FINAL text. Swap
-    // the two and memory records the raw model output the user never saw.
-    const replies: string[] = [];
-    let fired: () => void = () => undefined;
-    const hookRan = new Promise<void>((resolve) => {
-      fired = resolve;
-    });
-    const manager = await managerWithPostReply((ctx) => {
-      replies.push(ctx.reply);
-      fired();
-    });
-    const { inputs } = build({ pluginManagerCode: manager });
-    inputs.options.outputProcessors = [
-      { id: "redact", processOutput: () => "[REDACTED BY POLICY]" },
-    ];
-
-    const run = await executeSendLocked(inputs, "hello", {});
-    const result = await run.wait();
-    await hookRan;
-
-    expect(result.result).toBe("[REDACTED BY POLICY]");
-    expect(replies).toEqual(["[REDACTED BY POLICY]"]);
   });
 
   it("wraps the user message in the recalled memory context from pre_user_send", async () => {

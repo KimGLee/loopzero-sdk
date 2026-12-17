@@ -200,6 +200,11 @@ export interface AgentLoopInputs {
   providerName?: string;
   /** Processors with a `processRequest`, run before each model call. */
   requestProcessors?: readonly import("../../types/processors.js").Processor[];
+  /**
+   * `AgentOptions.outputProcessors`. When set, the text of each round passes through them before it
+   * reaches any surface, and the round's text deltas are held until it has.
+   */
+  outputProcessors?: readonly import("../../types/processors.js").Processor[];
   /** Anthropic prompt caching for the tools and the conversation. Undefined = system only. */
   promptCache?: import("../../types/run.js").PromptCacheOptions;
   /**
@@ -364,4 +369,6 @@ export interface AgentLoopOutput {
   stoppedByDoomLoop?: boolean;
   /** Tool calls a `pre_tool_call` handler deferred; set with `finalStatus: "deferred"`. */
   deferredToolCalls?: readonly import("../../types/run.js").DeferredToolCall[];
+  /** An output processor blocked a text; set with `finalStatus: "cancelled"`. */
+  tripwire?: import("../../types/processors.js").ProcessorTripwire;
 }

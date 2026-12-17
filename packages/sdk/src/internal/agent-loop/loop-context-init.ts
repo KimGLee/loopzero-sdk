@@ -67,6 +67,8 @@ export interface LoopContext {
    * to the hard threshold (no progress). Threaded onto `AgentLoopOutput` → `RunResult.stoppedByDoomLoop`.
    */
   stoppedByDoomLoop?: boolean;
+  /** Set when an output processor blocked a text of this run; the run ends `cancelled`. */
+  tripwire?: import("../../types/processors.js").ProcessorTripwire;
   /** Tool calls a `pre_tool_call` handler deferred this run. */
   deferredToolCalls?: readonly import("../../types/run.js").DeferredToolCall[];
   /** Per-run doom-loop detector; `undefined` when disabled via `SendOptions.doomLoop: false`. */

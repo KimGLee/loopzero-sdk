@@ -856,15 +856,32 @@ export interface AgentOptions {
    */
   skills?: SkillsSettings | SkillsResolver;
   /**
-   * SE24 — guardrail processors. `inputProcessors` run in order before the LLM
-   * (normalize / validate / block / rewrite the user message); `outputProcessors`
-   * run on the model's final text before it reaches the caller (redact / block).
-   * An input processor with `processRequest` also shapes each model call's messages.
-   * A processor that `abort()`s stops the run with a {@link RunResult.tripwire}
-   * (+ a `tripwire` run-event). Empty/absent ⇒ unchanged behavior. See
+   * SE24: guardrail processors that run in order before the LLM (normalize / validate / block /
+   * rewrite the user message). A processor with `processRequest` also shapes each model call's
+   * messages. A processor that `abort()`s stops the run with a {@link RunResult.tripwire} (and a
+   * `tripwire` run event) before the model is called. Empty or absent: no change. See
    * {@link Processor}.
    */
   inputProcessors?: readonly import("./processors.js").Processor[];
+  /**
+   * Guardrail processors over the text the model writes (redact / rewrite / block). They run on the
+   * text of each model round, the text before a tool call included, after the `transform_llm_output`
+   * plugin hook, and before that text reaches any surface: `run.stream()`, `run.events()`,
+   * `SendOptions.onDelta`, `run.wait()`, `run.conversation()` and the stored history the next turn
+   * sends to the model. A processor therefore runs once per round that has text, and sees that
+   * round's text whole.
+   *
+   * With output processors configured, `onDelta` does not stream a round's text token by token: the
+   * round's `text-delta`s are held, and one `text-delta` with the processed text arrives when the
+   * round ends. Reasoning deltas still stream live; processors do not see reasoning.
+   *
+   * A processor that `abort()`s ends the run `cancelled` with a {@link RunResult.tripwire} and a
+   * `tripwire` run event, keeping `usage` and `cost`. The blocked text reaches no surface and the
+   * history, and the tools the model called in that round do not run. Text from earlier rounds that
+   * passed stays. When a round fails mid-stream, its partial text is shown only after the
+   * processors let it through, and the run still ends in `error`. Empty or absent: no change, and
+   * text deltas stream as the model writes them.
+   */
   outputProcessors?: readonly import("./processors.js").Processor[];
   /** Memory configuration. Persists durable facts; auto-recalled on send. */
   memory?: MemorySettings;
