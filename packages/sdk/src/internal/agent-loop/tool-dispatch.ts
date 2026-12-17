@@ -142,11 +142,9 @@ async function dispatchSingleCall(
     deferredSink,
   };
 
-  const abortedBeforeStart = skipWhenRunAborted(dc, undefined, false);
-  if (abortedBeforeStart !== undefined) return abortedBeforeStart;
-
-  const forkVeto = vetoFromForkWhitelist(dc);
-  if (forkVeto !== undefined) return forkVeto;
+  // A call that waited for a slot after the run was aborted never starts.
+  const notStarted = skipWhenRunAborted(dc, undefined, false) ?? vetoFromForkWhitelist(dc);
+  if (notStarted !== undefined) return notStarted;
 
   const resolved = tools.find((tool) => tool.name === workingCall.name);
   const toolSpan = startToolCallSpan(dc, resolved, repairs);
