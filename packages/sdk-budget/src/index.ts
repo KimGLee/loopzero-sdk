@@ -27,6 +27,23 @@ export {
   listBudgets,
   snapshotAll,
 } from "./internal/registry.js";
+// Spend paid before the call: a cap per key and UTC period, reserved before the provider is asked.
+export {
+  createMemorySpendLedger,
+  type MemorySpendLedgerOptions,
+  periodBounds,
+  type ReserveResult,
+  reserveOrThrow,
+  type SpendCap,
+  SpendCapExceededError,
+  type SpendEntry,
+  type SpendGateOptions,
+  type SpendLedger,
+  type SpendLedgerGate,
+  type SpendPeriod,
+  type SpendReservation,
+  spendGate,
+} from "./spend-ledger.js";
 export {
   createUsdBudgetTracker,
   type UsdBudgetTrackerOptions,

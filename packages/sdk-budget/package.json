@@ -50,7 +50,8 @@
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
     "vitest": "^4.1.12",
-    "loopzero-sdk": "workspace:*"
+    "loopzero-sdk": "workspace:*",
+    "loopzero-sdk-tools": "workspace:*"
   },
   "publishConfig": {
     "provenance": true,

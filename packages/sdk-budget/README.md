@@ -69,6 +69,47 @@ sdk-core retains its own copies for v1.x sync API back-compat. Consumers
 SHOULD migrate to importing from `loopzero-sdk-budget` directly before
 sdk-core v3.0 (which will drop the duplicated source).
 
+### Spend paid before the call
+
+A provider billed per request (speech, video, images) is paid before it answers. `SpendLedger`
+reserves the cost under a cap for one key and one UTC calendar period, and refuses when it would
+not fit, so nothing is spent past the cap:
+
+```ts
+import { createMemorySpendLedger, reserveOrThrow, spendGate } from "loopzero-sdk-budget";
+
+const ledger = createMemorySpendLedger();
+const cap = { capUsd: 50, period: "utc-month" } as const;
+
+const result = await ledger.reserve({ key: "elevenlabs", costUsd: 0.3 }, cap);
+if (result.status === "over_cap") throw new Error(`spent ${result.spentUsd} of ${result.capUsd}`);
+try {
+  await callTheProvider();
+} catch (err) {
+  await ledger.release(result.reservation.id); // the provider never served it
+  throw err;
+}
+
+// The same with a typed error (code "spend_cap_exceeded"):
+await reserveOrThrow(ledger, { key: "elevenlabs", costUsd: 0.3 }, cap);
+
+// As the `spend` gate of createCachedSpeech from loopzero-sdk-tools/voice:
+const spend = spendGate(ledger, { key: "elevenlabs", ...cap });
+```
+
+`periodBounds("utc-month", now)` gives the period's start (inclusive) and end (exclusive). A month
+starts at midnight UTC on the first, whatever the host's time zone. Releasing a reservation twice
+gives it back once.
+
+`createMemorySpendLedger` holds the reservations in one process. Two processes each keep their own,
+so together they can spend twice the cap. When more than one process shares a cap, use
+`PostgresSpendLedger` from `loopzero-storage-postgres`, which serializes the reservations of a key
+in the database.
+
+The run budget above (`createBudget`, `createUsdBudgetTracker`) counts tokens after the model
+answered, for one process. Use it to stop an agent run; use a `SpendLedger` to refuse a paid call
+before it is made.
+
 ## When to use vs `createCounterBudgetTracker` (sdk-core)
 
 | Need | Use |
