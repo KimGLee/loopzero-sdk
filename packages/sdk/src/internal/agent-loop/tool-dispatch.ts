@@ -12,7 +12,7 @@ import { genAiToolAttributes } from "../telemetry/gen-ai-attributes.js";
 import { HISTOGRAM_NAMES } from "../telemetry/span-names.js";
 import { type RepairableTool, repairToolCall } from "../tool-dispatch/repair-middleware.js";
 import { executeTool, renderToolResult, type ToolResult } from "./tool-executors.js";
-import { raceToolExecution } from "./tool-timeout.js";
+import { abortedToolResult, raceToolExecution } from "./tool-timeout.js";
 import type { AgentLoopInputs, ResolvedTool } from "./types.js";
 
 export type { ResolvedTool } from "./types.js";
@@ -142,6 +142,9 @@ async function dispatchSingleCall(
     deferredSink,
   };
 
+  const abortedBeforeStart = skipWhenRunAborted(dc, undefined, false);
+  if (abortedBeforeStart !== undefined) return abortedBeforeStart;
+
   const forkVeto = vetoFromForkWhitelist(dc);
   if (forkVeto !== undefined) return forkVeto;
 
@@ -174,6 +177,10 @@ async function dispatchSingleCall(
     return fileVeto;
   }
 
+  // The pre-tool hooks can wait on a person; the run may have been aborted meanwhile.
+  const abortedAfterHooks = skipWhenRunAborted(dc, toolSpan, true);
+  if (abortedAfterHooks !== undefined) return abortedAfterHooks;
+
   // SE2 — all vetoes passed; the tool is about to dispatch. Emit tool_progress.
   emitRunEvent(inputs.runEventSink, {
     type: "tool_progress",
@@ -190,6 +197,30 @@ async function dispatchSingleCall(
     runId: inputs.runId,
   });
   return finalizeSpanAndPostHook(dc, result, toolSpan);
+}
+
+/**
+ * A call that has not started when the run's signal is aborted never starts.
+ *
+ * Calls of one step share a bounded pool, so a call can wait for a slot, and then for its pre-tool
+ * hooks, after the run was aborted. `raceToolExecution` only checks the signal once the tool is
+ * already running, so without this check the queued tool ran its side effect and only its result
+ * said "aborted". The skipped call gets that same aborted result and no `postToolUse` hook, since
+ * the tool never ran.
+ */
+function skipWhenRunAborted(
+  dc: DispatchContext,
+  toolSpan: ToolSpan,
+  runningEventPushed: boolean,
+): LlmContentPart | undefined {
+  const signal = dc.inputs.signal;
+  if (signal?.aborted !== true) return undefined;
+  const result = abortedToolResult(signal);
+  toolSpan?.setAttribute("tool.skipped_after_abort", true);
+  toolSpan?.end();
+  if (!runningEventPushed) dc.events.push(buildToolUseRunning(dc));
+  dc.events.push(buildToolUseCompleted(dc, result));
+  return { type: "tool_result", toolUseId: dc.call.id, content: renderToolResult(result) };
 }
 
 interface RepairedCallShape {

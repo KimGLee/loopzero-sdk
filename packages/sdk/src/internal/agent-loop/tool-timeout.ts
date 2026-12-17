@@ -20,7 +20,8 @@ export interface ToolRaceOptions {
 /** Exit code used for a tool that was aborted/timed out (matches the sandbox 124). */
 const TOOL_ABORTED_EXIT = 124;
 
-function abortedResult(signal: AbortSignal): ToolResult {
+/** The result of a tool call the run's signal stopped, or kept from starting. */
+export function abortedToolResult(signal: AbortSignal): ToolResult {
   const reason = signal.reason as { name?: string } | undefined;
   const timedOut = reason?.name === "TimeoutError";
   return {
@@ -49,7 +50,7 @@ export function raceToolExecution(
   if (timeoutMs !== undefined) signals.push(AbortSignal.timeout(timeoutMs));
   const merged = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
 
-  if (merged.aborted) return Promise.resolve(abortedResult(merged));
+  if (merged.aborted) return Promise.resolve(abortedToolResult(merged));
 
   // ARCH-03 — attach the listener to a per-call controller, not the caller's
   // long-lived run signal, and remove it once the race settles, so tool-heavy
@@ -59,7 +60,7 @@ export function raceToolExecution(
     const onAbort = (): void => {
       if (settled) return;
       settled = true;
-      resolve(abortedResult(merged));
+      resolve(abortedToolResult(merged));
     };
     merged.addEventListener("abort", onAbort, { once: true });
     exec.then(
