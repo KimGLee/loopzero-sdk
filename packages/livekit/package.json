@@ -1,6 +1,6 @@
 {
   "name": "loopzero-livekit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Put a loopzero-sdk realtime voice in a LiveKit room, where people talk to it from a browser, an app or a phone.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",
