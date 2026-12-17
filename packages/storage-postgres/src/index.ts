@@ -40,10 +40,6 @@ export {
   PostgresSessionStore,
   type PostgresSessionStoreOptions,
 } from "./postgres-session-store.js";
-export {
-  PostgresSpendLedger,
-  type PostgresSpendLedgerOptions,
-} from "./postgres-spend-ledger.js";
 export { PostgresTaskStore, type PostgresTaskStoreOptions } from "./postgres-task-store.js";
 export {
   PostgresUsageStore,

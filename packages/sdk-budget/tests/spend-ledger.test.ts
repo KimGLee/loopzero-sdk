@@ -12,6 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
+  assertSpendInputs,
   createMemorySpendLedger,
   periodBounds,
   reserveOrThrow,
@@ -135,6 +136,21 @@ describe("createMemorySpendLedger", () => {
       ledger.reserve({ key: "voice", costUsd: 1 }, { capUsd: Infinity, period: "utc-month" }),
     ).rejects.toThrow(RangeError);
     await expect(ledger.reserve({ key: "", costUsd: 1 }, MONTH_CAP_10)).rejects.toThrow(RangeError);
+  });
+});
+
+describe("assertSpendInputs", () => {
+  it("accepts a reservation every ledger can record", () => {
+    expect(() => assertSpendInputs({ key: "voice", costUsd: 0 }, MONTH_CAP_10)).not.toThrow();
+  });
+
+  it.each([
+    [{ key: "", costUsd: 1 }, MONTH_CAP_10, "spend key"],
+    [{ key: "voice", costUsd: Number.NaN }, MONTH_CAP_10, "costUsd"],
+    [{ key: "voice", costUsd: 1 }, { capUsd: -1, period: "utc-month" }, "capUsd"],
+    [{ key: "voice", costUsd: 1 }, { capUsd: 1, period: "1w" }, "unknown spend period"],
+  ])("refuses %j under %j, naming %s", (entry, cap, named) => {
+    expect(() => assertSpendInputs(entry, cap as never)).toThrow(named);
   });
 });
 

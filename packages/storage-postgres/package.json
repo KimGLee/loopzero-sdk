@@ -29,6 +29,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./spend": {
+      "import": {
+        "types": "./dist/spend.d.ts",
+        "default": "./dist/spend.js"
+      },
+      "require": {
+        "types": "./dist/spend.d.cts",
+        "default": "./dist/spend.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

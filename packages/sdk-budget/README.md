@@ -99,12 +99,13 @@ const spend = spendGate(ledger, { key: "elevenlabs", ...cap });
 
 `periodBounds("utc-month", now)` gives the period's start (inclusive) and end (exclusive). A month
 starts at midnight UTC on the first, whatever the host's time zone. Releasing a reservation twice
-gives it back once.
+gives it back once. `assertSpendInputs(entry, cap)` is the input check every ledger runs before it
+reads or writes, exported so another implementation refuses the same inputs.
 
 `createMemorySpendLedger` holds the reservations in one process. Two processes each keep their own,
 so together they can spend twice the cap. When more than one process shares a cap, use
-`PostgresSpendLedger` from `loopzero-storage-postgres`, which serializes the reservations of a key
-in the database.
+`PostgresSpendLedger` from `loopzero-storage-postgres/spend`, which serializes the reservations of
+a key in the database.
 
 The run budget above (`createBudget`, `createUsdBudgetTracker`) counts tokens after the model
 answered, for one process. Use it to stop an agent run; use a `SpendLedger` to refuse a paid call

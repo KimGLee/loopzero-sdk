@@ -29,6 +29,7 @@ export {
 } from "./internal/registry.js";
 // Spend paid before the call: a cap per key and UTC period, reserved before the provider is asked.
 export {
+  assertSpendInputs,
   createMemorySpendLedger,
   type MemorySpendLedgerOptions,
   periodBounds,

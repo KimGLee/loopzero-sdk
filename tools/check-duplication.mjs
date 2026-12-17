@@ -88,13 +88,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  *
  * 893 -> 885 on 2026-12-14: the stdio and HTTP MCP clients read their pinned revision, client info
  * and `sequential` through one getter set on the base class instead of a copy each.
- *
- * 885 -> 895 on 2026-12-17: raised by decision. `PostgresSpendLedger` checks a reservation's key,
- * cost and cap with the same lines as `createMemorySpendLedger` in `loopzero-sdk-budget`. That
- * package is an optional peer of `loopzero-storage-postgres`, imported for its types only, so the
- * store cannot call the budget package's check at runtime without making every user install it.
  */
-const BUDGET_LINES = Number(process.env.MAX_DUPLICATED_LINES ?? 895);
+const BUDGET_LINES = Number(process.env.MAX_DUPLICATED_LINES ?? 885);
 
 const out = mkdtempSync(join(tmpdir(), "jscpd-gate-"));
 try {

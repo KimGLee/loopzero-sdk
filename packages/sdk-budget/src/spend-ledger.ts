@@ -126,8 +126,15 @@ export function periodBounds(
   }
 }
 
-/** Check a reservation's inputs before anything is read or written. */
-function assertSpendInputs(entry: SpendEntry, cap: SpendCap): void {
+/**
+ * Check a reservation's inputs before anything is read or written, as every {@link SpendLedger}
+ * must: a non-empty key, a finite non-negative cost and cap, and a known period. Exported so other
+ * implementations of the port refuse the same inputs with the same errors.
+ *
+ * @throws RangeError naming the input that is wrong.
+ * @public
+ */
+export function assertSpendInputs(entry: SpendEntry, cap: SpendCap): void {
   if (typeof entry.key !== "string" || entry.key === "") {
     throw new RangeError("spend key must be a non-empty string");
   }

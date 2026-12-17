@@ -167,12 +167,14 @@ never disposes this store; call `dispose()` when the process is done with it.
 
 ## Spend caps
 
-`PostgresSpendLedger` is the `SpendLedger` of `loopzero-sdk-budget` (an optional peer dependency;
-install it to use this store's types). It reserves the cost of a paid call under a cap per key and
-UTC period, shared by every process that uses the table:
+`PostgresSpendLedger` is the `SpendLedger` of `loopzero-sdk-budget`. It reserves the cost of a
+paid call under a cap per key and UTC period, shared by every process that uses the table. It lives
+in its own entry, `loopzero-storage-postgres/spend`, because it loads `loopzero-sdk-budget` at
+runtime. That package is an optional peer: install it to use `/spend`; the main entry works without it.
 
 ```ts
 import { spendGate } from "loopzero-sdk-budget";
+import { PostgresSpendLedger } from "loopzero-storage-postgres/spend";
 
 const ledger = new PostgresSpendLedger({ connectionString, table: "video_spend" });
 const result = await ledger.reserve(

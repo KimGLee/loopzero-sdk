@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import type {
-  ReserveResult,
-  SpendCap,
-  SpendEntry,
-  SpendLedger,
-  SpendPeriod,
+import {
+  assertSpendInputs,
+  periodBounds,
+  type ReserveResult,
+  type SpendCap,
+  type SpendEntry,
+  type SpendLedger,
+  type SpendPeriod,
 } from "loopzero-sdk-budget";
 
 import { advisoryLockKey } from "./internal/lock-key.js";
@@ -67,29 +69,10 @@ function periodFilter(at: string, unit: string): string {
   return `at >= (${start}) AT TIME ZONE 'UTC' AND at < (${start} + ('1 ' || ${unit})::interval) AT TIME ZONE 'UTC'`;
 }
 
+/** The `date_trunc` unit of a period, refused by `periodBounds` when the period is unknown. */
 function unitOf(period: SpendPeriod): string {
-  const unit = PERIOD_UNIT[period];
-  if (unit === undefined) {
-    throw new RangeError(
-      `unknown spend period ${JSON.stringify(period)}: use "utc-day" or "utc-month"`,
-    );
-  }
-  return unit;
-}
-
-function assertInputs(entry: SpendEntry, cap: SpendCap): void {
-  if (typeof entry.key !== "string" || entry.key === "") {
-    throw new RangeError("spend key must be a non-empty string");
-  }
-  if (!Number.isFinite(entry.costUsd) || entry.costUsd < 0) {
-    throw new RangeError(
-      `spend costUsd must be a finite non-negative number, got ${entry.costUsd}`,
-    );
-  }
-  if (!Number.isFinite(cap.capUsd) || cap.capUsd < 0) {
-    throw new RangeError(`spend capUsd must be a finite non-negative number, got ${cap.capUsd}`);
-  }
-  unitOf(cap.period);
+  periodBounds(period);
+  return PERIOD_UNIT[period];
 }
 
 /**
@@ -117,7 +100,7 @@ export class PostgresSpendLedger extends PostgresStoreBase implements SpendLedge
 
   /** {@inheritDoc SpendLedger.reserve} */
   async reserve(entry: SpendEntry, cap: SpendCap): Promise<ReserveResult> {
-    assertInputs(entry, cap);
+    assertSpendInputs(entry, cap);
     const unit = unitOf(cap.period);
     const at = entry.at?.toISOString() ?? null;
     return this.transaction("reserveSpend", async (client) => {

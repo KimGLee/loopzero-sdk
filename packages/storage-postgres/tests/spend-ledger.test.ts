@@ -7,7 +7,8 @@ import { ConfigurationError } from "loopzero-sdk/errors";
 import { createMemorySpendLedger, type SpendLedger } from "loopzero-sdk-budget";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { PostgresSpendLedger, PostgresStorageError } from "../src/index.js";
+import { PostgresStorageError } from "../src/index.js";
+import { PostgresSpendLedger } from "../src/spend.js";
 import {
   adminQuery,
   dropCreatedSchemas,
