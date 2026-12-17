@@ -2,12 +2,21 @@
  * `loopzero-sdk-tools/voice`: speech synthesis and transcription backends (OC-102, OC-103), over
  * HTTP or, for transcription, with whisper.cpp's `whisper-cli` on the local machine, plus
  * realtime transcription of a live audio stream over Deepgram's WebSocket and a realtime voice that
- * hears, speaks and calls tools over OpenAI's.
+ * hears, speaks and calls tools over OpenAI's. Speech with the time of each word comes from
+ * ElevenLabs, and `createCachedSpeech` keeps what was spoken so the same line is paid for once.
  *
  * Its own entry rather than the barrel: `dist/index.js` has a gzip budget, and an app that only
  * runs file tools should not load HTTP clients it never calls.
  */
 
+export {
+  type CachedSpeech,
+  type CachedSpeechOptions,
+  createCachedSpeech,
+  type SpendGate,
+  type SpokenBatch,
+  type SpokenLine,
+} from "./cached-speech.js";
 export {
   createDeepgramRealtimeTranscriber,
   type DeepgramRealtimeTranscriberOptions,
@@ -55,6 +64,13 @@ export {
   transcribeAudioStream,
 } from "./realtime-transcription.js";
 export {
+  createFileSpeechCache,
+  createMemorySpeechCache,
+  type SpeechCacheEntry,
+  type SpeechCacheStore,
+  speechCacheKey,
+} from "./speech-cache.js";
+export {
   type AzureSpeechOptions,
   createAzureSpeechSynthesizer,
   createElevenLabsSpeechSynthesizer,
@@ -71,6 +87,14 @@ export {
   type SpeechResponseFormat,
 } from "./speech-synthesis.js";
 export type { SynthesizedAudio, TextToSpeechCallback } from "./text-to-speech.js";
+export {
+  type CharacterAlignment,
+  createElevenLabsTimedSpeechSynthesizer,
+  type SpokenWord,
+  type TimedSpeech,
+  type TimedSpeechSynthesizer,
+  wordsFromCharacterAlignment,
+} from "./timed-speech.js";
 export {
   type AudioClip,
   audioFormatOf,

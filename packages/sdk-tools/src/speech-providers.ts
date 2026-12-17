@@ -78,14 +78,23 @@ export interface ElevenLabsSpeechOptions extends SpeechProviderOptions {
   voiceSettings?: ElevenLabsVoiceSettings;
 }
 
-/**
- * Speech from ElevenLabs: `POST /v1/text-to-speech/{voice_id}`
- * (https://elevenlabs.io/docs/api-reference/text-to-speech/convert, read 2026-12-15).
- */
-export function createElevenLabsSpeechSynthesizer(
+/** What both ElevenLabs synthesizers resolve at build time: endpoint, voice path, format, body. */
+export interface ElevenLabsSpeechRequest {
+  readonly provider: ReturnType<typeof resolveProvider>;
+  /** `/text-to-speech/{voice_id}`, encoded. */
+  readonly voicePath: string;
+  /** `?output_format=...`, encoded. */
+  readonly query: string;
+  /** The media type the asked format implies. */
+  readonly mediaType: string;
+  readonly body: (text: string) => Record<string, unknown>;
+}
+
+/** Validate the ElevenLabs options once; a bad value throws at build time, not on first use. */
+export function resolveElevenLabsSpeech(
+  factory: string,
   opts: ElevenLabsSpeechOptions,
-): SpeechSynthesizer {
-  const factory = "createElevenLabsSpeechSynthesizer";
+): ElevenLabsSpeechRequest {
   const provider = resolveProvider(factory, opts, "https://api.elevenlabs.io/v1", "xi-api-key");
   const voiceId = requireNonEmpty(factory, "voiceId", opts.voiceId);
   const format = opts.outputFormat ?? "mp3_44100_128";
@@ -95,20 +104,35 @@ export function createElevenLabsSpeechSynthesizer(
   if (mediaType === undefined) {
     throw new TypeError(`${factory}: outputFormat ${format} is not supported`);
   }
-  const path = `/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${encodeURIComponent(format)}`;
+  return {
+    provider,
+    voicePath: `/text-to-speech/${encodeURIComponent(voiceId)}`,
+    query: `?output_format=${encodeURIComponent(format)}`,
+    mediaType,
+    body: (text) => ({
+      text,
+      ...(opts.modelId === undefined ? {} : { model_id: opts.modelId }),
+      ...(opts.voiceSettings === undefined ? {} : { voice_settings: opts.voiceSettings }),
+    }),
+  };
+}
+
+/**
+ * Speech from ElevenLabs: `POST /v1/text-to-speech/{voice_id}`
+ * (https://elevenlabs.io/docs/api-reference/text-to-speech/convert, read 2026-12-15).
+ */
+export function createElevenLabsSpeechSynthesizer(
+  opts: ElevenLabsSpeechOptions,
+): SpeechSynthesizer {
+  const request = resolveElevenLabsSpeech("createElevenLabsSpeechSynthesizer", opts);
+  const { provider, mediaType } = request;
   return speechSynthesizer(provider.endpoint, (text, signal) =>
     postSpeech({
       ...provider,
-      path,
+      path: `${request.voicePath}${request.query}`,
       mediaType,
       signal,
-      body: {
-        json: {
-          text,
-          ...(opts.modelId === undefined ? {} : { model_id: opts.modelId }),
-          ...(opts.voiceSettings === undefined ? {} : { voice_settings: opts.voiceSettings }),
-        },
-      },
+      body: { json: request.body(text) },
     }),
   );
 }

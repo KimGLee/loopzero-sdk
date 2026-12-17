@@ -26,11 +26,11 @@ export type SpeechSynthesizer = TextToSpeechCallback &
   ((text: string, options?: SpeechCallOptions) => Promise<SynthesizedAudio>);
 
 /** A synthesizer over `speak`: refuses empty text, and gives each call its deadline. */
-export function speechSynthesizer(
+export function speechSynthesizer<Audio extends SynthesizedAudio>(
   endpoint: ResolvedEndpoint,
-  speak: (text: string, signal: AbortSignal) => Promise<SynthesizedAudio>,
-): SpeechSynthesizer {
-  return async (text: string, options: SpeechCallOptions = {}): Promise<SynthesizedAudio> => {
+  speak: (text: string, signal: AbortSignal) => Promise<Audio>,
+): (text: string, options?: SpeechCallOptions) => Promise<Audio> {
+  return async (text: string, options: SpeechCallOptions = {}): Promise<Audio> => {
     if (typeof text !== "string" || text.trim() === "") {
       throw new VoiceProviderFailure("speech", "invalid_request", { reason: "empty_text" });
     }
