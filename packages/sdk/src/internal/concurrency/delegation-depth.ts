@@ -27,10 +27,16 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const depthStore = new AsyncLocalStorage<number>();
+/** @internal */
+export interface DelegationDepth {
+  readonly depth: number;
+  readonly maxDepth: number;
+}
+
+const depthStore = new AsyncLocalStorage<DelegationDepth>();
 
 /**
- * Run `fn` with `depth` published as the delegation depth of the current chain.
+ * Run `fn` with the depth and limit of the current delegation chain.
  *
  * Nested scopes shadow the outer one and the outer is restored on return, so two sibling
  * delegations from the same parent each start from the parent's depth rather than from each
@@ -38,18 +44,23 @@ const depthStore = new AsyncLocalStorage<number>();
  *
  * @internal
  */
-export async function withDelegationDepth<T>(depth: number, fn: () => Promise<T>): Promise<T> {
+export async function withDelegationDepth<T>(
+  depth: DelegationDepth,
+  fn: () => Promise<T>,
+): Promise<T> {
   return depthStore.run(depth, fn);
 }
 
 /**
- * The delegation depth of the current chain — `0` outside any delegation.
- *
- * `0` is the honest default rather than a fallback to some previous chain's value: a subagent
- * dispatched with no parent delegation IS at depth zero.
+ * A nested tool can tighten the limit but cannot extend its parent's chain.
+ * The caller's explicit parent depth still offsets the depth measured at dispatch.
  *
  * @internal
  */
-export function currentDelegationDepth(): number {
-  return depthStore.getStore() ?? 0;
+export function nextDelegationDepth(parentDepth: number, maxDepth: number): DelegationDepth {
+  const parent = depthStore.getStore();
+  return {
+    depth: (parent?.depth ?? 0) + parentDepth + 1,
+    maxDepth: parent === undefined ? maxDepth : Math.min(parent.maxDepth, maxDepth),
+  };
 }

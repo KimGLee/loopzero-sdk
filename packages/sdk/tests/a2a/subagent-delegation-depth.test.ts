@@ -88,6 +88,57 @@ it("bounds a nested delegation chain built the supported way", async () => {
   await expect(outer.handler({ input: "start" })).rejects.toBeInstanceOf(MaxDelegationDepthError);
 });
 
+it("keeps a parent's limit local to its chain when two parents share a tool", async () => {
+  const { delegations } = installRecursingFacade();
+  const leaf = SubAgent.create({ name: "leaf", description: "d", instructions: "i" });
+  const parent = (maxDelegationDepth: number) =>
+    SubAgent.create({
+      name: "parent",
+      description: "d",
+      instructions: "i",
+      tools: [leaf],
+      maxDelegationDepth,
+    });
+
+  const limited = parent(1).handler({ input: "start" });
+  const allowed = parent(2).handler({ input: "start" });
+
+  await Promise.all([
+    expect(limited).rejects.toMatchObject({
+      name: "MaxDelegationDepthError",
+      currentDepth: 2,
+      maxDepth: 1,
+    }),
+    expect(allowed).resolves.toBe("done"),
+  ]);
+  expect(delegations()).toBe(3);
+});
+
+it("still honors a tighter limit on a nested tool", async () => {
+  const { delegations } = installRecursingFacade();
+  const spec = { description: "d", instructions: "i" };
+  const leaf = SubAgent.create({ ...spec, name: "leaf", maxDelegationDepth: 1 });
+  const parent = SubAgent.create({ ...spec, name: "parent", tools: [leaf] });
+
+  const result = parent.handler({ input: "start" });
+
+  await expect(result).rejects.toMatchObject({ currentDepth: 2, maxDepth: 1 });
+  expect(delegations()).toBe(1);
+});
+
+it("does not let an intermediate tool relax the limit for a later delegation", async () => {
+  const { delegations } = installRecursingFacade();
+  const spec = { description: "d", instructions: "i", maxDelegationDepth: 5 };
+  const leaf = SubAgent.create({ ...spec, name: "leaf" });
+  const mid = SubAgent.create({ ...spec, name: "mid", tools: [leaf] });
+  const outer = SubAgent.create({ ...spec, name: "outer", tools: [mid], maxDelegationDepth: 2 });
+
+  const result = outer.handler({ input: "start" });
+
+  await expect(result).rejects.toMatchObject({ currentDepth: 3, maxDepth: 2 });
+  expect(delegations()).toBe(2);
+});
+
 it("still allows a chain that stays within the declared depth", async () => {
   // The accepted case (`testing.md` § 4.2). A guard that rejected every delegation would satisfy
   // the test above while making the feature useless.

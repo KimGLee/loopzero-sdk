@@ -18,7 +18,8 @@
 import { z } from "zod";
 import { LoopZeroAgentError } from "../errors.js";
 import {
-  currentDelegationDepth,
+  type DelegationDepth,
+  nextDelegationDepth,
   withDelegationDepth,
 } from "../internal/concurrency/delegation-depth.js";
 import {
@@ -393,7 +394,7 @@ async function runChildAgent(
   signal: AbortSignal | undefined,
   maxSteps: number | undefined,
   inherited: InheritedCredentials | undefined,
-  depth: number,
+  depth: DelegationDepth,
 ): Promise<string> {
   // #364 — publish THIS delegation's depth for the whole child run. The child's loop, and every
   // tool it dispatches, runs inside this scope, so a nested subagent reads the real chain length
@@ -547,12 +548,9 @@ function defineSubAgent(spec: SubAgentSpec, _parentDepth = 0): CustomTool {
       // child failed with `provider_unresolved`. The scope travels with the call, so nothing about
       // the object's shape matters — and two concurrent runs sharing one tool each read their own.
       const inherited = currentInheritedSubAgentCredentials();
-      // #364 — the real bound. `currentDelegationDepth()` is the length of the chain that led here,
-      // published by each ancestor's `runChildAgent`; a caller-threaded `_parentDepth` still adds to
-      // it, so the pre-#364 hand-threaded behaviour is unchanged when the ambient depth is 0.
-      const currentDepth = _parentDepth + currentDelegationDepth() + 1;
-      if (currentDepth > maxDepth) {
-        throw new MaxDelegationDepthError(currentDepth, maxDepth);
+      const delegation = nextDelegationDepth(_parentDepth, maxDepth);
+      if (delegation.depth > delegation.maxDepth) {
+        throw new MaxDelegationDepthError(delegation.depth, delegation.maxDepth);
       }
       iteration += 1; // SE15 — before onDelegationStart; a rejected delegation still counts.
       // Pin THIS invocation's iteration before any await so a concurrent invocation
@@ -574,7 +572,7 @@ function defineSubAgent(spec: SubAgentSpec, _parentDepth = 0): CustomTool {
           ctx?.signal,
           start.maxSteps,
           inherited,
-          currentDepth,
+          delegation,
         );
       } catch (error) {
         // SE11 — notify the completion hook of the failure (best-effort observer),
