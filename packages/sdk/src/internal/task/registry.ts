@@ -42,6 +42,7 @@ import { diag } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
 import { buildCancel } from "./cancel.js";
 import { type CancelRequestWatch, createCancelRequestWatch } from "./cancel-request-watch.js";
+import { TaskRegistrations } from "./registration.js";
 import { RingBuffer } from "./ring-buffer.js";
 import { getTaskStoreFor, InMemoryTaskStore, type TaskStore } from "./store.js";
 import { buildSubscribe } from "./subscribe.js";
@@ -73,6 +74,7 @@ type WorkFn<T> = (ctx: TaskWorkContext) => Promise<T> | T;
 
 interface InternalState {
   readonly store: TaskStore;
+  readonly registrations: TaskRegistrations;
   readonly semaphore: AsyncSemaphore;
   readonly aborters: Map<string, AbortController>;
   readonly buffers: Map<string, RingBuffer<TaskEvent>>;
@@ -93,6 +95,7 @@ function buildState(opts: TaskRegistryOptions): InternalState {
   const aborters = new Map<string, AbortController>();
   return {
     store,
+    registrations: new TaskRegistrations(),
     semaphore: createSemaphore(opts.maxConcurrent ?? DEFAULT_CONCURRENCY),
     aborters,
     cancelWatch: createCancelRequestWatch(store, aborters),
@@ -417,31 +420,33 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     });
     state.subscribers.set(resolvedId, subs);
   }
-  const submitSpan = startTaskSubmitSpan({ taskId: resolvedId, kind: internal.kind });
 
-  // D367 single-flight.
-  const existing = await state.store.get(resolvedId);
-  if (existing !== undefined) {
-    submitSpan.end();
-    return existing;
-  }
+  const { handle, aborter } = await state.registrations.register(resolvedId, async () => {
+    const submitSpan = startTaskSubmitSpan({ taskId: resolvedId, kind: internal.kind });
+    try {
+      const existing = await state.store.get(resolvedId);
+      if (existing !== undefined) return { handle: existing };
 
-  const queuedHandle = await buildAndInsertQueued(internal, resolvedId);
-  submitSpan.end();
+      const queuedHandle = await buildAndInsertQueued(internal, resolvedId);
+      // EC-4: pre-aborted signal — short-circuit.
+      if (internal.signal?.aborted === true) {
+        return { handle: await shortCircuitAborted(queuedHandle, internal.signal) };
+      }
 
-  // EC-4: pre-aborted signal — short-circuit.
-  if (internal.signal?.aborted === true) {
-    return shortCircuitAborted(queuedHandle, internal.signal);
-  }
-
-  const aborter = new AbortController();
-  state.aborters.set(resolvedId, aborter);
-  state.cancelWatch.sync();
-  if (internal.signal !== undefined) {
-    internal.signal.addEventListener("abort", () => aborter.abort(internal.signal?.reason), {
-      once: true,
-    });
-  }
+      const aborter = new AbortController();
+      state.aborters.set(resolvedId, aborter);
+      state.cancelWatch.sync();
+      if (internal.signal !== undefined) {
+        internal.signal.addEventListener("abort", () => aborter.abort(internal.signal?.reason), {
+          once: true,
+        });
+      }
+      return { handle: queuedHandle, aborter };
+    } finally {
+      submitSpan.end();
+    }
+  });
+  if (aborter === undefined) return handle;
 
   // Fire and forget the actual run; the returned handle is the queued one.
   const release = await acquireSlot();
@@ -456,7 +461,7 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     }
   })();
 
-  return queuedHandle;
+  return handle;
 }
 
 export async function list(filter: TaskFilter = {}): Promise<TaskHandle[]> {
