@@ -476,7 +476,6 @@
     "@types/ws": ">=8.0.0",
     "better-sqlite3": "^12.0.0",
     "onnxruntime-node": ">=1.17.0",
-    "proper-lockfile": "^4.1.2",
     "sqlite-vec": "^0.1.0",
     "vitest": "*",
     "ws": ">=8.23.0"
@@ -518,9 +517,6 @@
     "onnxruntime-node": {
       "optional": true
     },
-    "proper-lockfile": {
-      "optional": true
-    },
     "sqlite-vec": {
       "optional": true
     },
@@ -554,6 +550,7 @@
     "@modelcontextprotocol/client": "^2.5.0",
     "croner": "^9.0.0",
     "jsonrepair": "^3.13.2",
+    "proper-lockfile": "^4.1.2",
     "zod": "^4.2.0"
   },
   "devDependencies": {
@@ -572,7 +569,6 @@
     "better-sqlite3": "^12.10.0",
     "fast-check": "^4.8.0",
     "loopzero-sdk-budget": "workspace:*",
-    "proper-lockfile": "^4.1.2",
     "sqlite-vec": "^0.1.9",
     "typedoc": "^0.28.19",
     "typescript": "^5.8.0",

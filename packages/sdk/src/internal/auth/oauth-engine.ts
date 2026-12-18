@@ -13,6 +13,7 @@
  * Internal module, not part of the public API.
  */
 import { AuthCallbackError } from "../../server/auth/errors.js";
+import { withFileLock } from "../persistence/file-lock.js";
 import { authFilePath, readStoredOAuth, writeCredential } from "./credential-store.js";
 import type {
   CredentialStoreConfig,
@@ -20,10 +21,18 @@ import type {
   OAuthProviderConfig,
   OAuthTokens,
   ResolvedCredential,
+  StoredOAuthCredential,
 } from "./types.js";
 
 /** Refresh a token this many ms BEFORE it actually expires (avoid a last-second, mid-request expiry). */
 const REFRESH_SKEW_MS = 60_000;
+
+/**
+ * The store lock is held across one token request. Twelve retries with the file lock's backoff
+ * (100 ms growing by 1.5, capped at 5 s) wait about 21 s for another process's refresh, and a lock
+ * older than 30 s is treated as left by a dead process.
+ */
+const REFRESH_LOCK = { retries: 12, retryFactor: 1.5, stale: 30_000 } as const;
 
 /** Parse an OAuth token endpoint response into our tokens. Throws a typed error when there is no access token. */
 function parseTokenResponse(body: unknown, now: number): OAuthTokens {
@@ -150,7 +159,8 @@ export function persistOAuthTokens(
  * In-flight refreshes, keyed by the auth-file path. Refresh tokens ROTATE (single-use) on many providers,
  * so two concurrent turns must NOT both POST the same refresh token — the second would present an
  * already-consumed token and fail. This coalesces concurrent refreshes of the same store onto one promise.
- * Process-local — the single-credential store is per-user; a cross-process lock would be over-engineering.
+ * Process-local: across processes, `refreshStoredCredential` holds a file lock on the store and
+ * re-reads it, so a second app or worker uses the token the first one already rotated.
  */
 const inFlightRefresh = new Map<string, Promise<OAuthTokens>>();
 
@@ -182,7 +192,11 @@ export async function ensureFreshCredential(
   const path = authFilePath(opts.store, env);
   let refresh = inFlightRefresh.get(path);
   if (refresh === undefined) {
-    refresh = refreshStoredCredential(resolved.provider, opts, env, deps);
+    refresh = withFileLock(
+      path,
+      () => refreshStoredCredential(resolved.provider, opts, env, deps),
+      REFRESH_LOCK,
+    );
     inFlightRefresh.set(path, refresh);
     refresh.finally(() => inFlightRefresh.delete(path)).catch(() => {});
   }
@@ -195,6 +209,17 @@ export async function ensureFreshCredential(
     source: resolved.source,
     inferred: false,
     expiresAt: fresh.expires,
+  };
+}
+
+/** The tokens a stored oauth credential holds, in the shape a refresh returns. */
+function tokensOf(stored: StoredOAuthCredential): OAuthTokens {
+  return {
+    access: stored.access,
+    expires: stored.expires,
+    ...(stored.refresh !== undefined ? { refresh: stored.refresh } : {}),
+    ...(stored.account_id !== undefined ? { accountId: stored.account_id } : {}),
+    ...(stored.id_token !== undefined ? { idToken: stored.id_token } : {}),
   };
 }
 
@@ -216,6 +241,9 @@ async function refreshStoredCredential(
       "no stored oauth credential to refresh",
     );
   }
+  // Another process may have refreshed while this one waited for the lock. Its rotated token is
+  // the only one the provider still accepts, so use it instead of spending the old refresh token.
+  if (stored.expires > deps.now() + REFRESH_SKEW_MS) return tokensOf(stored);
   if (stored.refresh === undefined) {
     // Nothing to refresh with: the provider issued an access token alone. Fail without a
     // network call so the caller can send the user through the sign-in flow again.
