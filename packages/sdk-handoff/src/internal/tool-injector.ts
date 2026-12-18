@@ -105,9 +105,11 @@ export function buildHandoffTool(
     endsRun: true,
     handler: async (
       input: unknown,
-      ctx?: { messages?: ReadonlyArray<unknown> },
+      ctx?: { messages?: ReadonlyArray<unknown>; threadId?: string },
     ): Promise<string> => {
-      const chainState = createChainState(parentAgentId, maxHandoffDepth);
+      // `ctx.threadId` is the agentId of the host running this tool. `parentAgentId` is only the
+      // name the trace uses, so the host is recorded as waiting under its real agentId too.
+      const chainState = createChainState(parentAgentId, maxHandoffDepth, ctx?.threadId);
       const { reply, answered } = await dispatchHandoff({
         descriptor,
         senderAgentId: parentAgentId,
