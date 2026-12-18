@@ -179,6 +179,16 @@
         "default": "./dist/media-generation.cjs"
       }
     },
+    "./media": {
+      "import": {
+        "types": "./dist/media.d.ts",
+        "default": "./dist/media.js"
+      },
+      "require": {
+        "types": "./dist/media.d.cts",
+        "default": "./dist/media.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

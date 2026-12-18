@@ -18,6 +18,7 @@ const entry = {
   voice: "src/voice.ts",
   "web-fetch-readable": "src/web-fetch-readable.ts",
   "media-generation": "src/media-generation.ts",
+  media: "src/media.ts",
   computer: "src/computer.ts",
 };
 

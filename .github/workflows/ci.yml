@@ -487,6 +487,10 @@ jobs:
         timeout-minutes: 6
         run: .github/scripts/install-bubblewrap.sh
 
+      - name: Install ffmpeg (loopzero-sdk-tools media tests)
+        timeout-minutes: 8
+        run: .github/scripts/install-ffmpeg.sh
+
       # `pnpm test` is `turbo run test --filter='./packages/*' && pnpm run test:tools &&
       # pnpm run test:e2e`. The sdk's share of the first part runs in `sdk-tests`; this is the
       # rest of it, with `--only` so turbo does not rebuild what the build job produced.
@@ -528,6 +532,10 @@ jobs:
       - name: Install bubblewrap + enable unprivileged userns (kernel-confinement tests)
         timeout-minutes: 6
         run: .github/scripts/install-bubblewrap.sh
+
+      - name: Install ffmpeg (loopzero-sdk-tools media tests)
+        timeout-minutes: 8
+        run: .github/scripts/install-ffmpeg.sh
 
       # The rest of `pnpm quality:coverage`: the sdk's part is measured in `sdk-tests` and
       # enforced in `sdk-merge`. These packages declare no floors; the run still has to pass.
