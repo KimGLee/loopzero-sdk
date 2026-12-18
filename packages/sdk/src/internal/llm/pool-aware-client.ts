@@ -24,6 +24,7 @@ import { diag } from "../diagnostics.js";
 import { CircuitBreaker } from "../retry/circuit-breaker.js";
 import { abortError } from "./abort-error.js";
 import type { CredentialPool } from "./credential-pool.js";
+import type { PooledCredential } from "./credential-pool-types.js";
 import { computeBackoffMs, sleepWithAbort } from "./retry.js";
 import { relayStream, tryFirstEvent } from "./stream-relay.js";
 import type { LlmClient, LlmEvent, LlmFinish, LlmRequest } from "./types.js";
@@ -112,10 +113,14 @@ export class PoolAwareLlmClient implements LlmClient {
       });
     }
     let hasRetried429 = false;
+    // The entry `markExhaustedAndRotate` already picked (and counted) for the next attempt.
+    // Selecting again would advance a round_robin pool a second time and skip a healthy key.
+    let rotatedTo: PooledCredential | null = null;
     while (true) {
       if (signal.aborted) throw abortError(signal);
 
-      let entry = await this.pool.select();
+      let entry = rotatedTo ?? (await this.pool.select());
+      rotatedTo = null;
       if (entry === null) {
         // T3.9 — Reconnect storm prevention. Instead of throwing
         // immediately, wait (with jitter) for the earliest cooldown to
@@ -186,7 +191,7 @@ export class PoolAwareLlmClient implements LlmClient {
         // stream. Pool state in-memory is the source of truth; disk
         // staleness self-corrects on the next successful save.
         try {
-          await this.pool.markExhaustedAndRotate({
+          rotatedTo = await this.pool.markExhaustedAndRotate({
             entryId: entry.id,
             statusCode: attempt.error.metadata?.statusCode ?? inferStatusCode(attempt.error),
             ...(parseRetryAfterMs(attempt.error) !== undefined
