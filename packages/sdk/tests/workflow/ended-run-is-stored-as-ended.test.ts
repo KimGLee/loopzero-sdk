@@ -49,6 +49,8 @@ class SerializingStore implements WorkflowSnapshotStore {
         suspendedAt: s.suspendedAt,
         status: s.status ?? "suspended",
         currentStepId: s.currentStepId,
+        ...(s.failedStepId !== undefined ? { failedStepId: s.failedStepId } : {}),
+        ...(s.error !== undefined ? { error: s.error } : {}),
       }));
   }
   async appendHistory(entry: WorkflowHistoryEntry): Promise<void> {
@@ -168,6 +170,53 @@ describe.each(BACKENDS)("an ended durable run on the %s backend", (backend) => {
     ]);
     const stored = await getSnapshotStoreFor(wf.__options).load("r3");
     expect(stored?.error).toEqual(run.error);
+  });
+
+  it("names the step that failed and its error in the listing", async () => {
+    const persistence = await persistenceFor(backend);
+    const wf = gateThenBoom(persistence);
+    await wf.run({}, { runId: "r6" });
+
+    await Workflow.resume({ workflow: wf, runId: "r6", payload: {} });
+
+    expect(await wf.listRuns()).toMatchObject([
+      {
+        runId: "r6",
+        status: "failed",
+        currentStepId: "gate",
+        failedStepId: "boom",
+        error: { name: "Error", message: "render failed" },
+      },
+    ]);
+  });
+
+  it("drops the failed step once a resume completes it", async () => {
+    const persistence = await persistenceFor(backend);
+    const fail = { now: true };
+    const wf = Workflow.create<number, string>({ name: "render-late", persistence })
+      .then(fn<number, number>("draft", async (n) => n + 1))
+      .then(
+        fn<number, number>("render", async (n) => {
+          if (fail.now) throw new Error("render failed");
+          return n;
+        }),
+      )
+      .then(
+        fn<number, string>("wait", async (n, ctx) => {
+          await ctx.suspend({ awaiting: "ok" });
+          return `done ${n}`;
+        }),
+      )
+      .commit();
+    await wf.run(1, { runId: "r7" });
+    fail.now = false;
+
+    await Workflow.resume({ workflow: wf, runId: "r7" });
+
+    const [listed] = await wf.listRuns();
+    expect(listed).toMatchObject({ runId: "r7", status: "suspended", currentStepId: "wait" });
+    expect(listed).not.toHaveProperty("failedStepId");
+    expect(listed).not.toHaveProperty("error");
   });
 
   it("can still be resumed from its last completed step after it failed", async () => {

@@ -43,6 +43,8 @@ function toListing(s: WorkflowSnapshot): WorkflowSnapshotListing {
     suspendedAt: s.suspendedAt,
     status: s.status ?? "suspended",
     currentStepId: s.currentStepId,
+    ...(s.failedStepId !== undefined ? { failedStepId: s.failedStepId } : {}),
+    ...(s.error !== undefined ? { error: s.error } : {}),
   };
 }
 

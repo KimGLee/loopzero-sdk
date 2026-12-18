@@ -24,6 +24,8 @@ function listingOf(snapshot: WorkflowSnapshot): WorkflowSnapshotListing {
     suspendedAt: snapshot.suspendedAt,
     status: snapshot.status ?? "suspended",
     currentStepId: snapshot.currentStepId,
+    ...(snapshot.failedStepId !== undefined ? { failedStepId: snapshot.failedStepId } : {}),
+    ...(snapshot.error !== undefined ? { error: snapshot.error } : {}),
   };
 }
 

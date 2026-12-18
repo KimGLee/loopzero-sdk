@@ -332,6 +332,8 @@ export interface WorkflowSnapshot {
   readonly state?: unknown;
   /** Why the run ended, on a `"failed"` or `"cancelled"` snapshot: the run's own `error`. */
   readonly error?: { readonly name: string; readonly message: string };
+  /** On a `"failed"` snapshot: the top-level step that threw, when one did. */
+  readonly failedStepId?: string;
   readonly suspendedAt: number;
 }
 
@@ -439,6 +441,13 @@ export interface WorkflowSnapshotListing {
   suspendedAt: number;
   status: WorkflowSnapshotStatus;
   currentStepId: string;
+  /**
+   * On a `"failed"` run: the step that threw. `currentStepId` is the last step that completed, so
+   * this is the one to report. A custom store copies it from the snapshot.
+   */
+  failedStepId?: string;
+  /** On a `"failed"` or `"cancelled"` run: why it ended. A custom store copies it from the snapshot. */
+  error?: { readonly name: string; readonly message: string };
 }
 
 /**
