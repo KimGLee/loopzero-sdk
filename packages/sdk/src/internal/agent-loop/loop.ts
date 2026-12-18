@@ -228,8 +228,14 @@ function handleToolErrorContinuation(
   const hasError = toolResults.some((part) => part.type === "tool_result" && part.isError === true);
   if (hasError) {
     ctx._consecutiveToolErrors = (ctx._consecutiveToolErrors ?? 0) + 1;
-    const cap = (inputs as { maxConsecutiveToolErrors?: number }).maxConsecutiveToolErrors ?? 3;
-    if (ctx._consecutiveToolErrors >= cap) return "error";
+    if (ctx._consecutiveToolErrors >= (inputs.maxConsecutiveToolErrors ?? 3)) {
+      const rounds = ctx._consecutiveToolErrors;
+      ctx.error ??= {
+        code: "consecutive_tool_error_limit",
+        message: `Run stopped after ${rounds} consecutive tool ${rounds === 1 ? "round" : "rounds"} with errors.`,
+      };
+      return "error";
+    }
     return "continue";
   }
   ctx._consecutiveToolErrors = 0;

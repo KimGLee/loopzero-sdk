@@ -147,7 +147,7 @@ export async function finalizeLoopOutput(
     ...(usage !== undefined ? { usage } : {}),
     ...(cost !== undefined ? { cost } : {}),
     ...(ctx.servedServiceTier !== undefined ? { servedServiceTier: ctx.servedServiceTier } : {}),
-    ...(ctx.error !== undefined ? { error: ctx.error } : {}),
+    ...(ctx.finalStatus === "error" && ctx.error !== undefined ? { error: ctx.error } : {}),
     ...(ctx.stoppedAtIterationLimit === true ? { stoppedAtIterationLimit: true } : {}),
     ...(ctx.stoppedByDoomLoop === true ? { stoppedByDoomLoop: true } : {}),
     ...(ctx.deferredToolCalls !== undefined ? { deferredToolCalls: ctx.deferredToolCalls } : {}),
