@@ -9,6 +9,7 @@
  */
 
 import type { RetryPolicy } from "../../types/workflow.js";
+import { WorkflowSuspendedSentinel } from "./ctx.js";
 
 const DEFAULT_NON_RETRYABLE = ["AbortError", "WorkflowSnapshotNotFoundError", "ConfigurationError"];
 
@@ -37,6 +38,8 @@ function throwIfAborted(signal: AbortSignal): void {
 }
 
 function shouldRethrow(err: unknown, attempt: number, cfg: BackoffConfig): boolean {
+  // `ctx.suspend()` pauses the run; it is not a failure, so no policy may retry it.
+  if (err instanceof WorkflowSuspendedSentinel) return true;
   const errName = err instanceof Error ? err.name : "Error";
   return cfg.nonRetryable.has(errName) || attempt === cfg.max;
 }

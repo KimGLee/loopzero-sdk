@@ -42,9 +42,9 @@ import { diag } from "../diagnostics.js";
 import { emitRunEvent } from "../emit-run-event.js";
 import { buildCancel } from "./cancel.js";
 import { type CancelRequestWatch, createCancelRequestWatch } from "./cancel-request-watch.js";
-import { TaskRegistrations } from "./registration.js";
 import { RingBuffer } from "./ring-buffer.js";
 import { getTaskStoreFor, InMemoryTaskStore, type TaskStore } from "./store.js";
+import { type AdmissionsInFlight, admitSubmission } from "./submit-admission.js";
 import { buildSubscribe } from "./subscribe.js";
 import { isValidTaskId } from "./task-id.js";
 import { taskEventToRunEvent } from "./task-run-event-bridge.js";
@@ -74,12 +74,13 @@ type WorkFn<T> = (ctx: TaskWorkContext) => Promise<T> | T;
 
 interface InternalState {
   readonly store: TaskStore;
-  readonly registrations: TaskRegistrations;
   readonly semaphore: AsyncSemaphore;
   readonly aborters: Map<string, AbortController>;
   readonly buffers: Map<string, RingBuffer<TaskEvent>>;
   readonly subscribers: Map<string, Set<(e: TaskEvent) => void>>;
   readonly cancelWatch: CancelRequestWatch;
+  /** Concurrent submits of one id are admitted one at a time (D367). */
+  readonly admissions: AdmissionsInFlight;
   retentionMs: number;
   evictTimer?: NodeJS.Timeout;
   firstSubmitSeen: boolean;
@@ -95,11 +96,11 @@ function buildState(opts: TaskRegistryOptions): InternalState {
   const aborters = new Map<string, AbortController>();
   return {
     store,
-    registrations: new TaskRegistrations(),
     semaphore: createSemaphore(opts.maxConcurrent ?? DEFAULT_CONCURRENCY),
     aborters,
     cancelWatch: createCancelRequestWatch(store, aborters),
     buffers: new Map(),
+    admissions: new Map(),
     subscribers: new Map(),
     retentionMs: opts.retentionMs ?? DEFAULT_RETENTION_MS,
     firstSubmitSeen: false,
@@ -420,33 +421,30 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     });
     state.subscribers.set(resolvedId, subs);
   }
+  const submitSpan = startTaskSubmitSpan({ taskId: resolvedId, kind: internal.kind });
 
-  const { handle, aborter } = await state.registrations.register(resolvedId, async () => {
-    const submitSpan = startTaskSubmitSpan({ taskId: resolvedId, kind: internal.kind });
-    try {
-      const existing = await state.store.get(resolvedId);
-      if (existing !== undefined) return { handle: existing };
+  const { handle: queuedHandle, created } = await admitSubmission(
+    state.store,
+    state.admissions,
+    resolvedId,
+    () => buildAndInsertQueued(internal, resolvedId),
+  );
+  submitSpan.end();
+  if (!created) return queuedHandle;
 
-      const queuedHandle = await buildAndInsertQueued(internal, resolvedId);
-      // EC-4: pre-aborted signal — short-circuit.
-      if (internal.signal?.aborted === true) {
-        return { handle: await shortCircuitAborted(queuedHandle, internal.signal) };
-      }
+  // EC-4: pre-aborted signal — short-circuit.
+  if (internal.signal?.aborted === true) {
+    return shortCircuitAborted(queuedHandle, internal.signal);
+  }
 
-      const aborter = new AbortController();
-      state.aborters.set(resolvedId, aborter);
-      state.cancelWatch.sync();
-      if (internal.signal !== undefined) {
-        internal.signal.addEventListener("abort", () => aborter.abort(internal.signal?.reason), {
-          once: true,
-        });
-      }
-      return { handle: queuedHandle, aborter };
-    } finally {
-      submitSpan.end();
-    }
-  });
-  if (aborter === undefined) return handle;
+  const aborter = new AbortController();
+  state.aborters.set(resolvedId, aborter);
+  state.cancelWatch.sync();
+  if (internal.signal !== undefined) {
+    internal.signal.addEventListener("abort", () => aborter.abort(internal.signal?.reason), {
+      once: true,
+    });
+  }
 
   // Fire and forget the actual run; the returned handle is the queued one.
   const release = await acquireSlot();
@@ -461,7 +459,7 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     }
   })();
 
-  return handle;
+  return queuedHandle;
 }
 
 export async function list(filter: TaskFilter = {}): Promise<TaskHandle[]> {

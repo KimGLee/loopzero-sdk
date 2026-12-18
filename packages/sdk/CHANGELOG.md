@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0
+
+### Minor Changes
+
+- [`788faf3`](https://github.com/getloopscale/loopzero-sdk/commit/788faf343802dda91a6d400dd4701dcdd6daf431) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Workflow.listRuns()` names where a failed run broke. Each entry of a failed run carries `failedStepId`, the step whose failure ended it, and `error` (`{ name, message }`), so a dashboard no longer loads every snapshot to show them. A resume that completes the step drops `failedStepId`. `WorkflowSnapshot` gains the optional `failedStepId`, and `WorkflowSnapshotListing` gains `failedStepId` and `error`; a custom snapshot store copies both into its listing, as the built-in store and `loopzero-storage-postgres` now do ([#165](https://github.com/getloopscale/loopzero-sdk/issues/165)).
+
+### Patch Changes
+
+- [`f16c32e`](https://github.com/getloopscale/loopzero-sdk/commit/f16c32e1accd2ee6796e842123ea481049521cb6) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Task.cancel` on a queued task that another registry sharing the store owns now returns `{ cancelled: false, alreadyTerminal: false }` when the store rejects the `cancelled` write. It used to return `cancelled: true` while the task stayed queued, and the owner then ran it to completion ([#171](https://github.com/getloopscale/loopzero-sdk/issues/171)).
+
+- [`ce5350e`](https://github.com/getloopscale/loopzero-sdk/commit/ce5350eea4fc84ec3c707911f03cedf497e2e250) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Concurrent `Agent.create` calls with the same `agentId`, including the ones `Agent.batch` makes when its options carry an `agentId` and `concurrency` is above 1, now behave like serial calls: the first creates the agent and the others reject with `ConfigurationError` code `agent_id_already_exists`. Before, every call passed the duplicate check before any of them registered, so each one ran its prompt and the later registrations replaced the earlier ones ([#169](https://github.com/getloopscale/loopzero-sdk/issues/169)).
+
+- [`50dd147`](https://github.com/getloopscale/loopzero-sdk/commit/50dd147648654d4b6efaae3aebdec09b0a192f0f) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A local agent whose only key is `LOOPZERO_API_KEY` now sends that key to the provider. `Agent.create` accepted the variable, but each send built the provider credentials from `apiKey` alone, so the run failed with `build_inputs_failed` before any request was made ([#174](https://github.com/getloopscale/loopzero-sdk/issues/174)).
+
+- [`3d2da79`](https://github.com/getloopscale/loopzero-sdk/commit/3d2da799e69c241d9e2f912c049cb816952e31d7) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Refreshing a stored OAuth credential is now safe across processes. `ensureFreshCredential` holds a file lock next to `auth.json` while it refreshes and re-reads the store under the lock, so a second app or worker that waited uses the token the first one rotated instead of sending the spent refresh token and failing with HTTP 400. Apps no longer need a separate `LOOPZERO_AUTH_HOME` each to avoid signing one another out. `proper-lockfile` moves from an optional peer to a regular dependency, so the lock works in every install ([#166](https://github.com/getloopscale/loopzero-sdk/issues/166)).
+
+- [`b71ef44`](https://github.com/getloopscale/loopzero-sdk/commit/b71ef447cc8b804d421a96a0f959a46b95bbabe9) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - When a key in a `round_robin` pool is rejected with HTTP 401, 403, 402 or a repeated 429, the retry now goes to the next key in the pool. The pool picked that key while it put the rejected one on cooldown, and the client then picked again, so the retry skipped one healthy key and counted it as used ([#175](https://github.com/getloopscale/loopzero-sdk/issues/175)).
+
+- [`f16c32e`](https://github.com/getloopscale/loopzero-sdk/commit/f16c32e1accd2ee6796e842123ea481049521cb6) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - Concurrent `Task.submit` calls with the same `id` in one process now run the work once and return the same queued handle, as the idempotency contract promises. Both calls used to read the store before either inserted, so both inserted and both ran their work. Submissions of one id from separate processes sharing a store are not covered by this fix, because `TaskStore.insert` replaces an existing handle ([#172](https://github.com/getloopscale/loopzero-sdk/issues/172)).
+
+- [`bedb99e`](https://github.com/getloopscale/loopzero-sdk/commit/bedb99e0357c41272d7f56d3bf50a30b69b1e2b0) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `ctx.suspend()` inside an `fn` step with a `retry` policy now suspends the workflow on the attempt that called it. The retry loop used to treat the suspension as a failure and run the handler again up to `maxAttempts`, which repeated its side effects, and the suspended step reported `attempts: 1` whatever the real count was. The suspended step result now counts every execution, including failed attempts before the suspension ([#170](https://github.com/getloopscale/loopzero-sdk/issues/170)).
+
+- [`8adee15`](https://github.com/getloopscale/loopzero-sdk/commit/8adee15cf2df9c87a75cd396eaa219ecc835e188) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A run stopped by three consecutive rounds of failed tool calls now sets `RunResult.error`, with code `tool_runtime_error`, a message that quotes the last failure and an `AgentRunError` as its `cause`. Before, the run ended with status `error` and no error detail, and an agent created with `throwOnError` resolved `run.wait()` instead of rejecting ([#176](https://github.com/getloopscale/loopzero-sdk/issues/176)).
+
 ## 0.12.0
 
 ### Minor Changes

@@ -25,7 +25,11 @@ import { buildMcpMap, runOwnsMcpClients } from "./real-local-run-mcp.js";
 export type { CreateRealLocalRunOptions } from "./real-local-run-options.js";
 
 import type { CreateRealLocalRunOptions } from "./real-local-run-options.js";
-import { mergeExplicitApiKey, resolveRunProvider } from "./real-local-run-provider.js";
+import {
+  callerApiKey,
+  mergeExplicitApiKey,
+  resolveRunProvider,
+} from "./real-local-run-provider.js";
 import { buildRunToolCatalogInput, resolveInheritedCredentials } from "./real-local-run-tools.js";
 
 export function createRealLocalRun(options: CreateRealLocalRunOptions): Run {
@@ -114,7 +118,7 @@ function buildLoopInputs(
   const apiKeys = mergeExplicitApiKey(
     options.agentOptions.providers?.apiKeys,
     primary,
-    options.agentOptions.apiKey,
+    callerApiKey(options.agentOptions),
   );
   const credentialPoolStrategy = options.agentOptions.providers?.credentialPoolStrategy;
   // loopzero#58 follow-up: the chat route may opt into leaked-dialect recovery.

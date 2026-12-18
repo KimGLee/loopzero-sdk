@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+### Patch Changes
+
+- [`5d3206f`](https://github.com/getloopscale/loopzero-sdk/commit/5d3206f955cd75deb90e89607cd374b277c69f2c) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A transfer back to the agent that started a handoff chain is now refused with `HandoffPairLoopError` even when that agent's `parentAgentId` differs from its `agentId`. The pair guard used to compare the receiver's `agentId` only against the `parentAgentId` name, so the return hop was let through, the receiver waited on a send queued behind the original run, and neither run ever finished ([#168](https://github.com/getloopscale/loopzero-sdk/issues/168)).
+
 ## 0.3.1
 
 ### Patch Changes

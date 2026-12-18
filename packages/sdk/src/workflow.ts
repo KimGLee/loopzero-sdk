@@ -498,7 +498,8 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
    * List the snapshots the persistence store holds for this workflow's name: suspended runs and, with
    * `durability: "step"`, runs with a checkpoint. `currentStepId` is the suspending step, or the last
    * completed step for any other status (`""` before the first one). A run that failed or was
-   * cancelled is listed as `"failed"` or `"cancelled"` until it is resumed. A `"running"` entry
+   * cancelled is listed as `"failed"` or `"cancelled"` until it is resumed, with its `error`, and a
+   * failed one with `failedStepId`, the step that threw. A `"running"` entry
    * belongs to a run live in another process or to one whose process died: `recover()` tells the two
    * apart.
    */
@@ -507,6 +508,10 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
       runId: string;
       status: WorkflowSnapshotStatus;
       currentStepId: string;
+      /** On a `"failed"` run: the step that threw. */
+      failedStepId?: string;
+      /** On a `"failed"` or `"cancelled"` run: why it ended. */
+      error?: { readonly name: string; readonly message: string };
       updatedAt: number;
     }>
   > {
@@ -516,6 +521,8 @@ export class Workflow<TInput = unknown, TOutput = unknown> {
       runId: e.runId,
       status: e.status,
       currentStepId: e.currentStepId,
+      ...(e.failedStepId !== undefined ? { failedStepId: e.failedStepId } : {}),
+      ...(e.error !== undefined ? { error: e.error } : {}),
       updatedAt: e.suspendedAt,
     }));
   }

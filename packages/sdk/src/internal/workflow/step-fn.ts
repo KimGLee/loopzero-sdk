@@ -41,9 +41,18 @@ async function execWithRetry(
   input: unknown,
   ctx: StepContext,
 ): Promise<{ value: unknown; attempts: number }> {
-  const exec = async (): Promise<unknown> => step.fn(input, ctx);
-  if (step.retry !== undefined) return withRetry(exec, step.retry, ctx.signal);
-  return { value: await exec(), attempts: 1 };
+  let calls = 0;
+  const exec = async (): Promise<unknown> => {
+    calls += 1;
+    return step.fn(input, ctx);
+  };
+  try {
+    if (step.retry !== undefined) return await withRetry(exec, step.retry, ctx.signal);
+    return { value: await exec(), attempts: 1 };
+  } catch (err) {
+    if (err instanceof WorkflowSuspendedSentinel) err.attempts = calls;
+    throw err;
+  }
 }
 
 export async function runFnStep(

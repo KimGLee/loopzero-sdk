@@ -1,6 +1,6 @@
 {
   "name": "loopzero-sandbox-daytona",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Run a loopzero-sdk agent's commands in a Daytona sandbox, and come back to it by id.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

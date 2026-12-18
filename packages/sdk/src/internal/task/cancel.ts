@@ -14,13 +14,20 @@ export interface CancelDeps {
   get(id: string): Promise<TaskHandle | undefined>;
   /** The controllers of the tasks this process runs or has queued. */
   aborters(): Map<string, AbortController>;
-  transition(id: string, next: TaskState, patch: Partial<TaskHandle>): Promise<unknown>;
+  /** Writes the new state; `undefined` when the store did not take the write. */
+  transition(
+    id: string,
+    next: TaskState,
+    patch: Partial<TaskHandle>,
+  ): Promise<TaskHandle | undefined>;
   /** Store update that reports a failure as `undefined` instead of throwing. */
   update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;
   emit(id: string, event: TaskEvent): void;
 }
 
 const NOT_FOUND: TaskCancelResult = { cancelled: false, alreadyTerminal: false };
+/** The store rejected the write that would have stopped a task another process owns. */
+const NOT_STOPPED: TaskCancelResult = { cancelled: false, alreadyTerminal: false };
 const CANCELLED: TaskCancelResult = { cancelled: true, alreadyTerminal: false };
 /** The owner has the request; the task is not stopped yet, so this is not reported as cancelled. */
 const REQUESTED: TaskCancelResult = { cancelled: false, alreadyTerminal: false, requested: true };
@@ -34,7 +41,10 @@ export function buildCancel(deps: CancelDeps) {
     aborter?.abort(reason ?? "cancelled");
     const cancelledAt = Date.now();
     const withReason = reason !== undefined ? { cancelReason: reason } : {};
-    await deps.transition(id, "cancelled", { cancelledAt, ...withReason });
+    const written = await deps.transition(id, "cancelled", { cancelledAt, ...withReason });
+    // With no controller here, the task waits in another process sharing the store, and only the
+    // stored `cancelled` state keeps it from starting. A write the store rejected stopped nothing.
+    if (written === undefined && aborter === undefined) return NOT_STOPPED;
     deps.emit(id, {
       type: "cancelled",
       taskId: id,

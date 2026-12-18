@@ -118,10 +118,12 @@ export async function recordEnd<TO>(params: CheckpointParams, run: WorkflowRun<T
   const last = params.checkpoint.last;
   if (last === undefined || (run.status !== "failed" && run.status !== "cancelled")) return;
   try {
+    const failedStepId = run.stepResults.findLast((r) => r.status === "failed")?.stepId;
     await params.lease.save({
       ...last,
       status: run.status,
       ...(run.error !== undefined ? { error: run.error } : {}),
+      ...(run.status === "failed" && failedStepId !== undefined ? { failedStepId } : {}),
       suspendedAt: Date.now(),
     });
   } catch (err) {

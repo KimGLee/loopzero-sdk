@@ -14,6 +14,7 @@
 import { providerFromApiKeyPrefix } from "../auth/api-key-prefix.js";
 import { LOCAL_RUNTIME_MOCK_KEY } from "../auth/api-key-validator.js";
 import { diag } from "../diagnostics.js";
+import { resolveApiKey } from "../env.js";
 import { parseModelId } from "../llm/model-identifier.js";
 import { isShippedProvider } from "../providers/builtin/index.js";
 import { getProviderProfile, registerBuiltins } from "../providers/index.js";
@@ -178,7 +179,7 @@ export function resolveRunProvider(
   // model MUST route to OpenRouter, not the OpenAI provider. An explicit
   // `providers.routes[0].provider` still wins (user override).
   const keyInferredProvider = keyProviderForModel(
-    options.agentOptions.apiKey,
+    callerApiKey(options.agentOptions),
     modelInferredProvider,
   );
   const primary =
@@ -200,6 +201,17 @@ export function resolveRunProvider(
       ? parsedModel.name
       : (options.model?.id ?? "claude-sonnet-4-6");
   return { primary, effectiveModelId };
+}
+
+/**
+ * The single key the caller gave: the explicit `apiKey`, then `LOOPZERO_API_KEY`, the same
+ * precedence `Agent.create` validated. Reading `apiKey` alone dropped the environment variable,
+ * so a key that passed validation never reached the provider. @internal
+ */
+export function callerApiKey(
+  agentOptions: Pick<CreateRealLocalRunOptions["agentOptions"], "apiKey">,
+): string | undefined {
+  return resolveApiKey(agentOptions.apiKey);
 }
 
 /**

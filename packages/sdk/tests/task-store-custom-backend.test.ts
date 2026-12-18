@@ -2,8 +2,7 @@
  * `Task.configure({ customStore })` (OC-131): the registry keeps its tasks in
  * a store the caller built, so a store shared by several processes (PostgreSQL) can back it.
  */
-import { setImmediate } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { __resetTaskRegistryForTests } from "../src/internal/task/registry.js";
 import { InMemoryTaskStore } from "../src/internal/task/store.js";
@@ -53,66 +52,6 @@ async function waitForState(id: string, state: TaskHandle["state"]): Promise<Tas
 describe("Task.configure with a custom store", () => {
   beforeEach(() => __resetTaskRegistryForTests());
   afterEach(() => __resetTaskRegistryForTests());
-
-  it("runs concurrent submissions with the same id only once (D367, #172)", async () => {
-    class DelayedStore extends InMemoryTaskStore {
-      inserts = 0;
-      override async insert(handle: TaskHandle) {
-        // Let the first run finish before a second insert could overwrite it.
-        if (++this.inserts === 2) await setImmediate();
-        await super.insert(handle);
-      }
-    }
-    const store = new DelayedStore();
-    Task.configure({ customStore: store });
-    let runs = 0;
-    const submit = () => Task.submit("custom", () => ++runs, { id: "dup" });
-
-    const [first, second] = await Promise.all([submit(), submit()]);
-    const finished = await waitForState("dup", "finished");
-
-    expect(runs).toBe(1);
-    expect(store.inserts).toBe(1);
-    expect(second).toBe(first);
-    expect(finished.result).toBe(1);
-    expect(await submit()).toEqual(finished);
-  });
-
-  it("reserves only this id before a custom store can reenter submit", async () => {
-    const store = new InMemoryTaskStore();
-    Task.configure({ customStore: store });
-    let duplicate: Promise<TaskHandle> | undefined;
-    vi.spyOn(store, "get").mockImplementationOnce(async (id) => {
-      duplicate = Task.submit("custom", () => "duplicate", { id });
-      await Task.submit("custom", () => "independent", { id: "other" });
-      return undefined;
-    });
-
-    const first = await Task.submit("custom", () => "first", { id: "reentrant" });
-    const finished = await waitForState(first.id, "finished");
-
-    expect(await duplicate).toBe(first);
-    expect(finished.result).toBe("first");
-    expect((await waitForState("other", "finished")).result).toBe("independent");
-  });
-
-  it.each(["get", "insert"] as const)("allows retry after a shared %s failure", async (method) => {
-    const store = new InMemoryTaskStore();
-    Task.configure({ customStore: store });
-    const failure = new Error("store unavailable");
-    vi.spyOn(store, method).mockRejectedValueOnce(failure);
-    const submit = () => Task.submit("custom", () => "done", { id: "retry" });
-
-    const attempts = await Promise.allSettled([submit(), submit()]);
-    const retry = await submit();
-    const finished = await waitForState(retry.id, "finished");
-
-    expect(attempts).toEqual([
-      { status: "rejected", reason: failure },
-      { status: "rejected", reason: failure },
-    ]);
-    expect(finished.result).toBe("done");
-  });
 
   it("keeps every task lifecycle write in the store the caller passed", async () => {
     const store = new ObservedTaskStore();

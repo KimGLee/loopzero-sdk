@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+### Minor Changes
+
+- [`788faf3`](https://github.com/getloopscale/loopzero-sdk/commit/788faf343802dda91a6d400dd4701dcdd6daf431) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Workflow.listRuns()` names where a failed run broke. Each entry of a failed run carries `failedStepId`, the step whose failure ended it, and `error` (`{ name, message }`), so a dashboard no longer loads every snapshot to show them. A resume that completes the step drops `failedStepId`. `WorkflowSnapshot` gains the optional `failedStepId`, and `WorkflowSnapshotListing` gains `failedStepId` and `error`; a custom snapshot store copies both into its listing, as the built-in store and `loopzero-storage-postgres` now do ([#165](https://github.com/getloopscale/loopzero-sdk/issues/165)).
+
+### Patch Changes
+
+- Updated dependencies [[`f16c32e`](https://github.com/getloopscale/loopzero-sdk/commit/f16c32e1accd2ee6796e842123ea481049521cb6), [`ce5350e`](https://github.com/getloopscale/loopzero-sdk/commit/ce5350eea4fc84ec3c707911f03cedf497e2e250), [`788faf3`](https://github.com/getloopscale/loopzero-sdk/commit/788faf343802dda91a6d400dd4701dcdd6daf431), [`50dd147`](https://github.com/getloopscale/loopzero-sdk/commit/50dd147648654d4b6efaae3aebdec09b0a192f0f), [`3d2da79`](https://github.com/getloopscale/loopzero-sdk/commit/3d2da799e69c241d9e2f912c049cb816952e31d7), [`b71ef44`](https://github.com/getloopscale/loopzero-sdk/commit/b71ef447cc8b804d421a96a0f959a46b95bbabe9), [`f16c32e`](https://github.com/getloopscale/loopzero-sdk/commit/f16c32e1accd2ee6796e842123ea481049521cb6), [`bedb99e`](https://github.com/getloopscale/loopzero-sdk/commit/bedb99e0357c41272d7f56d3bf50a30b69b1e2b0), [`8adee15`](https://github.com/getloopscale/loopzero-sdk/commit/8adee15cf2df9c87a75cd396eaa219ecc835e188)]:
+  - loopzero-sdk@0.13.0
+
 ## 0.6.1
 
 ### Patch Changes

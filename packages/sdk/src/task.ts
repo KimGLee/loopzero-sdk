@@ -160,7 +160,8 @@ export class Task {
    *   - `{ cancelled: false, alreadyTerminal: true }` — task already
    *     terminal.
    *   - `{ cancelled: false, alreadyTerminal: false }` — task unknown,
-   *     or the store could not take a request for another process.
+   *     or the store did not take the cancel of a task another process
+   *     owns, so that task may still run.
    *
    * Never throws.
    */

@@ -16,6 +16,17 @@ import type { ZodType } from "zod";
 
 import type { SDKAgent } from "./agent.js";
 import type { MessageOrigin } from "./run.js";
+import type {
+  WorkflowHistoryEntry,
+  WorkflowSnapshotListing,
+  WorkflowSnapshotStatus,
+} from "./workflow-listing.js";
+
+export type {
+  WorkflowHistoryEntry,
+  WorkflowSnapshotListing,
+  WorkflowSnapshotStatus,
+} from "./workflow-listing.js";
 
 /* ─── Step discriminated union (D232) ─── */
 
@@ -332,11 +343,10 @@ export interface WorkflowSnapshot {
   readonly state?: unknown;
   /** Why the run ended, on a `"failed"` or `"cancelled"` snapshot: the run's own `error`. */
   readonly error?: { readonly name: string; readonly message: string };
+  /** On a `"failed"` snapshot: the top-level step that threw, when one did. */
+  readonly failedStepId?: string;
   readonly suspendedAt: number;
 }
-
-/** Where a stored run stands; see {@link WorkflowSnapshot.status}. @public */
-export type WorkflowSnapshotStatus = "suspended" | "running" | "failed" | "cancelled";
 
 /* ─── SE28 — streaming ─── */
 
@@ -430,29 +440,6 @@ export interface WorkflowPersistenceOptions {
    * `{runId}/{index}-{stepId}.json` under `dir`.
    */
   readonly keepHistory?: boolean;
-}
-
-/** One run as {@link WorkflowSnapshotStore.list} reports it. @public */
-export interface WorkflowSnapshotListing {
-  runId: string;
-  workflowName: string;
-  suspendedAt: number;
-  status: WorkflowSnapshotStatus;
-  currentStepId: string;
-}
-
-/**
- * One checkpoint as a {@link WorkflowSnapshotStore} keeps it (`durability: "step"` with
- * `keepHistory`). Only the first entry of a run carries `runInput`. @public
- */
-export interface WorkflowHistoryEntry {
-  runId: string;
-  workflowName: string;
-  stepId: string;
-  output: unknown;
-  state?: unknown;
-  at: number;
-  runInput?: unknown;
 }
 
 /**

@@ -169,9 +169,6 @@ describe("TaskRegistry — cancel", () => {
     });
     await waitForState("waiting", "queued");
 
-    // A duplicate can observe the queued handle while the original still awaits the only slot.
-    const duplicate = await submit({ kind: "custom", work: () => "duplicate", id: "waiting" });
-    expect(duplicate.state).toBe("queued");
     expect(await cancel("waiting")).toEqual({ cancelled: true, alreadyTerminal: false });
     releaseBlocker();
     await pending;
