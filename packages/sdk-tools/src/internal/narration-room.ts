@@ -4,11 +4,12 @@
  * comes from mulberry32 seeded with 188, left channel first, so the two channels differ and every
  * run is the same.
  *
- * Each burst is scaled to unit energy before use. The 2.4% is therefore the level of the room
- * relative to the dry voice (about -32 dB), independent of how loud the raw noise happened to be.
+ * The burst is used as it comes out of the filter and the decay, not scaled to unit energy, so the
+ * 2.4% applies to the raw convolution. That puts the room about 14 dB under the dry voice, a room
+ * you can hear; scaling the burst first would leave it near -32 dB and practically silent.
  */
 import { applyBiquads, highPass, lowPass } from "./dsp-biquad.js";
-import { scale, secondsToSamples } from "./dsp-envelope.js";
+import { secondsToSamples } from "./dsp-envelope.js";
 import { convolve } from "./dsp-fft.js";
 import { mulberry32 } from "./dsp-random.js";
 
@@ -26,9 +27,7 @@ function burst(random: () => number, sampleRate: number): Float32Array {
     () => random() * 2 - 1,
   );
   const band = applyBiquads(noise, [highPass(LOW_HZ, sampleRate), lowPass(HIGH_HZ, sampleRate)]);
-  const shaped = band.map((sample, i) => sample * Math.exp((-DECAY_PER_SECOND * i) / sampleRate));
-  const energy = Math.sqrt(shaped.reduce((sum, sample) => sum + sample * sample, 0));
-  return scale(shaped, 1 / energy);
+  return band.map((sample, i) => sample * Math.exp((-DECAY_PER_SECOND * i) / sampleRate));
 }
 
 /** The voice with its room, once per channel: `[left, right]`, as long as `voice`. */

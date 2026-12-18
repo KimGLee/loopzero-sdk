@@ -14,6 +14,7 @@ import { convolve } from "../src/internal/dsp-fft.js";
 import { mulberry32 } from "../src/internal/dsp-random.js";
 import { bedCurve, duckingEnvelope, musicGainDb } from "../src/internal/narration-ducking.js";
 import { limitStereo } from "../src/internal/narration-limiter.js";
+import { addRoom } from "../src/internal/narration-room.js";
 import { placeTakes } from "../src/internal/narration-timeline.js";
 import { deEss, processVoice } from "../src/internal/narration-voice.js";
 import { NarrationMixError } from "../src/media-errors.js";
@@ -200,6 +201,44 @@ describe("ducking", () => {
     expect(musicGainDb(0, 1)).toBeCloseTo(-12.8, 9);
     expect(musicGainDb(-6, 1)).toBeCloseTo(-12.8, 9);
     expect(musicGainDb(-6, 0)).toBe(-6);
+  });
+});
+
+describe("room", () => {
+  // The voice is a second of seeded white noise, so the measured ratio depends on the burst alone.
+  const voiceNoise = () => {
+    const random = mulberry32(7);
+    return Float32Array.from({ length: 48_000 }, () => random() * 2 - 1);
+  };
+  const roomDb = (dry: Float32Array, wet: Float32Array) => {
+    let room = 0;
+    let voice = 0;
+    for (let i = 0; i < dry.length; i++) {
+      room += (wet[i]! - dry[i]!) ** 2;
+      voice += dry[i]! ** 2;
+    }
+    return 10 * Math.log10(room / voice);
+  };
+
+  it("adds 2.4% of the voice convolved with the raw burst, about 14 dB under the dry voice", () => {
+    const voice = voiceNoise();
+
+    const [left, right] = addRoom(voice, 48_000);
+
+    expect(roomDb(voice, left)).toBeGreaterThan(-17);
+    expect(roomDb(voice, left)).toBeLessThan(-11);
+    expect(roomDb(voice, right)).toBeGreaterThan(-17);
+    expect(roomDb(voice, right)).toBeLessThan(-11);
+  });
+
+  it("starts the room 16 ms after the voice", () => {
+    const voice = new Float32Array(48_000);
+    voice[0] = 1;
+
+    const [left] = addRoom(voice, 48_000);
+
+    expect(left.slice(1, 768).every((sample) => sample === 0)).toBe(true);
+    expect(left.slice(768, 2_000).some((sample) => sample !== 0)).toBe(true);
   });
 });
 
