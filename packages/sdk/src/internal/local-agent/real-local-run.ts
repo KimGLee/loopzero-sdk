@@ -404,14 +404,21 @@ class RealLocalRun extends FixtureRunBase {
     // tool calls in one order. The caller's callback is preserved and still fires first: this wraps
     // it, never replaces it.
     const callerOnDelta = inputs.onDelta;
+    // Concurrent tools can emit deltas at the same time. Sequence the callbacks, not the tools.
+    let pendingDelta = Promise.resolve();
     inputs.onDelta = (delta) => {
-      // B-495 — a record already parsed when cancel() ran still travels up after the abort; a
-      // terminal run hands no more deltas to the caller's onDelta or to the timeline.
-      if (this.terminated) return;
-      const pending = callerOnDelta?.(delta);
-      if (delta.update.type === "text-delta") textStreamedSinceLastMessage = true;
-      this.pushTimeline({ kind: "delta", update: delta.update });
-      return pending;
+      const deliver = () => {
+        // An earlier callback can cancel the run while this delta is queued.
+        if (this.terminated || inputs.signal?.aborted) return;
+        const pending = callerOnDelta?.(delta);
+        if (delta.update.type === "text-delta") textStreamedSinceLastMessage = true;
+        this.pushTimeline({ kind: "delta", update: delta.update });
+        return pending;
+      };
+      if (callerOnDelta === undefined) return deliver();
+      // Each emitter handles its own rejection. A failed listener must not drop the next delta.
+      pendingDelta = pendingDelta.then(deliver, deliver);
+      return pendingDelta;
     };
     try {
       // B-495 — cancelled while MCP servers initialized: start no turn. Inside the `try`, so the

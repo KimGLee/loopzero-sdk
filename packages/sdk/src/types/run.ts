@@ -525,6 +525,10 @@ export interface SendOptions {
    */
   conversation?: ConversationRef;
   onStep?: (args: { step: ConversationStep }) => void | Promise<void>;
+  /**
+   * Local runs await each callback before delivering the next delta or finishing normally.
+   * Do not await the same run's completion here. Cancellation can end a run before a callback settles.
+   */
   onDelta?: (args: { update: InteractionUpdate }) => void | Promise<void>;
   /**
    * Per-call tool gate (OpenAI/OpenRouter `tool_choice`). `"none"` forces a text answer even when

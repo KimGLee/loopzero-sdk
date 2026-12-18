@@ -185,16 +185,7 @@ async function dispatchSingleCall(
     toolName: workingCall.name,
     toolCallId: dc.callId,
   });
-  const result = await runToolWithLifecycle(dc, resolved);
-  // #65 — post_tool_call hook (previously dead) fires after each tool completes.
-  await inputs.pluginManager?.runPostToolCallHooks({
-    name: workingCall.name,
-    args: workingCall.input,
-    result: { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode },
-    agentId: inputs.agentId,
-    runId: inputs.runId,
-  });
-  return finalizeSpanAndPostHook(dc, result, toolSpan);
+  return runToolWithLifecycle(dc, resolved, toolSpan);
 }
 
 /**
@@ -450,7 +441,8 @@ async function vetoFromFileHookPreDecision(
 async function runToolWithLifecycle(
   dc: DispatchContext,
   resolved: ResolvedTool | undefined,
-): Promise<ToolResult> {
+  toolSpan: ToolSpan,
+): Promise<LlmContentPart> {
   const { inputs, call, callId } = dc;
   const startAt = Date.now();
   await safeEmitToolHook(inputs.onToolStart, {
@@ -470,6 +462,9 @@ async function runToolWithLifecycle(
     toolCall: { callId, name: call.name, args: call.input },
     modelCallId: callId,
   });
+  // A listener can cancel while the start notification is pending.
+  const aborted = skipWhenRunAborted(dc, toolSpan, true);
+  if (aborted !== undefined) return aborted;
   // #58 — bound the tool by the run's cancellation signal + optional per-tool
   // timeout so a hung tool cannot wedge the loop and cancel interrupts it.
   const result = await raceToolExecution(executeTool(inputs, resolved, call), {
@@ -524,7 +519,15 @@ async function runToolWithLifecycle(
       durationMs,
     });
   }
-  return result;
+  // #65 — post_tool_call hook (previously dead) fires after each tool completes.
+  await inputs.pluginManager?.runPostToolCallHooks({
+    name: call.name,
+    args: call.input,
+    result: { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode },
+    agentId: inputs.agentId,
+    runId: inputs.runId,
+  });
+  return finalizeSpanAndPostHook(dc, result, toolSpan);
 }
 
 /**
