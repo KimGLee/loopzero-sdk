@@ -109,7 +109,7 @@ async function handleSuspend<T>(
           stepId: ctx.step.id,
           kind: ctx.step.kind,
           status: "suspended",
-          attempts: 1,
+          attempts: err.attempts,
           durationMs: 0,
           output: undefined,
         },

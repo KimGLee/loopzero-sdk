@@ -13,6 +13,8 @@ import { redactSecrets } from "../security/index.js";
 /** Sentinel thrown by `ctx.suspend()`; only the executor catches it. */
 export class WorkflowSuspendedSentinel extends Error {
   override readonly name = "WorkflowSuspendedSentinel";
+  /** Executions of the step up to and including the one that suspended; set by the fn step runner. */
+  attempts = 1;
   constructor(public readonly payload?: unknown) {
     super("__workflow_suspended__");
   }
