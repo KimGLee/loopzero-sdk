@@ -103,6 +103,7 @@ export {
   SessionPoolClosedError,
   TaskCancelWatchError,
   TaskNotFoundError,
+  TaskStoreUnreadableError,
   ToolCallBlockedError,
   TrustRecordError,
   UnknownAgentError,

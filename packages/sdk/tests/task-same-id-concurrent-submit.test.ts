@@ -10,17 +10,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { __resetTaskRegistryForTests } from "../src/internal/task/registry.js";
 import { InMemoryTaskStore } from "../src/internal/task/store.js";
 import { Task } from "../src/task.js";
-import type { TaskHandle } from "../src/types/task.js";
+import type { TaskHandle, TaskInsertResult } from "../src/types/task.js";
 import { pollUntil } from "./helpers/poll-until.js";
 
 /** A store whose second insert yields once, the way a slower backend would. */
 class SlowSecondInsertStore extends InMemoryTaskStore {
+  attempts = 0;
   inserts = 0;
 
-  override async insert(handle: TaskHandle): Promise<void> {
-    this.inserts += 1;
-    if (this.inserts === 2) await setImmediate();
-    return super.insert(handle);
+  override async insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult> {
+    this.attempts += 1;
+    if (this.attempts === 2) await setImmediate();
+    const result = await super.insertIfAbsent(handle);
+    if (result.inserted) this.inserts += 1;
+    return result;
   }
 }
 
@@ -44,7 +47,11 @@ describe("Task.submit with one id from concurrent callers", () => {
 
     const [first, second] = await Promise.all([submitOnce(), submitOnce()]);
 
-    expect(second).toEqual(first);
+    // The second caller gets the stored handle of the same task, which may have started by then.
+    expect({ id: second.id, submittedAt: second.submittedAt }).toEqual({
+      id: first.id,
+      submittedAt: first.submittedAt,
+    });
     expect(store.inserts).toBe(1);
     await pollUntil(async () => (await Task.get("dup"))?.state === "finished", {
       message: async () => `task dup was "${(await Task.get("dup"))?.state}", expected finished`,

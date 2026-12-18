@@ -148,6 +148,16 @@ export interface TaskSubmitOptions {
 export interface TaskStore {
   /** Store `handle`, replacing any handle with the same id. */
   insert(handle: TaskHandle): Promise<void>;
+  /**
+   * Optional. Store `handle` only when no handle with its id exists, as one atomic step, and return
+   * the handle the store holds afterwards: `inserted: true` with `handle` itself, or
+   * `inserted: false` with the handle that was already there.
+   *
+   * `Task.submit` uses it so that two processes submitting one id run the work once. A store
+   * without this method keeps the older behavior: submits of one id are admitted once per process,
+   * and two processes sharing the store can both run it.
+   */
+  insertIfAbsent?(handle: TaskHandle): Promise<TaskInsertResult>;
   /** Replace the handle of `id` with `mutate(current)`; `undefined` when there is none. */
   update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;
   /** The handle of `id`, or `undefined`. */
@@ -185,6 +195,17 @@ export interface TaskStore {
     listener: (taskId: string) => void,
     onError: (error: Error) => void,
   ): () => void;
+}
+
+/**
+ * What {@link TaskStore.insertIfAbsent} returns: whether this call stored the handle, and the handle
+ * the store holds for that id now.
+ *
+ * @public
+ */
+export interface TaskInsertResult {
+  readonly inserted: boolean;
+  readonly handle: TaskHandle;
 }
 
 /** Options shape for `TaskStore` factory (D364). */

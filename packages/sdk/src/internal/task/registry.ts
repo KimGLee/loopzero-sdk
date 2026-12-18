@@ -259,22 +259,20 @@ interface SubmitInternal<T> {
   readonly onRunEvent?: import("../../types/run-events.js").RunEventSink;
 }
 
-async function buildAndInsertQueued(
-  internal: SubmitInternal<unknown>,
-  resolvedId: string,
-): Promise<TaskHandle> {
-  const submittedAt = Date.now();
-  const handle: TaskHandle = {
+function buildQueuedHandle(internal: SubmitInternal<unknown>, resolvedId: string): TaskHandle {
+  return {
     id: resolvedId,
     kind: internal.kind,
     state: "queued",
-    submittedAt,
+    submittedAt: Date.now(),
     ...(internal.meta !== undefined ? { meta: internal.meta } : {}),
   };
-  await state.store.insert(handle);
-  state.buffers.set(resolvedId, new RingBuffer(RING_CAP));
-  emitToSubscribers(resolvedId, buildSubmittedEvent(handle));
-  return handle;
+}
+
+/** The new task's event buffer and its `submitted` event, once the store admitted it. */
+function announceQueued(handle: TaskHandle): void {
+  state.buffers.set(handle.id, new RingBuffer(RING_CAP));
+  emitToSubscribers(handle.id, buildSubmittedEvent(handle));
 }
 
 function resolveIdInternal(internal: SubmitInternal<unknown>): string {
@@ -427,10 +425,11 @@ export async function submit<T>(internal: SubmitInternal<T>): Promise<TaskHandle
     state.store,
     state.admissions,
     resolvedId,
-    () => buildAndInsertQueued(internal, resolvedId),
+    () => buildQueuedHandle(internal, resolvedId),
   );
   submitSpan.end();
   if (!created) return queuedHandle;
+  announceQueued(queuedHandle);
 
   // EC-4: pre-aborted signal — short-circuit.
   if (internal.signal?.aborted === true) {

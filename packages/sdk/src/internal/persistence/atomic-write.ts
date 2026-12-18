@@ -9,7 +9,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { mkdir, open, readdir, rename, statfs, unlink } from "node:fs/promises";
+import { link, mkdir, open, readdir, rename, statfs, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { diag } from "../diagnostics.js";
 
@@ -221,6 +221,34 @@ export async function replaceFileAtomic(
     // reachable from inside the process from contributing.
     await unlink(tmp).catch(() => undefined);
     throw cause;
+  }
+}
+
+/**
+ * Create `filePath` with `content` only when it does not exist yet; `false` when it already did.
+ *
+ * The content goes to a temp file first and is then hard-linked to `filePath`. `link` refuses an
+ * existing target as one step, so of two processes creating the same path exactly one gets `true`,
+ * and a reader never sees a half-written file. The temp is removed on every path.
+ */
+export async function createFileExclusive(filePath: string, content: string): Promise<boolean> {
+  await mkdir(dirname(filePath), { recursive: true });
+  const tmp = atomicWriteTempPath(filePath, process.pid, randomBytes(8).toString("hex"));
+  const handle = await open(tmp, "wx", 0o600);
+  try {
+    try {
+      await handle.writeFile(content, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await link(tmp, filePath);
+    return true;
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw cause;
+  } finally {
+    await unlink(tmp).catch(() => undefined);
   }
 }
 

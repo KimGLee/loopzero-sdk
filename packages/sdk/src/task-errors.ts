@@ -101,3 +101,25 @@ export class TaskCancelWatchError extends LoopZeroAgentError {
     });
   }
 }
+
+/**
+ * A task store holds an entry for this id that it cannot read back, so it can neither admit a new
+ * submit of the id nor return the task already there. `JsonFileTaskStore` throws it from
+ * `insertIfAbsent` when the task's file exists but does not parse. Remove or repair the entry, or
+ * submit under another id.
+ *
+ * @public
+ */
+export class TaskStoreUnreadableError extends LoopZeroAgentError {
+  override readonly name: string = "TaskStoreUnreadableError";
+  readonly taskId: string;
+
+  constructor(message: string, taskId: string, options: { cause?: unknown } = {}) {
+    super(message, {
+      ...options,
+      isRetryable: false,
+      code: "task_store_unreadable",
+    });
+    this.taskId = taskId;
+  }
+}

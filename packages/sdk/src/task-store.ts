@@ -12,5 +12,6 @@ export {
   getTaskStoreFor,
   InMemoryTaskStore,
   JsonFileTaskStore,
+  type TaskInsertResult,
   type TaskStore,
 } from "./internal/task/store.js";
