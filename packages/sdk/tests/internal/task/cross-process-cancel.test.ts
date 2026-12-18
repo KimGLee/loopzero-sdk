@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 async function freshRegistry(
-  options: { customStore: InMemoryTaskStore } | { store: TaskStoreOptions },
+  options: { customStore: InMemoryTaskStore; maxConcurrent?: number } | { store: TaskStoreOptions },
 ): Promise<Registry> {
   vi.resetModules();
   const registry = await import("../../../src/internal/task/registry.js");
@@ -76,5 +76,84 @@ describe("a remote cancel stops a task that never emits progress", () => {
     const other = await freshRegistry({ store: { backend: "json", dir } });
 
     await expectRemoteCancelStopsQuietTask(owner, other);
+  });
+});
+
+/** Rejects every write that would move `failingId` to `cancelled`. */
+class CancelWriteFailsStore extends InMemoryTaskStore {
+  constructor(private readonly failingId: string) {
+    super();
+  }
+
+  override update(
+    id: string,
+    mutate: Parameters<InMemoryTaskStore["update"]>[1],
+  ): ReturnType<InMemoryTaskStore["update"]> {
+    return super.update(id, (handle) => {
+      const next = mutate(handle);
+      if (id === this.failingId && next.state === "cancelled") throw new Error("write failed");
+      return next;
+    });
+  }
+}
+
+/** Queues `id` on `owner` behind a task that holds its only slot until the returned release runs. */
+async function queueBehindBlocker(
+  owner: Registry,
+  id: string,
+  work: () => void,
+): Promise<{ release: () => void; submitted: Promise<unknown> }> {
+  let release: () => void = () => {};
+  const blocker = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await owner.submit({ kind: "custom", id: "blocker", work: () => blocker });
+  const submitted = owner.submit({ kind: "custom", id, work });
+  await pollUntil(async () => (await owner.get(id))?.state === "queued", {
+    message: `task ${id} was never queued`,
+  });
+  return { release, submitted };
+}
+
+describe("a remote cancel of a queued task", () => {
+  it("reports cancelled and the task never runs when the store takes the write", async () => {
+    const shared = new InMemoryTaskStore();
+    const owner = await freshRegistry({ customStore: shared, maxConcurrent: 1 });
+    const other = await freshRegistry({ customStore: shared });
+    let ran = false;
+    const { release, submitted } = await queueBehindBlocker(owner, "queued-task", () => {
+      ran = true;
+    });
+
+    expect(await other.cancel("queued-task")).toEqual({ cancelled: true, alreadyTerminal: false });
+    release();
+    await submitted;
+    for await (const _event of owner.subscribe("queued-task")) {
+      // drain until the terminal event
+    }
+
+    expect(ran).toBe(false);
+    expect((await owner.get("queued-task"))?.state).toBe("cancelled");
+  });
+
+  it("does not report cancelled when the store rejects the cancel write", async () => {
+    const shared = new CancelWriteFailsStore("queued-task");
+    const owner = await freshRegistry({ customStore: shared, maxConcurrent: 1 });
+    const other = await freshRegistry({ customStore: shared });
+    let ran = false;
+    const { release, submitted } = await queueBehindBlocker(owner, "queued-task", () => {
+      ran = true;
+    });
+
+    const result = await other.cancel("queued-task");
+
+    expect(result).toEqual({ cancelled: false, alreadyTerminal: false });
+    expect((await owner.get("queued-task"))?.state).toBe("queued");
+    release();
+    await submitted;
+    await pollUntil(async () => (await owner.get("queued-task"))?.state === "finished", {
+      message: async () => `task was "${(await owner.get("queued-task"))?.state}"`,
+    });
+    expect(ran).toBe(true);
   });
 });
