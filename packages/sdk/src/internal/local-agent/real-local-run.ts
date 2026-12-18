@@ -408,9 +408,10 @@ class RealLocalRun extends FixtureRunBase {
       // B-495 — a record already parsed when cancel() ran still travels up after the abort; a
       // terminal run hands no more deltas to the caller's onDelta or to the timeline.
       if (this.terminated) return;
-      callerOnDelta?.(delta);
+      const pending = callerOnDelta?.(delta);
       if (delta.update.type === "text-delta") textStreamedSinceLastMessage = true;
       this.pushTimeline({ kind: "delta", update: delta.update });
+      return pending;
     };
     try {
       // B-495 — cancelled while MCP servers initialized: start no turn. Inside the `try`, so the
