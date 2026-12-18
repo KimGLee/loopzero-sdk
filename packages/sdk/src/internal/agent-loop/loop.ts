@@ -1,3 +1,4 @@
+import { AgentRunError } from "../../errors.js";
 import type { SDKMessage } from "../../types/messages.js";
 import type { DeferredToolCall } from "../../types/run.js";
 import { IterationBudget } from "../budget/tracker/budget.js";
@@ -9,7 +10,7 @@ import { evaluateBudgetGate } from "./budget-gate.js";
 import { firstDoomLoopVerdict } from "./doom-loop-tracker.js";
 import { initLoopContext, type LoopContext } from "./loop-context-init.js";
 import { finalizeLoopOutput, runUsageAndCost, type SendSpan } from "./loop-finalize.js";
-import { type LlmTurnOutput, streamLlmTurn } from "./loop-llm-stream.js";
+import { type LlmTurnOutput, registerLoopError, streamLlmTurn } from "./loop-llm-stream.js";
 import { applyResume } from "./loop-resume.js";
 import { recordThinkingOnSilentToolRound, thinkingStep } from "./loop-thinking-steps.js";
 import {
@@ -229,11 +230,31 @@ function handleToolErrorContinuation(
   if (hasError) {
     ctx._consecutiveToolErrors = (ctx._consecutiveToolErrors ?? 0) + 1;
     const cap = (inputs as { maxConsecutiveToolErrors?: number }).maxConsecutiveToolErrors ?? 3;
-    if (ctx._consecutiveToolErrors >= cap) return "error";
-    return "continue";
+    if (ctx._consecutiveToolErrors < cap) return "continue";
+    // The run ends as an error, so it says why: `RunResult.error` is promised for every error run,
+    // and `throwOnError` rejects only with the typed cause.
+    const last = lastToolErrorText(toolResults);
+    registerLoopError(
+      ctx,
+      new AgentRunError(
+        `Run stopped after ${cap} consecutive rounds of failed tool calls. Last failure: ${last}`,
+        { code: "tool_runtime_error" },
+      ),
+    );
+    return "error";
   }
   ctx._consecutiveToolErrors = 0;
   return "continue";
+}
+
+function lastToolErrorText(toolResults: LlmContentPart[]): string {
+  const failed = toolResults.findLast(
+    (part) => part.type === "tool_result" && part.isError === true,
+  );
+  const content = failed?.type === "tool_result" ? failed.content : undefined;
+  if (typeof content === "string") return content;
+  const text = (content ?? []).flatMap((block) => (block.type === "text" ? [block.text] : []));
+  return text.length > 0 ? text.join("\n") : "(no message)";
 }
 
 function shouldNudgeAndContinue(ctx: LoopContext, llmOutput: LlmTurnOutput): boolean {
