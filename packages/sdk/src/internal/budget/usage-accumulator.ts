@@ -11,6 +11,7 @@
  */
 
 import type { TokenUsage } from "../../types/usage.js";
+import type { ReportedCostKind } from "../llm/types.js";
 
 interface StepUsage {
   inputTokens?: number;
@@ -20,6 +21,8 @@ interface StepUsage {
   reasoningTokens?: number;
   /** What the provider reported charging for the step, in USD (#57). */
   reportedCostUsd?: number;
+  /** Absent means billed. */
+  reportedCostKind?: ReportedCostKind;
 }
 
 /**
@@ -46,6 +49,7 @@ export class UsageAccumulator {
   private readonly requests: Array<Omit<TokenUsage, "requests">> = [];
   private reportedCost = 0;
   private everyStepReported = true;
+  private anyEstimated = false;
 
   add(step: StepUsage): void {
     const inputTokens = step.inputTokens ?? 0;
@@ -58,8 +62,7 @@ export class UsageAccumulator {
     this.cacheRead += cacheReadTokens;
     this.cacheWrite += cacheWriteTokens;
     this.reasoning += reasoningTokens;
-    if (step.reportedCostUsd === undefined) this.everyStepReported = false;
-    else this.reportedCost += step.reportedCostUsd;
+    this.addReportedCost(step);
     this.requests.push({
       inputTokens,
       outputTokens,
@@ -70,12 +73,23 @@ export class UsageAccumulator {
     });
   }
 
+  private addReportedCost(step: StepUsage): void {
+    if (step.reportedCostUsd === undefined) this.everyStepReported = false;
+    else this.reportedCost += step.reportedCostUsd;
+    if (step.reportedCostKind === "estimated") this.anyEstimated = true;
+  }
+
   /**
    * The sum of what the provider reported charging, when every step reported it; `undefined` when
    * any step did not, so a partial sum is never passed off as the run's cost (#57).
    */
   reportedCostUsd(): number | undefined {
     return this.requests.length > 0 && this.everyStepReported ? this.reportedCost : undefined;
+  }
+
+  /** `estimated` when any step's reported cost was the provider's estimate, `billed` otherwise. */
+  reportedCostKind(): ReportedCostKind {
+    return this.anyEstimated ? "estimated" : "billed";
   }
 
   /** Did we observe any usage at all? */

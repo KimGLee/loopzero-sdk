@@ -36,7 +36,8 @@ export interface TokenUsage {
 /**
  * Cost confidence level (D377).
  * - `actual`: what the provider billed, as it reported it (OpenRouter's `usage.cost` on each response).
- * - `estimated`: computed from bundled pricing snapshot.
+ * - `estimated`: computed from bundled pricing snapshot, or a figure the provider computed and
+ *   reported without billing it (`source: "provider_reported"`).
  * - `included`: subscription-included route (Codex CLI, Claude Pro).
  * - `unknown`: pricing data unavailable; `amountUsd` is undefined.
  */
@@ -48,6 +49,11 @@ export type CostSource =
   | "litellm_snapshot"
   | "user_override"
   | "subscription_included"
+  /**
+   * A figure the provider computed itself and reported with the response, such as a `usage.cost`
+   * on the Anthropic Messages wire. It is not a bill: the run labels it `estimated`.
+   */
+  | "provider_reported"
   | "unknown";
 
 /**

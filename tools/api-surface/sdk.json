@@ -6341,7 +6341,7 @@
       },
       "CostSource": {
         "tier": "stable",
-        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
+        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"provider_reported\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
       },
       "CostStatus": {
         "tier": "stable",
@@ -7881,7 +7881,7 @@
       },
       "UsageAccumulator": {
         "tier": "stable",
-        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    add(step: StepUsage): void;\n    reportedCostUsd(): number | undefined;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
+        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    private anyEstimated;\n    add(step: StepUsage): void;\n    private addReportedCost;\n    reportedCostUsd(): number | undefined;\n    reportedCostKind(): ReportedCostKind;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
       },
       "UsageRecordStore": {
         "tier": "stable",
@@ -8564,7 +8564,7 @@
       },
       "CostSource": {
         "tier": "stable",
-        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
+        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"provider_reported\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
       },
       "CostStatus": {
         "tier": "stable",
@@ -10104,7 +10104,7 @@
       },
       "UsageAccumulator": {
         "tier": "stable",
-        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    add(step: StepUsage): void;\n    reportedCostUsd(): number | undefined;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
+        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    private anyEstimated;\n    add(step: StepUsage): void;\n    private addReportedCost;\n    reportedCostUsd(): number | undefined;\n    reportedCostKind(): ReportedCostKind;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
       },
       "UsageRecordStore": {
         "tier": "stable",

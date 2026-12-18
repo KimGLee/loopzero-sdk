@@ -19,6 +19,7 @@ import { computeCost } from "../budget/compute-cost.js";
 import type { UsageAccumulator } from "../budget/usage-accumulator.js";
 import { diagFailure } from "../diagnostics.js";
 import { parseModelId } from "../llm/model-identifier.js";
+import type { ReportedCostKind } from "../llm/types.js";
 import type { AgentLoopInputs } from "./types.js";
 
 export interface LlmTurnUsage {
@@ -28,6 +29,7 @@ export interface LlmTurnUsage {
   cacheWriteTokens?: number;
   reasoningTokens?: number;
   reportedCostUsd?: number;
+  reportedCostKind?: ReportedCostKind;
 }
 
 export function accumulateUsage(usage: UsageAccumulator, turn: LlmTurnUsage): void {
@@ -47,6 +49,7 @@ export function accumulateUsage(usage: UsageAccumulator, turn: LlmTurnUsage): vo
     cacheWriteTokens: turn.cacheWriteTokens,
     reasoningTokens: turn.reasoningTokens,
     ...(turn.reportedCostUsd === undefined ? {} : { reportedCostUsd: turn.reportedCostUsd }),
+    ...(turn.reportedCostKind === undefined ? {} : { reportedCostKind: turn.reportedCostKind }),
   });
 }
 
@@ -86,16 +89,22 @@ function trackEvent(tracker: BudgetTracker, event: BudgetUsageEvent): void {
 const MICROCENT = 1e6;
 
 /**
- * The run's cost as the provider billed it, when every request reported its charge (OpenRouter's
- * `usage.cost`, #57); `undefined` otherwise, and the price snapshot decides.
+ * The run's cost as the provider reported it, when every request reported one; `undefined`
+ * otherwise, and the price snapshot decides. A billed figure (OpenRouter's `usage.cost`, #57) is
+ * `actual`; a figure the provider only computed (a `usage.cost` on the Anthropic wire) is
+ * `estimated` / `provider_reported`, and one such request makes the whole run read that way.
  */
-export function reportedUsageCost(reportedUsd: number | undefined): CostBreakdown | undefined {
+export function reportedUsageCost(
+  reportedUsd: number | undefined,
+  kind: ReportedCostKind = "billed",
+): CostBreakdown | undefined {
   if (reportedUsd === undefined) return undefined;
+  const billed = kind === "billed";
   return {
     amountUsd: Math.round(reportedUsd * MICROCENT) / MICROCENT,
-    status: "actual",
+    status: billed ? "actual" : "estimated",
     currency: "USD",
-    source: "openrouter_api",
+    source: billed ? "openrouter_api" : "provider_reported",
     pricingVersion: undefined,
   };
 }

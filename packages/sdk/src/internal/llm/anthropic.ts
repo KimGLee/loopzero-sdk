@@ -1,6 +1,6 @@
 import { NetworkError } from "../../errors.js";
 import { diag } from "../diagnostics.js";
-import { mapAnthropicError } from "../error-mappers/anthropic.js";
+import { mapAnthropicError, mapAnthropicStreamError } from "../error-mappers/anthropic.js";
 import { boundFetch } from "../runtime-fetch.js";
 import { buildAnthropicCommonBody, mapAnthropicStopReason } from "./anthropic-shared.js";
 import { makeLlmFinish, parseToolArguments } from "./finish.js";
@@ -109,6 +109,11 @@ interface AnthropicMessageDelta {
     speed?: string;
     /** The legacy Priority Tier report: `"priority"`, `"standard"` or `"batch"`. */
     service_tier?: string;
+    /**
+     * Not part of Anthropic's API: a cost in USD that a provider on this wire computed and reported
+     * itself, such as a local runtime that serves the Messages API. Read as an estimate.
+     */
+    cost?: unknown;
   };
 }
 
@@ -193,6 +198,8 @@ export class AnthropicClient implements LlmClient {
       if (record.event === "ping") continue;
       const parsed = parseAnthropicFrame(record);
       if (parsed === undefined) continue;
+      // An error after the headers: the turn failed, and the frame says how.
+      if (parsed.type === "error") throw mapAnthropicStreamError(parsed, "/v1/messages");
       const events = accumulator.consume(parsed);
       for (const event of events) yield event;
     }
@@ -267,6 +274,8 @@ class AnthropicStreamAccumulator {
   private cacheReadTokens?: number;
   private cacheWriteTokens?: number;
   private servedServiceTier?: string;
+  /** A provider-reported `usage.cost`, from `message_start` or `message_delta`; the last one wins. */
+  private reportedCost?: unknown;
   private readonly toolCalls = new Map<number, LlmToolCallPart>();
   private readonly toolBuffers = new Map<number, string>();
   /**
@@ -294,6 +303,7 @@ class AnthropicStreamAccumulator {
       if (typeof usage?.input_tokens === "number") this.inputTokens = usage.input_tokens;
       this.readCacheCounters(usage);
       this.readServedServiceTier(usage);
+      this.readReportedCost(usage);
     }
     return [];
   }
@@ -372,6 +382,11 @@ class AnthropicStreamAccumulator {
     if (md.usage?.output_tokens !== undefined) this.outputTokens = md.usage.output_tokens;
     this.readCacheCounters(md.usage);
     this.readServedServiceTier(md.usage);
+    this.readReportedCost(md.usage);
+  }
+
+  private readReportedCost(usage: AnthropicMessageDelta["usage"]): void {
+    if (usage?.cost !== undefined) this.reportedCost = usage.cost;
   }
 
   /**
@@ -422,6 +437,9 @@ class AnthropicStreamAccumulator {
       cacheReadTokens: this.cacheReadTokens,
       cacheWriteTokens: this.cacheWriteTokens,
       servedServiceTier: this.servedServiceTier,
+      ...(this.reportedCost === undefined
+        ? {}
+        : { reportedCost: this.reportedCost, reportedCostKind: "estimated" as const }),
       // loopzero#122 — carry the thinking block + its signature so the turn can be replayed.
       ...(this.thinking !== undefined
         ? { thinking: { type: "thinking" as const, ...this.thinking } }

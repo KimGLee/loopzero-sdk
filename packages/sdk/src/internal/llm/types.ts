@@ -277,7 +277,15 @@ export interface LlmFinish {
    * reports no charge; never estimated here.
    */
   reportedCostUsd?: number;
+  /**
+   * What `reportedCostUsd` is: `billed`, the charge itself (OpenRouter), or `estimated`, a figure the
+   * provider computed without billing it (a `usage.cost` on the Anthropic wire). Absent means billed.
+   */
+  reportedCostKind?: ReportedCostKind;
 }
+
+/** Whether a reported cost is what the provider charged, or only its own estimate. */
+export type ReportedCostKind = "billed" | "estimated";
 
 export interface LlmClient {
   readonly name: string;
