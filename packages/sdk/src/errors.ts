@@ -792,6 +792,7 @@ export {
   InvalidTaskIdError,
   TaskCancelWatchError,
   TaskNotFoundError,
+  TaskStoreUnreadableError,
   UnsupportedTaskOperationError,
 } from "./task-errors.js";
 

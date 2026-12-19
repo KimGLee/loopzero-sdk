@@ -4,7 +4,9 @@
  * chained, so a later caller reads the store only after the earlier insert landed; without the
  * chain two concurrent calls both read "absent", both insert, and the work runs twice.
  *
- * The chain lives in one process. Processes sharing a store are not serialized here.
+ * The chain lives in one process. Across processes sharing a store, a store with
+ * `insertIfAbsent` decides: its insert refuses an id that exists, so one submit wins. A store
+ * without it is read, then written, and two processes can still both run the work.
  *
  * Internal module, not part of the public API.
  */
@@ -24,16 +26,22 @@ export async function admitSubmission(
   store: TaskStore,
   admissions: AdmissionsInFlight,
   id: string,
-  insertQueued: () => Promise<TaskHandle>,
+  queuedHandle: () => TaskHandle,
 ): Promise<Admission> {
   const earlier = admissions.get(id);
-  // Publish the admission before a custom store's get() can synchronously submit the same id.
+  // Publish the admission before a custom store can synchronously submit the same id.
   const admission = Promise.resolve().then(async (): Promise<Admission> => {
     // The earlier caller receives its own failure; this one only waits for it to settle.
     if (earlier !== undefined) await Promise.allSettled([earlier]);
+    if (store.insertIfAbsent !== undefined) {
+      const { inserted, handle } = await store.insertIfAbsent(queuedHandle());
+      return { handle, created: inserted };
+    }
     const existing = await store.get(id);
     if (existing !== undefined) return { handle: existing, created: false };
-    return { handle: await insertQueued(), created: true };
+    const handle = queuedHandle();
+    await store.insert(handle);
+    return { handle, created: true };
   });
   admissions.set(id, admission);
   try {

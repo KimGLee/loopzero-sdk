@@ -9,6 +9,7 @@ import type {
   LlmThinkingPart,
   LlmTool,
   LlmToolCallPart,
+  ReportedCostKind,
 } from "../llm/types.js";
 import { escapeBlockBody } from "../runtime/system-prompt/escape.js";
 import { safeCall } from "../runtime/system-prompt/safe-call.js";
@@ -51,6 +52,8 @@ export interface LlmTurnOutput {
   servedServiceTier?: string;
   /** What the provider charged for this round, when it reports its billing (OpenRouter, loopzero#57). */
   reportedCostUsd?: number;
+  /** Whether `reportedCostUsd` is a bill or the provider's own estimate. Absent means billed. */
+  reportedCostKind?: ReportedCostKind;
 }
 
 /**
@@ -295,8 +298,15 @@ function serviceTierRequest(inputs: AgentLoopInputs): Pick<LlmRequest, "serviceT
 }
 
 /** loopzero#57: without this copy the run never saw the cost OpenRouter streamed. */
-function reportedCostOf(finish: LlmFinish): Pick<LlmTurnOutput, "reportedCostUsd"> {
-  return finish.reportedCostUsd !== undefined ? { reportedCostUsd: finish.reportedCostUsd } : {};
+function reportedCostOf(
+  finish: LlmFinish,
+): Pick<LlmTurnOutput, "reportedCostUsd" | "reportedCostKind"> {
+  if (finish.reportedCostUsd === undefined) return {};
+  const kind = finish.reportedCostKind;
+  return {
+    reportedCostUsd: finish.reportedCostUsd,
+    ...(kind === undefined ? {} : { reportedCostKind: kind }),
+  };
 }
 
 function servedServiceTierOf(finish: LlmFinish): Pick<LlmTurnOutput, "servedServiceTier"> {

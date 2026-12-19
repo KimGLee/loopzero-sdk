@@ -10,17 +10,20 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { __resetTaskRegistryForTests } from "../src/internal/task/registry.js";
 import { InMemoryTaskStore } from "../src/internal/task/store.js";
 import { Task } from "../src/task.js";
-import type { TaskHandle } from "../src/types/task.js";
+import type { TaskHandle, TaskInsertResult } from "../src/types/task.js";
 import { pollUntil } from "./helpers/poll-until.js";
 
 /** A store whose second insert yields once, the way a slower backend would. */
 class SlowSecondInsertStore extends InMemoryTaskStore {
+  attempts = 0;
   inserts = 0;
 
-  override async insert(handle: TaskHandle): Promise<void> {
-    this.inserts += 1;
-    if (this.inserts === 2) await setImmediate();
-    return super.insert(handle);
+  override async insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult> {
+    this.attempts += 1;
+    if (this.attempts === 2) await setImmediate();
+    const result = await super.insertIfAbsent(handle);
+    if (result.inserted) this.inserts += 1;
+    return result;
   }
 }
 
@@ -44,7 +47,11 @@ describe("Task.submit with one id from concurrent callers", () => {
 
     const [first, second] = await Promise.all([submitOnce(), submitOnce()]);
 
-    expect(second).toEqual(first);
+    // The second caller gets the stored handle of the same task, which may have started by then.
+    expect({ id: second.id, submittedAt: second.submittedAt }).toEqual({
+      id: first.id,
+      submittedAt: first.submittedAt,
+    });
     expect(store.inserts).toBe(1);
     await pollUntil(async () => (await Task.get("dup"))?.state === "finished", {
       message: async () => `task dup was "${(await Task.get("dup"))?.state}", expected finished`,
@@ -53,31 +60,37 @@ describe("Task.submit with one id from concurrent callers", () => {
   });
 
   it("reserves the id before a custom store can submit it again during lookup", async () => {
+    const store = new InMemoryTaskStore();
     const calls: string[] = [];
+    let reentered = false;
     let duplicate: Promise<TaskHandle> | undefined;
-    class ReentrantStore extends InMemoryTaskStore {
-      private reentered = false;
-
-      override async get(id: string) {
-        const snapshot = super.get(id);
-        if (id === "dup" && !this.reentered) {
-          this.reentered = true;
-          duplicate = Task.submit("custom", () => calls.push("duplicate"), { id });
-          // Let any duplicate work finish before returning the original empty snapshot.
-          await setImmediate();
-        }
-        return snapshot;
-      }
-    }
-    Task.configure({ customStore: new ReentrantStore() });
+    Task.configure({
+      // A custom store without insertIfAbsent uses the get-then-insert path.
+      customStore: {
+        insert: store.insert.bind(store),
+        update: store.update.bind(store),
+        list: store.list.bind(store),
+        delete: store.delete.bind(store),
+        evictTerminalOlderThan: store.evictTerminalOlderThan.bind(store),
+        async get(id) {
+          const snapshot = store.get(id);
+          if (id === "dup" && !reentered) {
+            reentered = true;
+            duplicate = Task.submit("custom", () => calls.push("duplicate"), { id });
+            await setImmediate();
+          }
+          return snapshot;
+        },
+      },
+    });
 
     const first = await Task.submit("custom", () => calls.push("first"), { id: "dup" });
     const second = await duplicate;
     await pollUntil(async () => (await Task.get("dup"))?.state === "finished", {
-      message: "task dup did not finish",
+      message: async () => `task dup was "${(await Task.get("dup"))?.state}", expected finished`,
     });
 
     expect(calls).toEqual(["first"]);
-    expect(second).toEqual(first);
+    expect(second).toMatchObject({ id: first.id, submittedAt: first.submittedAt });
   });
 });

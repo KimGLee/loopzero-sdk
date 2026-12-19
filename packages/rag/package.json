@@ -1,6 +1,6 @@
 {
   "name": "loopzero-rag",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Retrieval for loopzero-sdk agents: split documents and source code, store and search passages, rerank them, and walk a graph of them.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/getloopscale/loopzero-sdk#readme",

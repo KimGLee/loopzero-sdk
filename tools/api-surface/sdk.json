@@ -1892,6 +1892,10 @@
         "tier": "stable",
         "declaration": "declare class TaskNotFoundError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
+      "TaskStoreUnreadableError": {
+        "tier": "stable",
+        "declaration": "declare class TaskStoreUnreadableError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(message: string, taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
+      },
       "ToolCallBlockedError": {
         "tier": "stable",
         "declaration": "declare class ToolCallBlockedError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly toolName: string;\n    readonly pluginMessage: string;\n    constructor(toolName: string, pluginMessage: string);\n}"
@@ -2045,6 +2049,10 @@
       "TaskNotFoundError": {
         "tier": "stable",
         "declaration": "declare class TaskNotFoundError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
+      },
+      "TaskStoreUnreadableError": {
+        "tier": "stable",
+        "declaration": "declare class TaskStoreUnreadableError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(message: string, taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "ToolCallBlockedError": {
         "tier": "stable",
@@ -5200,15 +5208,19 @@
     "./task-store#import": {
       "InMemoryTaskStore": {
         "tier": "stable",
-        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "JsonFileTaskStore": {
         "tier": "stable",
-        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+      },
+      "TaskInsertResult": {
+        "tier": "stable",
+        "declaration": "interface TaskInsertResult {\n    readonly inserted: boolean;\n    readonly handle: TaskHandle;\n}"
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent?(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "getTaskStoreFor": {
         "tier": "stable",
@@ -5218,15 +5230,19 @@
     "./task-store#require": {
       "InMemoryTaskStore": {
         "tier": "stable",
-        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class InMemoryTaskStore implements TaskStore {\n    private readonly map;\n    private readonly cancelWatchers;\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    private notifyCancelRequested;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
       },
       "JsonFileTaskStore": {
         "tier": "stable",
-        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+        "declaration": "declare class JsonFileTaskStore implements TaskStore {\n    private readonly dir;\n    constructor(dir: string);\n    private filePath;\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    private candidateIds;\n    private forEachHandle;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    subscribeCancelRequests(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n}"
+      },
+      "TaskInsertResult": {
+        "tier": "stable",
+        "declaration": "interface TaskInsertResult {\n    readonly inserted: boolean;\n    readonly handle: TaskHandle;\n}"
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent?(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "getTaskStoreFor": {
         "tier": "stable",
@@ -6325,7 +6341,7 @@
       },
       "CostSource": {
         "tier": "stable",
-        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
+        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"provider_reported\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
       },
       "CostStatus": {
         "tier": "stable",
@@ -7635,6 +7651,10 @@
         "tier": "stable",
         "declaration": "interface TaskHandle {\n    readonly id: string;\n    readonly kind: TaskKind;\n    readonly state: TaskState;\n    readonly submittedAt: number;\n    readonly startedAt?: number;\n    readonly finishedAt?: number;\n    readonly cancelledAt?: number;\n    readonly erroredAt?: number;\n    readonly result?: unknown;\n    readonly error?: {\n        readonly code: string;\n        readonly message: string;\n    };\n    readonly meta?: Record<string, unknown>;\n    readonly cancelRequested?: boolean;\n    readonly cancelReason?: string;\n}"
       },
+      "TaskInsertResult": {
+        "tier": "stable",
+        "declaration": "interface TaskInsertResult {\n    readonly inserted: boolean;\n    readonly handle: TaskHandle;\n}"
+      },
       "TaskKind": {
         "tier": "stable",
         "declaration": "type TaskKind = \"batch\" | \"cron\" | \"custom\" | \"run\" | \"workflow\";"
@@ -7649,11 +7669,15 @@
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent?(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "TaskStoreOptions": {
         "tier": "stable",
         "declaration": "type TaskStoreOptions = {\n    readonly backend: \"json\";\n    readonly dir: string;\n} | {\n    readonly backend: \"memory\";\n};"
+      },
+      "TaskStoreUnreadableError": {
+        "tier": "stable",
+        "declaration": "declare class TaskStoreUnreadableError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(message: string, taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "TaskSubmitOptions": {
         "tier": "stable",
@@ -7857,7 +7881,7 @@
       },
       "UsageAccumulator": {
         "tier": "stable",
-        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    add(step: StepUsage): void;\n    reportedCostUsd(): number | undefined;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
+        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    private anyEstimated;\n    add(step: StepUsage): void;\n    private addReportedCost;\n    reportedCostUsd(): number | undefined;\n    reportedCostKind(): ReportedCostKind;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
       },
       "UsageRecordStore": {
         "tier": "stable",
@@ -8540,7 +8564,7 @@
       },
       "CostSource": {
         "tier": "stable",
-        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
+        "declaration": "type CostSource = \"litellm_snapshot\" | \"openrouter_api\" | \"provider_reported\" | \"subscription_included\" | \"unknown\" | \"user_override\";"
       },
       "CostStatus": {
         "tier": "stable",
@@ -9850,6 +9874,10 @@
         "tier": "stable",
         "declaration": "interface TaskHandle {\n    readonly id: string;\n    readonly kind: TaskKind;\n    readonly state: TaskState;\n    readonly submittedAt: number;\n    readonly startedAt?: number;\n    readonly finishedAt?: number;\n    readonly cancelledAt?: number;\n    readonly erroredAt?: number;\n    readonly result?: unknown;\n    readonly error?: {\n        readonly code: string;\n        readonly message: string;\n    };\n    readonly meta?: Record<string, unknown>;\n    readonly cancelRequested?: boolean;\n    readonly cancelReason?: string;\n}"
       },
+      "TaskInsertResult": {
+        "tier": "stable",
+        "declaration": "interface TaskInsertResult {\n    readonly inserted: boolean;\n    readonly handle: TaskHandle;\n}"
+      },
       "TaskKind": {
         "tier": "stable",
         "declaration": "type TaskKind = \"batch\" | \"cron\" | \"custom\" | \"run\" | \"workflow\";"
@@ -9864,11 +9892,15 @@
       },
       "TaskStore": {
         "tier": "stable",
-        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
+        "declaration": "interface TaskStore {\n    insert(handle: TaskHandle): Promise<void>;\n    insertIfAbsent?(handle: TaskHandle): Promise<TaskInsertResult>;\n    update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined>;\n    get(id: string): Promise<TaskHandle | undefined>;\n    list(filter: TaskFilter): Promise<TaskHandle[]>;\n    delete(id: string): Promise<boolean>;\n    evictTerminalOlderThan(epochMs: number): Promise<number>;\n    subscribeCancelRequests?(listener: (taskId: string) => void, onError: (error: Error) => void): () => void;\n}"
       },
       "TaskStoreOptions": {
         "tier": "stable",
         "declaration": "type TaskStoreOptions = {\n    readonly backend: \"json\";\n    readonly dir: string;\n} | {\n    readonly backend: \"memory\";\n};"
+      },
+      "TaskStoreUnreadableError": {
+        "tier": "stable",
+        "declaration": "declare class TaskStoreUnreadableError extends LoopZeroAgentError {\n    readonly name: string;\n    readonly taskId: string;\n    constructor(message: string, taskId: string, options?: {\n        cause?: unknown;\n    });\n}"
       },
       "TaskSubmitOptions": {
         "tier": "stable",
@@ -10072,7 +10104,7 @@
       },
       "UsageAccumulator": {
         "tier": "stable",
-        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    add(step: StepUsage): void;\n    reportedCostUsd(): number | undefined;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
+        "declaration": "declare class UsageAccumulator {\n    private input;\n    private output;\n    private cacheRead;\n    private cacheWrite;\n    private reasoning;\n    private readonly requests;\n    private reportedCost;\n    private everyStepReported;\n    private anyEstimated;\n    add(step: StepUsage): void;\n    private addReportedCost;\n    reportedCostUsd(): number | undefined;\n    reportedCostKind(): ReportedCostKind;\n    hasAny(): boolean;\n    toTokenUsage(): TokenUsage;\n}"
       },
       "UsageRecordStore": {
         "tier": "stable",

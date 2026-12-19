@@ -26,20 +26,25 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
-import { InvalidTaskIdError, TaskCancelWatchError } from "../../errors.js";
+import {
+  InvalidTaskIdError,
+  TaskCancelWatchError,
+  TaskStoreUnreadableError,
+} from "../../errors.js";
 import type {
   TaskFilter,
   TaskHandle,
+  TaskInsertResult,
   TaskState,
   TaskStore,
   TaskStoreOptions,
 } from "../../types/task.js";
 import { diag } from "../diagnostics.js";
-import { atomicWriteText } from "../persistence/atomic-write.js";
+import { atomicWriteText, createFileExclusive } from "../persistence/atomic-write.js";
 import { watchCancelRequests } from "./json-file-cancel-watch.js";
 import { isValidTaskId } from "./task-id.js";
 
-export type { TaskStore } from "../../types/task.js";
+export type { TaskInsertResult, TaskStore } from "../../types/task.js";
 
 interface CancelWatcher {
   readonly listener: (taskId: string) => void;
@@ -146,6 +151,14 @@ export class InMemoryTaskStore implements TaskStore {
   async insert(handle: TaskHandle): Promise<void> {
     assertValidIdForStore(handle.id);
     this.map.set(handle.id, handle);
+  }
+
+  async insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult> {
+    assertValidIdForStore(handle.id);
+    const existing = this.map.get(handle.id);
+    if (existing !== undefined) return { inserted: false, handle: existing };
+    this.map.set(handle.id, handle);
+    return { inserted: true, handle };
   }
 
   async update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined> {
@@ -277,6 +290,26 @@ export class JsonFileTaskStore implements TaskStore {
   async insert(handle: TaskHandle): Promise<void> {
     assertValidIdForStore(handle.id);
     await atomicWriteText(this.filePath(handle.id), JSON.stringify(handle));
+  }
+
+  /**
+   * Creates the task's file only when it does not exist, so two processes sharing `dir` admit one
+   * submit of an id. When the file exists but cannot be read (a corrupt file, see `get`), the id
+   * stays taken and this throws rather than reporting a task it cannot return.
+   */
+  async insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult> {
+    assertValidIdForStore(handle.id);
+    if (await createFileExclusive(this.filePath(handle.id), JSON.stringify(handle))) {
+      return { inserted: true, handle };
+    }
+    const existing = await this.get(handle.id);
+    if (existing === undefined) {
+      throw new TaskStoreUnreadableError(
+        `task ${handle.id}: a file for this id exists in ${this.dir} but could not be read`,
+        handle.id,
+      );
+    }
+    return { inserted: false, handle: existing };
   }
 
   async update(id: string, mutate: (h: TaskHandle) => TaskHandle): Promise<TaskHandle | undefined> {

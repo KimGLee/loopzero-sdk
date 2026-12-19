@@ -3,6 +3,7 @@ import {
   isValidTaskId,
   type TaskFilter,
   type TaskHandle,
+  type TaskInsertResult,
   type TaskStore,
 } from "loopzero-sdk";
 
@@ -15,6 +16,9 @@ import {
   TASK_CANCEL_CHANNEL,
   type TaskCancelNotice,
 } from "./internal/task-cancel-listener.js";
+
+/** How many times `insertIfAbsent` retries when a conflicting row vanished before it was read. */
+const INSERT_IF_ABSENT_ATTEMPTS = 3;
 
 /**
  * Options for {@link PostgresTaskStore}. Give exactly one of `connectionString` and `pool`.
@@ -82,6 +86,35 @@ export class PostgresTaskStore extends PostgresStoreBase implements TaskStore {
         "state = EXCLUDED.state, submitted_at = EXCLUDED.submitted_at, " +
         "terminal_at = EXCLUDED.terminal_at, handle = EXCLUDED.handle",
       this.rowValues(handle),
+    );
+  }
+
+  /**
+   * `INSERT ... ON CONFLICT DO NOTHING`, so of several processes submitting one id the database
+   * admits one. A refused insert reads the row in a second statement, which sees a row committed by
+   * a concurrent insert the first statement waited for. A row deleted between the two statements
+   * makes it try again, up to three times.
+   */
+  async insertIfAbsent(handle: TaskHandle): Promise<TaskInsertResult> {
+    assertTaskId(handle.id);
+    for (let attempt = 0; attempt < INSERT_IF_ABSENT_ATTEMPTS; attempt += 1) {
+      const inserted = await this.query<{ task_id: string }>(
+        "writeTask",
+        `INSERT INTO ${this.quotedSchema}.tasks (task_id, kind, state, submitted_at, terminal_at, handle) ` +
+          "VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (task_id) DO NOTHING RETURNING task_id",
+        this.rowValues(handle),
+      );
+      if (inserted.length > 0) return { inserted: true, handle };
+      const existing = await this.get(handle.id);
+      if (existing !== undefined) return { inserted: false, handle: existing };
+    }
+    throw new PostgresStorageError(
+      "writeTask",
+      this.schemaName,
+      new Error(
+        `task ${handle.id}: the row kept disappearing between the refused insert and the read ` +
+          `(${INSERT_IF_ABSENT_ATTEMPTS} attempts)`,
+      ),
     );
   }
 

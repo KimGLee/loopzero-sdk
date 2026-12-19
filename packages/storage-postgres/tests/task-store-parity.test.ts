@@ -172,8 +172,50 @@ function contractCases(open: () => TaskStore): void {
 
     await expect(store.get("../etc")).rejects.toBeInstanceOf(InvalidTaskIdError);
     await expect(store.insert(handle("Upper"))).rejects.toBeInstanceOf(InvalidTaskIdError);
+    await expect(store.insertIfAbsent?.(handle("Upper"))).rejects.toBeInstanceOf(
+      InvalidTaskIdError,
+    );
+  });
+
+  it("insertIfAbsent stores a new id and hands back the stored handle for a taken one", async () => {
+    const store = open();
+
+    const first = await store.insertIfAbsent?.(handle("i-1", { meta: { via: "first" } }));
+    const second = await store.insertIfAbsent?.(handle("i-1", { meta: { via: "second" } }));
+
+    expect(first).toEqual({ inserted: true, handle: handle("i-1", { meta: { via: "first" } }) });
+    expect(second).toEqual({ inserted: false, handle: handle("i-1", { meta: { via: "first" } }) });
+    expect(await store.get("i-1")).toEqual(handle("i-1", { meta: { via: "first" } }));
   });
 }
+
+/** Two store instances over one backing store, the way two processes would open it. */
+function sharedAdmissionCases(openPair: () => [TaskStore, TaskStore]): void {
+  it("admits one of several concurrent insertIfAbsent calls for one id", async () => {
+    const [a, b] = openPair();
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        (i % 2 === 0 ? a : b).insertIfAbsent?.(handle("race-1", { meta: { caller: i } })),
+      ),
+    );
+
+    const winners = results.filter((result) => result?.inserted === true);
+    expect(winners).toHaveLength(1);
+    for (const result of results) expect(result?.handle).toEqual(winners[0]?.handle);
+  });
+}
+
+describe("JsonFileTaskStore contract cases", () => {
+  contractCases(() => new JsonFileTaskStore(tempDir()));
+});
+
+describe("JsonFileTaskStore shared admission", () => {
+  sharedAdmissionCases(() => {
+    const dir = tempDir();
+    return [new JsonFileTaskStore(dir), new JsonFileTaskStore(dir)];
+  });
+});
 
 describe("InMemoryTaskStore contract cases", () => {
   contractCases(() => new InMemoryTaskStore());
@@ -281,6 +323,13 @@ describe.skipIf(NO_PG)("PostgresTaskStore cancel requests", () => {
     );
     await reading;
     expect(events).toEqual(["submitted", "started", "cancelled"]);
+  });
+});
+
+describe.skipIf(NO_PG)("PostgresTaskStore shared admission", () => {
+  sharedAdmissionCases(() => {
+    const schemaName = freshSchemaName("tasks_admit");
+    return [postgresStore(schemaName), postgresStore(schemaName)];
   });
 });
 

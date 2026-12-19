@@ -40,12 +40,17 @@ interface MapAnthropicErrorArgs {
   body: unknown;
   headers: Headers | undefined;
   endpoint: string;
+  /** The provider's own words, added to the message (an `error` stream event carries them). */
+  detail?: string;
 }
 
 export function mapAnthropicError(args: MapAnthropicErrorArgs): LoopZeroAgentError {
   const { status, body, headers, endpoint } = args;
   const code = mapAnthropicStatusToCode(status, body);
-  const message = formatMessage(status, code);
+  const message =
+    args.detail === undefined
+      ? formatMessage(status, code)
+      : `${formatMessage(status, code)}: ${args.detail}`;
   const metadata = buildErrorMetadata({
     provider: "anthropic",
     endpoint,
@@ -126,4 +131,38 @@ function isModelNotFound(body: unknown): boolean {
 
 function formatMessage(status: number, code: ErrorCode): string {
   return `Anthropic API error: ${code} (HTTP ${status})`;
+}
+
+/**
+ * The HTTP status each documented `error.type` stands for
+ * (https://docs.anthropic.com/en/api/errors). `overloaded_error` is Anthropic's 529.
+ */
+const STREAM_ERROR_STATUS: Readonly<Record<string, number>> = {
+  invalid_request_error: 400,
+  authentication_error: 401,
+  billing_error: 402,
+  permission_error: 403,
+  not_found_error: 404,
+  request_too_large: 413,
+  rate_limit_error: 429,
+  api_error: 500,
+  timeout_error: 504,
+  overloaded_error: 529,
+};
+
+/**
+ * An `error` event sent after the response headers, `{ type: "error", error: { type, message } }`,
+ * as the same typed error its HTTP status would give. An unknown type reads as a 500.
+ */
+export function mapAnthropicStreamError(event: unknown, endpoint: string): LoopZeroAgentError {
+  const error = (event as { error?: { type?: unknown; message?: unknown } } | null)?.error;
+  const status = STREAM_ERROR_STATUS[String(error?.type)] ?? 500;
+  const detail = typeof error?.message === "string" ? error.message : undefined;
+  return mapAnthropicError({
+    status,
+    body: event,
+    headers: undefined,
+    endpoint,
+    ...(detail === undefined ? {} : { detail }),
+  });
 }
