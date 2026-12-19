@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+### Minor Changes
+
+- [`41d6299`](https://github.com/getloopscale/loopzero-sdk/commit/41d62998d3191a4967d9603b448b39a4f06f0ed4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Task.submit` with one id from two processes sharing a task store now runs the work once. `TaskStore` gains the optional `insertIfAbsent(handle)`, which stores the handle only when the id is free, as one atomic step, and returns `{ inserted, handle }` with the handle the store holds. `InMemoryTaskStore`, `JsonFileTaskStore` (an exclusive file create) and `PostgresTaskStore` (`INSERT ... ON CONFLICT DO NOTHING`) implement it, and `Task.submit` uses it when the store has it. A custom store without it keeps the older behavior: one submit per id in each process. `JsonFileTaskStore.insertIfAbsent` throws the new `TaskStoreUnreadableError` when the task's file exists but does not parse, instead of replacing it ([#177](https://github.com/getloopscale/loopzero-sdk/issues/177)).
+
+- [`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - A provider on the Anthropic Messages wire can now report a cost of its own: a `usage.cost` in USD on `message_start` or `message_delta` is read like OpenRouter's, and the run is priced from it when every request reported one. Such a figure is the provider's own calculation and not a bill, so `run.cost` reads `status: "estimated"` with the new `CostSource` value `"provider_reported"`. OpenRouter's billed cost stays `actual` / `openrouter_api`, and a run that mixes the two is labelled `estimated` / `provider_reported`. Without a reported cost nothing changes.
+
+### Patch Changes
+
+- [`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - An `error` event in an Anthropic Messages stream, sent after the response headers, now fails the request with the typed error its `error.type` stands for (`authentication_error` becomes `AuthenticationError`, `rate_limit_error` becomes `RateLimitError`, `overloaded_error` a retryable `NetworkError`), and the error message carries the provider's own words. Before, the event was skipped and the request failed as a truncated stream.
+
 ## 0.13.0
 
 ### Minor Changes

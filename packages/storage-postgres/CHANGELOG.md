@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+### Minor Changes
+
+- [`41d6299`](https://github.com/getloopscale/loopzero-sdk/commit/41d62998d3191a4967d9603b448b39a4f06f0ed4) Thanks [@paulohenriquevn](https://github.com/paulohenriquevn)! - `Task.submit` with one id from two processes sharing a task store now runs the work once. `TaskStore` gains the optional `insertIfAbsent(handle)`, which stores the handle only when the id is free, as one atomic step, and returns `{ inserted, handle }` with the handle the store holds. `InMemoryTaskStore`, `JsonFileTaskStore` (an exclusive file create) and `PostgresTaskStore` (`INSERT ... ON CONFLICT DO NOTHING`) implement it, and `Task.submit` uses it when the store has it. A custom store without it keeps the older behavior: one submit per id in each process. `JsonFileTaskStore.insertIfAbsent` throws the new `TaskStoreUnreadableError` when the task's file exists but does not parse, instead of replacing it ([#177](https://github.com/getloopscale/loopzero-sdk/issues/177)).
+
+### Patch Changes
+
+- Updated dependencies [[`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835), [`41d6299`](https://github.com/getloopscale/loopzero-sdk/commit/41d62998d3191a4967d9603b448b39a4f06f0ed4), [`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835)]:
+  - loopzero-sdk@0.14.0
+
 ## 0.7.0
 
 ### Minor Changes

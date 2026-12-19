@@ -1,5 +1,12 @@
 # loopzero-workflow-inngest
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [[`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835), [`41d6299`](https://github.com/getloopscale/loopzero-sdk/commit/41d62998d3191a4967d9603b448b39a4f06f0ed4), [`e878b6d`](https://github.com/getloopscale/loopzero-sdk/commit/e878b6d50270bab14b55da77f31a34a0a34b7835)]:
+  - loopzero-sdk@0.14.0
+
 ## 0.1.5
 
 ### Patch Changes
